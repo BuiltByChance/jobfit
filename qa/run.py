@@ -78,8 +78,18 @@ def main():
     parser = argparse.ArgumentParser(description="用临时演示库验证 JobFit")
     parser.add_argument("--jar", type=Path, default=DEFAULT_JAR)
     parser.add_argument("--driver", type=Path, help="已有的 msedgedriver 路径，缺省用 Selenium Manager")
+    parser.add_argument("--suite", choices=["browser", "load", "all"], default="browser")
+    parser.add_argument("--jmeter-home", type=Path, help="Apache JMeter 目录")
+    parser.add_argument("--users", type=int, nargs="+", default=[1,4,8])
+    parser.add_argument("--loops", type=int, default=25)
     parser.add_argument("--output", type=Path, help="全新的结果目录，默认在 work/qa 下")
     args = parser.parse_args()
+    if args.suite in ("load", "all"):
+        if not args.jmeter_home:
+            parser.error("性能测试需要指定 --jmeter-home")
+        if (len(set(args.users)) != len(args.users) or not all(1 <= n <= 8 for n in args.users)
+                or not 1 <= args.loops <= 100):
+            parser.error("使用不重复的 1–8 个用户及 1–100 轮循环")
     out = (args.output or ROOT / "work/qa" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")).resolve()
     out.mkdir(exist_ok=False, parents=True)
     print(f"结果目录 {out}", flush=True)
@@ -88,8 +98,14 @@ def main():
             digest = hashlib.file_digest(jar, "sha256").hexdigest()
         run = {"jar_sha256": digest, "started": datetime.now(timezone.utc).isoformat(),
                "database": "temporary H2", "sample_jobs": 24}
-        from browser import exercise
-        run["selenium"] = exercise(base_url(port), out, args.driver)
+        if args.suite in ("browser", "all"):
+            from browser import exercise
+            run["selenium"] = exercise(base_url(port), out, args.driver)
+        if args.suite in ("load", "all"):
+            from load import run_trials
+            run["jmeter"] = run_trials(
+                base_url(port), out, args.jmeter_home, args.users, args.loops
+            )
         run["finished"] = datetime.now(timezone.utc).isoformat()
         (out / "results.json").write_text(json.dumps(run, ensure_ascii=False, indent=2) + "\n",
                                            encoding="utf-8")

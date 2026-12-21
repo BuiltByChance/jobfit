@@ -24,8 +24,11 @@
 | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
 | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
+| [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab 的本机访问条件、检索、分页、评分解释、失败恢复和账号切换 |
+| [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | SkillSuggestions 的原文依据、否定词、别名归一化和确认流程 |
+| [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 10 个组件文件。上述用例直接或经跨框架挂载验证其中 9 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 3 个页面时，有针对性断言的组件为 13/14。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+`src/components` 中有 12 个组件文件。上述用例直接或经跨框架挂载验证其中 11 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 4 个页面时，有针对性断言的组件为 16/17。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
 
 ## 浏览器端到端测试
 
@@ -50,7 +53,13 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 4. 管理员新增、修改、下架自建岗位，验证薪资区间校验与收藏记录的级联删除。
 5. 手机视口从列表进入详情再返回，验证焦点恢复与横向宽度。
 6. 搜索技术别名和中文连续短语，核对命中证据，验证关键词变化不影响同一简历的岗位得分。
+7. 从项目描述中识别技能，只接受明确确认的标签，保存前不发送草稿。
+8. 浏览器内读取 PDF、DOCX 和 TXT，验证遮盖、段落选择、提交范围、错误恢复以及离线资源加载。
 
 在[代理测试模式](../deploy/README.md#本地对照测试)下还会检查页面和接口是否来自同一个 HTTPS 地址，以及浏览器收到的会话 Cookie 属性。
 
 成功退出后临时服务由 Playwright 关闭。失败时可在前端的 `test-results/` 中检查截图和轨迹，文件只留在本机。
+
+## 运行打包版的独立检查
+
+参见 [Selenium 与 JMeter 使用说明](../qa/README.md)。测试运行器为每次执行创建新的 H2 文件库，在回环地址上运行打包版，保存浏览器截图、JTL 原始数据和按场景汇总的性能指标。

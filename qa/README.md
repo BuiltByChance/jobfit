@@ -17,3 +17,21 @@ work/qa-venv/Scripts/python.exe qa/run.py
 [浏览器脚本](browser.py)使用全新无头 Edge 会话和随机测试账号。检查列表与检索、注册后接续收藏、简历副本的技能确认、同岗变分、原件隔离和退出登录。每个检查点保存一张截图。浏览器步骤互相关联，一处断言失败会停止后续检查。
 
 默认产物在 `work/qa/<时间>/`，包含应用日志、截图和 `results.json`。JSON 记录 JAR 的 SHA-256、运行时间、浏览器和 Selenium 版本、检查内容及截图名。也可以用 `--jar` 指定另一个 JobFit 演示包，用 `--output` 指定不存在的目录。测试结果应保持在本地。
+
+## JMeter 本机检索测量
+
+下载并校验 [Apache JMeter 5.6.3](https://jmeter.apache.org/download_jmeter.cgi) 二进制压缩包，解压到 `work/qa-tools/` 或自行指定其他目录。示例如下。
+
+```powershell
+python qa/run.py --suite load --jmeter-home work/qa-tools/apache-jmeter-5.6.3
+python -m unittest discover -s qa -v
+```
+
+使用 `--suite all` 可在同一个临时服务运行两套验证，此时需要同时满足浏览器测试的依赖。性能测试单独运行只需要 Python 标准库、Java 和 JMeter。
+
+[测试计划](search.jmx) 固定请求 127.0.0.1，不跟随重定向。五个 GET 场景分别验证示例首页、公司和岗位关键词、JS 别名、广州实习组合条件、无结果查询。请求状态码、结果总数以及岗位 ID、分数或空列表都需要符合预期。数据或接口字段变化后需复核断言。
+
+- 先执行 5 轮共 25 次预热，不计入结果。随后依次运行 1、4、8 个用户，每组在 2 秒内启动，每个用户循环 25 轮，每次请求前固定间隔 50 毫秒。默认正式请求数为 125 + 500 + 1000。用 `--users 1 4 --loops 10` 可以调整规模。
+- 每组输出原始 CSV 格式的 `results.jtl`、`metrics.json` 和 [JMeter 仪表板](https://jmeter.apache.org/usermanual/generating-dashboard.html)。CLI 只要出现断言失败、缺失场景或缺失仪表板就会以非零状态退出。
+- [汇总逻辑](load.py)按整组与单个场景分别计算指标。响应时间取 elapsed，P95 和 P99 使用排序后最接近上方整数的名次。错误率为失败样本数除以总请求数。吞吐量为样本数除以首个请求开始到最后一个请求结束的秒数，其中包括用户的间隔时间。
+- 不同组在同一个 JVM 上顺序执行，JIT、缓存和本机其他程序都可能影响结果。数据只适用于 24 个虚构岗位和临时 H2 库，不代表 MySQL、网络部署或万级 Python 索引的容量。
