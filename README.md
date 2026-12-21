@@ -60,7 +60,7 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 | --- | --- | --- |
 | [前端](jobfit-frontend/) | Vue 3、TypeScript、Vite、React | Vue 管理路由、表单和状态，React 在岗位详情内渲染独立评分组件 |
 | [后端](jobfit-backend/README.md) | Spring Boot、Spring Security、MyBatis-Plus、Flyway | 账号和会话、简历隔离、岗位检索、匹配、收藏、管理 |
-| [检索实验](jobfit-retrieval/) | Python 3.11+ 标准库 | 独立的本地岗位语料处理与虚构样本 |
+| [检索实验](jobfit-retrieval/) | Python 3.11+ 标准库 | 本地语料筛选、倒排索引、TF-IDF 余弦与 BM25F 对比、逐词得分 |
 | [验证说明](docs/testing.md) | JUnit、Vitest、Playwright | H2 与 MySQL 集成测试、组件测试、浏览器流程 |
 | [服务器部署示例](deploy/README.md) | 单个 JAR、MySQL、systemd、Caddy 或 Nginx | 域名、HTTPS、外部配置和本地代理验证 |
 

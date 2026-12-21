@@ -1,0 +1,171 @@
+"""Inverted index, cosine TF-IDF and field-aware BM25F with auditable scores."""
+
+from __future__ import annotations
+
+import heapq
+import math
+from array import array
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from typing import Iterable
+
+from .corpus import Job
+from .prepare import fingerprint
+from .tokens import tokens
+
+MODELS = ("cosine", "bm25f")
+FIELDS = ("title", "company", "skills", "requirements", "duties")
+LABELS = ("职位", "公司", "技能", "要求", "职责")
+WEIGHTS = (3.0, 1.5, 2.5, 1.8, 1.0)
+B = (0.30, 0.10, 0.35, 0.65, 0.65)
+K1 = 1.2
+
+
+@dataclass(frozen=True, slots=True)
+class Term:
+    token: str
+    document_frequency: int
+    idf: float
+    fields: dict[str, int]
+    adjusted_tf: float
+    contribution: float
+
+
+@dataclass(frozen=True, slots=True)
+class Hit:
+    job: Job
+    score: float
+    evidence: tuple[Term, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    query: str
+    model: str
+    terms: tuple[str, ...]
+    unknown: tuple[str, ...]
+    candidates: int
+    matches: int
+    hits: tuple[Hit, ...]
+
+
+def text_fields(job: Job, body_only: bool):
+    if body_only:
+        return "", "", "", job.requirements, job.duties
+    return job.title, job.company, " / ".join(job.skills), job.requirements, job.duties
+
+
+def cosine_idf(n: int, df: int) -> float:
+    return 1.0 + math.log((n + 1) / (df + 1))
+
+
+def bm25_idf(n: int, df: int) -> float:
+    return math.log1p((n - df + 0.5) / (df + 0.5))
+
+
+def postings(flat: array):
+    # Each row holds the document ordinal followed by five field frequencies.
+    it = iter(flat)
+    return zip(it, it, it, it, it, it, strict=True)
+
+
+class Index:
+    def __init__(self, jobs: Iterable[Job], *, body_only: bool = False):
+        self.jobs = tuple(jobs)
+        n = len(self.jobs)
+        if not n or len({job.id for job in self.jobs}) != n:
+            raise ValueError("索引需要至少一条记录，且岗位 ID 不能重复")
+        self.body_only = body_only
+        self.inverted = defaultdict(lambda: array("I"))
+        self.lengths = []
+        self.body_keys = []
+        self.title_tokens = []
+        for ordinal, job in enumerate(self.jobs):
+            counts = [Counter(tokens(f)) for f in text_fields(job, body_only)]
+            self.title_tokens.append(frozenset(counts[0]))
+            self.lengths.append(tuple(c.total() for c in counts))
+            self.body_keys.append(fingerprint(job.company, job.duties, job.requirements)
+                                  if job.duties or job.requirements else job.id)
+            for token in dict.fromkeys(t for field in counts for t in field):
+                self.inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
+        self.average = tuple(sum(lengths) / n or 1.0 for lengths in zip(*self.lengths))
+        self.norms = [0.0] * n
+        for token, flat in self.inverted.items():
+            idf = cosine_idf(n, self.df(token))
+            for index, *tf in postings(flat):
+                self.norms[index] += ((1.0 + math.log(sum(tf))) * idf) ** 2
+        self.norms = [math.sqrt(norm) for norm in self.norms]
+
+    def df(self, token: str) -> int:
+        return len(self.inverted.get(token, ())) // (len(FIELDS) + 1)
+
+    def field_frequency(self, index: int, tf: list[int]) -> float:
+        return sum(
+            weight * count / (1.0 - b + b * length / avg)
+            for weight, count, b, length, avg in zip(
+                WEIGHTS, tf, B, self.lengths[index], self.average
+            ) if count
+        )
+
+    def _term_score(self, i: int, tf: list[int], model: str, idf: float, q_norm: float):
+        if model == "cosine":
+            freq = 1.0 + math.log(sum(tf))
+            return freq, freq * idf * idf / (self.norms[i] * q_norm)
+        freq = self.field_frequency(i, tf)
+        return freq, idf * (K1 + 1) * freq / (K1 + freq)
+
+    def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
+               city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
+               offset: int = 0, title: str = "") -> Result:
+        if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("不支持的检索模型、条数或起始位置")
+        if len(query) > 500 or len(title) > 80:
+            raise ValueError("查询最多 500 个字符，职位名条件最多 80 个字符")
+        required = set(tokens(title))
+        if title.strip() and (not required or self.body_only):
+            raise ValueError("请在完整索引中指定有效的职位名关键词")
+        terms = tuple(dict.fromkeys(tokens(query)))
+        if not terms:
+            raise ValueError("请输入技术词、公司名或至少两个连续汉字")
+        unknown = tuple(t for t in terms if not self.df(t))
+        idf_fn = cosine_idf if model == "cosine" else bm25_idf
+        idfs = {t: idf_fn(len(self.jobs), self.df(t)) for t in terms if self.df(t)}
+        q_norm = math.sqrt(sum(x * x for x in idfs.values()))
+        candidates = {i for i, j in enumerate(self.jobs)
+                      if (not city or city in j.cities)
+                      and (not kind or kind == j.kind)
+                      and (not degree or degree == j.degree)
+                      and (not required or required <= self.title_tokens[i])}
+        scores = defaultdict(float)
+        for token, idf in idfs.items():
+            for i, *tf in postings(self.inverted[token]):
+                if i not in candidates:
+                    continue
+                scores[i] += self._term_score(i, tf, model, idf, q_norm)[1]
+        if collapse:
+            best = {}
+            for i, score in scores.items():
+                key = self.body_keys[i]
+                rank = (-score, self.jobs[i].id, i)
+                if key not in best or rank < best[key]:
+                    best[key] = rank
+            scores = {i: -neg for neg, _, i in best.values()}
+        top = heapq.nsmallest(
+            offset + limit, scores, key=lambda i: (-scores[i], self.jobs[i].id)
+        )[offset:]
+        hits = tuple(
+            Hit(self.jobs[i], scores[i], self._explain(i, model, idfs, q_norm)) for i in top
+        )
+        return Result(query, model, terms, unknown, len(candidates), len(scores), hits)
+
+    def _explain(self, i, model, idfs, q_norm):
+        counts = [Counter(tokens(field)) for field in text_fields(self.jobs[i], self.body_only)]
+        evidence = []
+        for token, idf in idfs.items():
+            tf = [c[token] for c in counts]
+            fields = {k: v for k, v in zip(LABELS, tf) if v}
+            if not fields:
+                continue
+            freq, part = self._term_score(i, tf, model, idf, q_norm)
+            evidence.append(Term(token, self.df(token), idf, fields, freq, part))
+        return tuple(sorted(evidence, key=lambda e: -e.contribution))

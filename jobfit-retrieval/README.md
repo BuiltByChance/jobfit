@@ -8,6 +8,30 @@ python -m unittest discover -s tests -v
 
 [公开样本](examples/jobs.jsonl) 是 JobFit 演示库中的 24 条虚构岗位，只用于跑通流程和回归测试。每行一条 JSON，字段见 [Job](jobfit_ir/corpus.py)。其中 duties 是职责，requirements 是要求，cities 是可选城市列表。family 是来源给出的职类，适合单独留作分析。
 
+## 对照两种排序
+
+```sh
+python -m jobfit_ir search "Java 后端 Spring Boot" --explain --limit 3
+python -m jobfit_ir search "React TypeScript" --city 广州 --kind 实习 --title 前端 --file ../data/private/tech.jsonl
+```
+
+第一条命令直接使用仓库样本，第二条需要先按下一节准备私有文件。加 `--model cosine` 或 `--model bm25f` 只运行一种模型。两种得分量纲不同，只在各自列表内部排序。岗位检索分和 Web 应用的简历匹配百分比也有不同含义。
+
+- 查询和文档先统一全半角及大小写，英文以完整技术词为单位，保留 C++、C#、.NET 等。JS 与 JavaScript、K8s 与 Kubernetes 等归并，Java 与 JavaScript 分开。连续中文取相邻两字，单个汉字和纯数字忽略。查询词去重后按任一命中召回，未收录词会列出。
+- 城市、招聘类型和最低学历支持精确筛选。用 `--title` 要求职位名命中给出的全部分词。默认将同公司同正文的结果折叠为得分最高的一条，使用 `--all-copies` 保留原始记录。相同得分按岗位 ID 排序。
+- [倒排索引与算分](jobfit_ir/search.py) 从原始字段词频开始计算，词典统计基于整个索引，筛选只控制候选集。加 `--explain` 查看命中字段、原始次数、包含该词的文档数 DF、逆文档频率 IDF、调整后词频和每词得分。每词贡献之和等于该岗位总分，显示时会四舍五入。
+
+### 评分约定
+
+基线是 [向量空间模型](https://nlp.stanford.edu/IR-book/pdf/irbookonlinereading.pdf#page=165)。合并各字段的次数 f，非零词的权重为 `(1 + ln f) × (1 + ln((N+1)/(DF+1)))`。查询只计每个已知词一次。用查询向量和文档向量的点积除以两者的欧氏长度。
+
+第二种方法参考 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/sp0237-svore.pdf)。先累加各字段的 `w × f / (1 − b + b × 字段长度 / 平均字段长度)` 得到 F。每个命中词贡献 `ln(1 + (N − DF + 0.5)/(DF + 0.5)) × 2.2F/(1.2+F)`。字段权重为一组待验证的初值，没有通过测试集调参。
+
+| 字段 | 职位名 | 公司 | 技能列表 | 任职要求 | 岗位职责 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 权重 w | 3.0 | 1.5 | 2.5 | 1.8 | 1.0 |
+| 长度归一系数 b | 0.30 | 0.10 | 0.35 | 0.65 | 0.65 |
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。
