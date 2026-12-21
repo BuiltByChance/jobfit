@@ -12,6 +12,20 @@ work/qa-venv/Scripts/python.exe qa/run.py
 
 需要安装 Microsoft Edge。第一次运行时 Selenium Manager 可以获取对应的驱动。离线运行可通过 `--driver` 指定现有的 msedgedriver 可执行文件。[微软的版本匹配说明](https://learn.microsoft.com/en-us/microsoft-edge/webdriver/)要求浏览器和驱动版本的前三段相同。
 
+### 可选的 Windows 驱动检查
+
+手动下载驱动或 Edge 更新后，可先用 [Test-EdgeDriver.ps1](Test-EdgeDriver.ps1) 检查本机的浏览器和驱动。它只读取文件版本和 Windows 的签名验证结果，不会启动这两个程序、安装驱动或修改系统配置。运行 JobFit 应用本身无需此步骤。
+
+```powershell
+.\qa\Test-EdgeDriver.ps1
+```
+
+默认在稳定版安装目录查找 Edge，从 `work/qa-tools/edge/msedgedriver.exe` 读取驱动。使用其他位置或 Edge 通道时，可传入 `-DriverPath` 和 `-BrowserPath`，指向实际测试所用的两个文件。脚本检查签名状态、发布者和原始文件名，然后比较版本号前三段。
+
+若版本不同，请从[微软的 WebDriver 页面](https://developer.microsoft.com/en-us/microsoft-edge/tools/webdriver/)选择对应构建。若签名状态异常，请先核实下载来源和 Windows 验证结果。[Authenticode](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode) 用于核对发布者及已签名内容的完整性。有效签名无法排除程序自身的缺陷。
+
+### 运行范围与产物
+
 [运行器](run.py)只启动项目自己的 JAR，选择本机临时端口、独立目录和 H2 演示配置，移除传给子进程的 JobFit 与 Spring 环境变量。核对初始库仅有 24 个可追溯到演示迁移的示例岗位且外部来源为零，再运行测试。结束时关闭本次启动的进程并释放临时目录。
 
 [浏览器脚本](browser.py)使用全新无头 Edge 会话和随机测试账号。检查列表与检索、注册后接续收藏、简历副本的技能确认、同一岗位的分数变化、原件隔离、面试进度、刷新恢复、删除进度后保留收藏以及退出登录。每个检查点保存一张截图。浏览器步骤互相关联，一处断言失败会停止后续检查。
