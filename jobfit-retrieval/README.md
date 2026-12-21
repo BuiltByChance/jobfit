@@ -32,6 +32,12 @@ python -m jobfit_ir search "React TypeScript" --city 广州 --kind 实习 --titl
 | 权重 w | 3.0 | 1.5 | 2.5 | 1.8 | 1.0 |
 | 长度归一系数 b | 0.30 | 0.10 | 0.35 | 0.65 | 0.65 |
 
+## 启动本机只读接口
+
+在项目根目录执行 `Start-JobSearch.cmd`，优先选取 `data/private/tech.jsonl`。传入 `demo` 或找不到该文件时使用演示样本。在本模块内运行 `python -m jobfit_ir serve` 也可启动演示，用 `--file` 指定自己的 JSONL。构建索引后仅监听 127.0.0.1 的 8765 端口，按 Ctrl+C 退出。
+
+接口只接受来自 HTTP 本机 JobFit 页面（127.0.0.1 或 localhost 的 5173、8080 端口）的浏览器请求。GET `/meta` 返回记录数、城市等筛选项，POST `/search` 接受 JSON 中的 query、title、city、kind、degree、model、page，每页 8 条。按来源检查只限制浏览器读取，无法隔离本机其他进程。请仅在可信电脑使用，不要将 8765 暴露到公网或反向代理。
+
 ## 比较并复核排序
 
 ```sh

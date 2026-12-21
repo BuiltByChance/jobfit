@@ -1,0 +1,80 @@
+import http.client
+import json
+import threading
+import unittest
+from pathlib import Path
+
+from jobfit_ir.corpus import load
+from jobfit_ir.search import Index
+from jobfit_ir.server import LabServer, respond
+
+
+class LocalSearchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = Index(load(Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"))
+        cls.server = LabServer(0, cls.index, True)
+        cls.worker = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.worker.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.worker.join(timeout=3)
+        cls.server.server_close()
+
+    def call(self, method, path, body=None, **headers):
+        conn = http.client.HTTPConnection(*self.server.server_address, timeout=3)
+        self.addCleanup(conn.close)
+        defaults = {"Origin": "http://127.0.0.1:5173", "Content-Type": "application/json"}
+        conn.request(method, path, body, {**defaults, **headers})
+        response = conn.getresponse()
+        return response.status, response.headers, json.loads(response.read() or "null")
+
+    def test_local_frontend_can_read_counts_and_search(self):
+        code, headers, data = self.call("GET", "/meta")
+        self.assertEqual(code, 200)
+        self.assertEqual(data["total"], 24)
+        self.assertTrue(data["sample"])
+        self.assertIn("广州", data["cities"])
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["Access-Control-Allow-Origin"], "http://127.0.0.1:5173")
+        self.assertIsNone(headers.get("Access-Control-Allow-Credentials"))
+        code, _, _ = self.call("OPTIONS", "/search", Origin="http://localhost:8080")
+        self.assertEqual(code, 204)
+        code, _, data = self.call("POST", "/search", json.dumps({"query": "Java", "city": "广州"}))
+        self.assertEqual(code, 200)
+        self.assertGreater(data["matches"], 0)
+        self.assertEqual(data["hits"][0]["evidence"][0]["token"], "java")
+
+    def test_foreign_sites_and_unknown_hosts_cannot_query(self):
+        for bad in ({"Origin": "https://example.org"}, {"Origin": "null"},
+                    {"Origin": "http://localhost:8173"}, {"Host": "other.invalid"},
+                    {"Origin": "http://127.0.0.1:5173.invalid"}):
+            for method, path in [("GET", "/meta"), ("OPTIONS", "/search"), ("POST", "/search")]:
+                with self.subTest(method=method, params=bad):
+                    body = "{}" if method == "POST" else None
+                    code, headers, payload = self.call(method, path, body, **bad)
+                    self.assertEqual(code, 403)
+                    self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+                    self.assertIsNone(payload)
+
+    def test_reject_non_queries_and_large_inputs(self):
+        self.assertEqual(self.call("GET", "/search?q=hello")[0], 404)
+        self.assertEqual(self.call("POST", "/search", "x" * 8200)[0], 413)
+        self.assertEqual(self.call("POST", "/search", "{}", **{"Content-Type": "text/plain"})[0], 415)
+        for params in ({"query": ""}, {"query": "Go", "page": False},
+                       {"query": "Java", "file": "other"}, {"query": "Go", "page": 2},
+                       {"query": "Java", "model": 5}, ["a", "b"], None):
+            self.assertEqual(self.call("POST", "/search", json.dumps(params))[0], 400)
+        self.assertEqual(self.call("POST", "/search", "{")[0], 400)
+
+    def test_paging_no_duplicates(self):
+        args = {"query": "Java Python Vue SQL"}
+        a = respond(self.index, args)
+        b = respond(self.index, {**args, "page": 2})
+        ids_a = {x["job"]["id"] for x in a["hits"]}
+        ids_b = {x["job"]["id"] for x in b["hits"]}
+        self.assertEqual(len(ids_a), 8)
+        self.assertTrue(ids_b)
+        self.assertFalse(ids_a & ids_b)

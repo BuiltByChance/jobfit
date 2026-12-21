@@ -1,0 +1,135 @@
+"""Read-only local search service. It never opens a supplied URL or file name."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from .corpus import load
+from .prepare import observation
+from .search import Index, MODELS
+
+ORIGINS = {f"http://{host}:{port}" for port in (5173, 8080) for host in ("127.0.0.1", "localhost")}
+PAGE_SIZE = 8
+MAX_REQUEST = 8192
+
+
+def metadata(index: Index, sample: bool) -> dict:
+    cities = Counter(city for job in index.jobs for city in job.cities)
+    seen = [observation(job.seen) for job in index.jobs if job.seen]
+    return {
+        "version": 1, "total": len(index.jobs),
+        "sample": sample, "cities": [c for c, _ in cities.most_common()],
+        "degrees": sorted({job.degree for job in index.jobs if job.degree}),
+        "latest": max(seen).isoformat() if seen else None, "pageSize": PAGE_SIZE,
+        "interns": sum(job.kind == "实习" for job in index.jobs),
+    }
+
+
+def respond(index: Index, params: dict) -> dict:
+    allowed = {"query", "title", "kind", "city", "degree", "model", "page"}
+    if not isinstance(params, dict) or set(params) - allowed:
+        raise ValueError("查询参数有误")
+    page = params.get("page", 1)
+    if type(page) is not int or not 1 <= page <= (len(index.jobs) - 1) // PAGE_SIZE + 1:
+        raise ValueError("页数超出范围")
+    kwargs = {key: params[key] for key in params if key != "page"}
+    if not all(isinstance(v, str) and len(v) <= 500 for v in kwargs.values()):
+        raise ValueError("查询条件格式有误")
+    if not kwargs.get("query", "").strip() or kwargs.get("kind", "") not in ("", "实习", "校招"):
+        raise ValueError("请输入有效的查询词和招聘类型")
+    if kwargs.get("model", "bm25f") not in MODELS:
+        raise ValueError("检索模型无效")
+    result = index.search(**kwargs, limit=PAGE_SIZE, offset=(page - 1) * PAGE_SIZE)
+    if page > 1 and not result.hits:
+        raise ValueError("当前搜索没有这一页")
+    return {**asdict(result), "page": page}
+
+
+class LabServer(ThreadingHTTPServer):
+    def __init__(self, port: int, index: Index, sample: bool):
+        self.index = index
+        self.info = metadata(index, sample)
+        super().__init__(("127.0.0.1", port), LabHandler)
+
+
+class LabHandler(BaseHTTPRequestHandler):
+    server: LabServer
+    timeout = 5
+
+    def log_message(self, *args):
+        # Queries can contain personal interests. Do not log headers or body.
+        pass
+
+    def authorized(self) -> bool:
+        return (self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+                and self.headers.get("Origin") in ORIGINS)
+
+    def reply(self, status, data=None):
+        payload = json.dumps(data, ensure_ascii=False).encode("utf-8") if data is not None else b""
+        self.send_response(status)
+        if self.authorized():
+            self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+
+    def do_OPTIONS(self):
+        self.reply(204 if self.authorized() and self.path in ("/meta", "/search") else 403)
+
+    def do_GET(self):
+        if not self.authorized():
+            return self.reply(403)
+        if self.path != "/meta":
+            return self.reply(404)
+        self.reply(200, self.server.info)
+
+    def do_POST(self):
+        size = self.headers.get("Content-Length", "")
+        if (self.headers.get("Transfer-Encoding") or not size.isascii() or not size.isdecimal()
+                or len(size) > 5 or not 0 < int(size) <= 65536):
+            return self.reply(413)
+        # Drain small rejected requests before closing. Otherwise Windows may
+        # reset the connection before the client can read an error response.
+        body = self.rfile.read(int(size))
+        if not self.authorized():
+            return self.reply(403)
+        if self.path != "/search":
+            return self.reply(404)
+        if self.headers.get_content_type() != "application/json":
+            return self.reply(415)
+        if len(body) != int(size) or len(body) > MAX_REQUEST:
+            return self.reply(413)
+        try:
+            params = json.loads(body)
+        except (ValueError, RecursionError):
+            return self.reply(400, {"message": "无法读取查询参数"})
+        try:
+            data = respond(self.server.index, params)
+            self.reply(200, data)
+        except ValueError:
+            self.reply(400, {"message": "请检查关键词、职位名和页码"})
+
+
+def serve(path: Path, sample: bool):
+    print("正在本机构建索引，完成后即可在 JobFit 中检索。", flush=True)
+    index = Index(load(path))
+    with LabServer(8765, index, sample) as server:
+        print(f"已载入 {len(index.jobs):,} 条记录，监听 127.0.0.1:8765。", flush=True)
+        print("启动 JobFit 后打开 http://127.0.0.1:8080/#/lab 或开发页面 "
+              "http://127.0.0.1:5173/#/lab 。按 Ctrl+C 停止检索。", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

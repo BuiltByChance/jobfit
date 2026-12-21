@@ -8,6 +8,7 @@ from .corpus import load
 from .search import Index, MODELS
 from .evaluate import evaluate
 from .report import render
+from .server import serve
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"
 
@@ -61,6 +62,8 @@ def main():
     compare.add_argument("--k", type=int, default=5)
     compare.add_argument("--html", type=Path)
     compare.add_argument("--json", type=Path)
+    web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
+    web.add_argument("--file", type=Path, default=EXAMPLES)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
@@ -68,6 +71,8 @@ def main():
             print(json.dumps(result, indent=2, ensure_ascii=False))
         elif args.command == "search":
             search(args)
+        elif args.command == "serve":
+            serve(args.file, args.file.resolve() == EXAMPLES.resolve())
         elif args.command == "evaluate":
             topics = args.topics or EXAMPLES.with_name(
                 "families.json" if args.proxy else "judgments.json"
