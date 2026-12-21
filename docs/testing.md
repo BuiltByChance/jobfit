@@ -24,12 +24,12 @@
 | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
 | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
-| [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab 的本机访问条件、检索、分页、评分解释、失败恢复和账号切换 |
+| [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab、JobSkills 的本机访问条件、检索、分页、评分解释、简历切换与技能原句、失败恢复和账号切换 |
 | [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | SkillSuggestions 的原文依据、否定词、别名归一化和确认流程 |
 | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | TrackAction、ApplicationEditor、ApplicationDesk，覆盖登录后恢复、链接识别、提交字段、日期、版本冲突和删除确认 |
 | [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 14 个组件文件。上述用例直接或经跨框架挂载验证其中 13 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 19/20。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+`src/components` 中有 15 个组件文件。上述用例直接或经跨框架挂载验证其中 14 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 20/21。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
 
 ## 浏览器端到端测试
 

@@ -19,6 +19,7 @@ import {
 import { selected, user } from '../state'
 import { targetForIndex } from '../tracking'
 import TrackAction from '../components/TrackAction.vue'
+import JobSkills from '../components/JobSkills.vue'
 import {
   loadLab,
   queryLab,
@@ -137,6 +138,15 @@ async function back() {
   el?.focus({ preventScroll: true })
   el?.scrollIntoView?.({ block: 'center' })
 }
+watch(
+  () => selected.value?.id,
+  () => {
+    if (filled.value) {
+      filled.value = false
+      form.value.query = applied.value?.query ?? defaultQuery().query
+    }
+  },
+)
 watch(
   () => user.value?.id,
   () => {
@@ -398,6 +408,7 @@ onUnmounted(() => revision++)
             <div class="row wrap lab-tags">
               <span v-for="t in active.evidence" :key="t.token">{{ t.token }}</span>
             </div>
+            <JobSkills :job="job" />
             <section v-if="job.requirements">
               <h3>任职要求</h3>
               <p>{{ job.requirements }}</p>

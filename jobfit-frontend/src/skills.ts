@@ -58,6 +58,67 @@ const affirmative =
   /^(?:但|并|同时|本人|我|已|熟悉|掌握|负责|使用|基于|采用|用|维护|实现|完成|通过|独立|开发|搭建|built\b|used\b|implemented\b)/iu
 const ambiguous = new Set(['go', 'less', 'excel', 'prompt', 'c', 'py'])
 
+function* mentions(clause: string, dict: Vocabulary) {
+  if (!dict.pattern) return
+  for (const match of clause.matchAll(dict.pattern)) {
+    const word = match[0]
+    const label = dict.labels.get(canonical(word))
+    if (!label || (ambiguous.has(word) && !/[\u3400-\u9fff]/u.test(clause))) continue
+    if (word.toLowerCase() === 'c' && clause[match.index + word.length] === ':') continue
+    yield { label, word, index: match.index }
+  }
+}
+
+export type JobMention = {
+  label: string
+  listed: boolean
+  field: '任职要求' | '岗位职责'
+  before: string
+  word: string
+  after: string
+}
+
+// A job may describe alternatives or optional tools. Show context without scoring them.
+export function jobMentions(
+  job: { requirements: string; duties: string },
+  skills: string[],
+  terms?: readonly SkillTerm[],
+) {
+  const dict = vocabulary(terms)
+  if (!dict.pattern) return []
+  const known = new Set(skills.map((v) => dict.key(v)))
+  const found = new Map<string, JobMention>()
+  for (const [field, text] of [
+    ['任职要求', job.requirements],
+    ['岗位职责', job.duties],
+  ] as const) {
+    for (const source of text.split(/[\r\n。；;！？]+/)) {
+      const line = source.trim()
+      // Only fold full-width ASCII here. Offsets must still address the original text.
+      const searchable = line
+        .replace(/[！-～　]/gu, (s) => s.normalize('NFKC'))
+        .replace(/(?:https?:\/\/|www\.)[^\s,。;]+|[\w.+-]{1,128}@[\w.-]{1,253}/gi, (s) =>
+          ' '.repeat(s.length),
+        )
+      for (const { label, word, index } of mentions(searchable, dict)) {
+        if (found.has(label)) continue
+        const end = index + word.length
+        const before = Array.from(line.slice(0, index))
+        const after = Array.from(line.slice(end))
+        found.set(label, {
+          label,
+          field,
+          listed: known.has(dict.key(label)),
+          before: (before.length > 42 ? '…' : '') + before.slice(-42).join(''),
+          word: line.slice(index, end),
+          after: after.slice(0, 54).join('') + (after.length > 54 ? '…' : ''),
+        })
+      }
+    }
+  }
+  return [...found.values()]
+}
+
 function snippet(text: string, index: number, length: number) {
   const start = Math.max(0, index - 25)
   const end = Math.min(text.length, index + length + 37)
@@ -81,15 +142,11 @@ export function suggestSkills(text: string, known: string[], terms?: readonly Sk
       if (affirmative.test(clause)) skip = false
       if (uncertain.test(clause)) skip = true
       if (skip) continue
-      for (const match of clause.matchAll(dict.pattern)) {
-        const word = match[0]
-        const label = dict.labels.get(canonical(word))
-        if (!label || (ambiguous.has(word) && !/[\u3400-\u9fff]/u.test(clause))) continue
-        if (word.toLowerCase() === 'c' && clause[match.index + word.length] === ':') continue
+      for (const { label, word, index } of mentions(clause, dict)) {
         const key = canonical(label)
         if (seen.has(key)) continue
         seen.add(key)
-        result.push({ label, word, evidence: snippet(clause, match.index, word.length) })
+        result.push({ label, word, evidence: snippet(clause, index, word.length) })
       }
     }
   }

@@ -217,6 +217,9 @@
   color: var(--body);
   margin-bottom: 5px;
 }
+.lab-track {
+  margin-top: 12px;
+}
 .lab-evidence {
   container-type: inline-size;
   margin-top: 18px;

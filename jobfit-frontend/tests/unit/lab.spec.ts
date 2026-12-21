@@ -167,6 +167,38 @@ it('切换账号清空旧的私人查询', async () => {
   await flushPromises()
   expect(w.get('input[type=search]').element).toHaveProperty('value', 'Java 后端 Spring Boot')
 })
+it('切换对照简历会重新标记技能，不重新检索，不把上一份未搜索的标签带入查询', async () => {
+  user.value = profile
+  options.value = { ...optionsData, skillDictionary: [{ label: 'Java', aliases: [] }] }
+  resumes.value = [{ ...candidate, id: 12, title: '前端方向', skills: ['JavaScript'] }]
+  const api = stub()
+  const w = await render()
+  expect(w.get('.job-skill-row').text()).toContain('简历已列')
+  await w.get('.job-skill-row button').trigger('click')
+  expect(w.get('.job-quote').text()).toContain('熟悉 Java')
+  expect(w.get('.job-quote mark').text()).toBe('Java')
+  await w.get('form .link').trigger('click')
+  await w.get('[aria-label="对照简历"]').setValue('12')
+  expect(w.get('.job-skill-row').text()).toContain('简历未列')
+  expect(w.find('.job-quote').exists()).toBe(false)
+  expect(w.get('input[type=search]').element).toHaveProperty('value', 'Java 后端 Spring Boot')
+  expect(api).toHaveBeenCalledTimes(2)
+  expect(selection.value).toBe(12)
+  await w.get('form .link').trigger('click')
+  expect(w.get('input[type=search]').element).toHaveProperty('value', 'JavaScript')
+  await w.get('input[type=search]').setValue('自己编辑的检索词')
+  await w.get('[aria-label="对照简历"]').setValue('0')
+  expect(w.get('input[type=search]').element).toHaveProperty('value', '自己编辑的检索词')
+  expect(api).toHaveBeenCalledTimes(2)
+})
+it('没有识别到词条时提示回看岗位描述，不生成分数', async () => {
+  options.value = { ...optionsData, skillDictionary: [{ label: 'Python', aliases: [] }] }
+  stub()
+  const w = await render()
+  expect(w.get('.job-skills').text()).toContain('未识别到')
+  expect(w.get('.job-skills').text()).not.toContain('%')
+  expect(w.get('.lab-detail').text()).toContain('熟悉 Java')
+})
 it('断开服务可重试，空查询、服务校验和空结果均可恢复', async () => {
   const api = stub()
   api.mockRejectedValueOnce(new TypeError('offline'))
