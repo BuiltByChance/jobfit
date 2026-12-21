@@ -2,28 +2,17 @@ package com.jobfit.profile;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public final class Qualifications {
     public static final List<String> DEGREES = List.of("不限", "大专", "本科", "硕士", "博士");
-    private static final Map<String, String> ALIASES = Map.ofEntries(
-            Map.entry("vue.js", "vue"), Map.entry("vuejs", "vue"), Map.entry("vue3", "vue"),
-            Map.entry("react.js", "react"), Map.entry("reactjs", "react"),
-            Map.entry("js", "javascript"), Map.entry("ts", "typescript"),
-            Map.entry("nodejs", "node.js"), Map.entry("postgres", "postgresql"),
-            Map.entry("k8s", "kubernetes"), Map.entry("py", "python"),
-            Map.entry("golang", "go"), Map.entry("spring-boot", "springboot"),
-            Map.entry("spring-cloud", "springcloud"), Map.entry("spring-mvc", "springmvc"),
-            Map.entry("spring-security", "springsecurity"));
 
     private Qualifications() {}
 
     public static String key(String skill) {
-        String clean = skill.toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
-        return ALIASES.getOrDefault(clean, clean);
+        return SkillDictionary.key(skill);
     }
 
     public static List<String> normalizeSkills(List<String> skills) {

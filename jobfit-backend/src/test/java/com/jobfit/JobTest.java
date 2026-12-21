@@ -20,7 +20,9 @@ class JobTest extends ApiTest {
 
     @Test void publicDiscoverySearchAndPaging() throws Exception {
         mvc.perform(get("/api/jobs/options")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.sample.id").value(0));
+                .andExpect(jsonPath("$.sample.id").value(0))
+                .andExpect(jsonPath("$.skillDictionary[?(@.label == 'JavaScript')].aliases[0]")
+                        .value(org.hamcrest.Matchers.hasItem("JS")));
         mvc.perform(get("/api/jobs").param("size","1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].job.sample").value(true))

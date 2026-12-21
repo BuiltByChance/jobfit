@@ -13,6 +13,7 @@ public final class SkillText {
 
     private static final Pattern WORDS = Pattern.compile(
             "spring[\\s-]*(?:boot|cloud|mvc|security)(?![a-z0-9])"
+            + "|mybatis[\\s-]*plus(?![a-z0-9])|junit\\s*5(?![a-z0-9])"
             + "|vue\\s*3(?![a-z0-9])|(?:node|vue|react)\\s+js(?![a-z0-9])"
             + "|\\.[nN][eE][tT]|[a-z0-9]+(?:\\.[a-z0-9]+)*(?:\\+\\+|#)?"
             + "|\\p{IsHan}+", Pattern.CASE_INSENSITIVE);

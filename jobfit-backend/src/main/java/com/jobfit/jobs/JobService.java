@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.jobfit.account.Accounts;
 import com.jobfit.profile.Resume;
 import com.jobfit.profile.ResumeService;
+import com.jobfit.profile.SkillDictionary;
 import java.security.Principal;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -25,7 +26,7 @@ class JobService {
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
     record Facets(List<String> cities, List<String> categories) {}
     record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
-                   Map<String, Facets> bySource) {}
+                   Map<String, Facets> bySource, List<SkillDictionary.Entry> skillDictionary) {}
 
     private final JobMapper jobs;
     private final FavoriteMapper favorites;
@@ -47,7 +48,7 @@ class JobService {
         return new Options(all.cities(), all.categories(), Resume.sample(), count, Map.of(
                 "public", facets(rows, "public"),
                 "sample", facets(rows, "sample"),
-                "custom", facets(rows, "custom")));
+                "custom", facets(rows, "custom")), SkillDictionary.TERMS);
     }
 
     private Facets facets(List<JobMapper.FilterRow> rows, String source) {
