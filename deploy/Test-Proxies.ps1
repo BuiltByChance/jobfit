@@ -18,7 +18,8 @@ $originalProxy = $env:JOBFIT_E2E_PROXY
 
 function Write-ProxyFixture {
     param([string]$Name, [string]$Content)
-    Set-Content -LiteralPath (Join-Path $folder $Name) -Value $Content -Encoding utf8NoBOM
+    $text = $Content.Replace("`r`n", "`n").TrimEnd() + "`n"
+    Set-Content -LiteralPath (Join-Path $folder $Name) -Value $text -Encoding utf8NoBOM -NoNewline
 }
 Push-Location -LiteralPath $web
 try {
@@ -46,10 +47,10 @@ try {
         } else {
             $config = $config.Replace('jobs.example.com {', @'
 {
-    default_sni 127.0.0.1
+	default_sni 127.0.0.1
 }
 https://127.0.0.1 {
-    tls /etc/jobfit/tls/fullchain.pem /etc/jobfit/tls/privkey.pem
+	tls /etc/jobfit/tls/fullchain.pem /etc/jobfit/tls/privkey.pem
 '@)
         }
         Write-ProxyFixture $source $config
