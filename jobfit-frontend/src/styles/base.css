@@ -445,6 +445,18 @@ main {
 .v-leave-to {
   opacity: 0;
 }
+@media (min-width: 741px) and (max-width: 1160px) {
+  .topbar-inner:has(nav a:nth-child(5)) {
+    gap: 20px;
+  }
+  .topbar nav:has(a:nth-child(5)) {
+    gap: 16px;
+  }
+  .topbar:has(nav a:nth-child(5)) .help span,
+  .topbar:has(nav a:nth-child(5)) .divider {
+    display: none;
+  }
+}
 @media (max-width: 1050px) {
   .container {
     width: 94%;
@@ -553,6 +565,17 @@ main {
   }
   h2 {
     font-size: 17px;
+  }
+}
+@media (max-width: 420px) {
+  .topbar nav:has(a:nth-child(5)) {
+    gap: 4px;
+  }
+  .topbar nav:has(a:nth-child(5)) a {
+    font-size: 12px;
+  }
+  .topbar nav:has(a:nth-child(5)) .count {
+    display: none;
   }
 }
 @media (max-width: 374px) {

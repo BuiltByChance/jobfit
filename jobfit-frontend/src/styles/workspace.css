@@ -410,9 +410,17 @@ select option {
   margin-left: 9px;
 }
 .detail-info {
+  flex-wrap: wrap;
+  row-gap: 12px;
   margin-top: 20px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--hairline);
+}
+.detail-actions {
+  margin-left: auto;
+}
+.lab-track {
+  margin-top: 14px;
 }
 .facts {
   display: flex;

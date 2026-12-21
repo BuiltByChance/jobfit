@@ -18,6 +18,8 @@ import { salary, months } from '../api'
 import { selectResume, resumes, options, dialog } from '../state'
 import CompanyTile from './CompanyTile.vue'
 import MatchBridge from './MatchBridge.vue'
+import TrackAction from './TrackAction.vue'
+import { targetFor } from '../tracking'
 const props = defineProps<{ item: Result; resume: Resume; saving: boolean }>()
 const emit = defineEmits<{ save: []; back: [] }>()
 const job = computed(() => props.item.job)
@@ -51,17 +53,20 @@ const past = computed(() => {
         <span><GraduationCap />{{ job.education === '不限' ? '学历不限' : job.education }}</span>
         <span v-if="job.experienceMonths !== null"><Clock3 />{{ months(job.experienceMonths) }}</span>
       </div>
-      <button
-        class="outline save-job"
-        :aria-pressed="item.saved"
-        :disabled="saving"
-        :title="item.saved ? '取消收藏' : '收藏当前岗位'"
-        @click="emit('save')"
-      >
-        <Bookmark :size="16" :fill="item.saved ? 'currentColor' : 'none'" />{{
-          item.saved ? '已收藏' : '收藏'
-        }}
-      </button>
+      <div class="row detail-actions">
+        <TrackAction :target="targetFor(job)" />
+        <button
+          class="outline save-job"
+          :aria-pressed="item.saved"
+          :disabled="saving"
+          :title="item.saved ? '取消收藏' : '收藏当前岗位'"
+          @click="emit('save')"
+        >
+          <Bookmark :size="16" :fill="item.saved ? 'currentColor' : 'none'" />{{
+            item.saved ? '已收藏' : '收藏'
+          }}
+        </button>
+      </div>
     </div>
     <div v-if="item.hits?.length" class="search-hits row wrap" aria-label="搜索命中">
       <span class="row"><Search :size="14" />搜索命中</span>

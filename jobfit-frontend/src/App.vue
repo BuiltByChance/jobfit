@@ -8,6 +8,7 @@ import {
   UserRound,
   Bookmark,
   FolderOpen,
+  ClipboardList,
   Compass,
   Settings2,
   RefreshCw,
@@ -25,6 +26,8 @@ import {
 } from './state'
 import AccountDialog from './components/AccountDialog.vue'
 import Modal from './components/Modal.vue'
+import ApplicationEditor from './components/ApplicationEditor.vue'
+import { editor } from './tracking'
 
 const router = useRouter()
 const logoPath = import.meta.env.BASE_URL + 'jobfit.svg'
@@ -84,6 +87,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
         <RouterLink to="/saved"
           ><Bookmark />我的收藏<span v-if="savedCount" class="count">{{ savedCount }}</span></RouterLink
         >
+        <RouterLink to="/applications"><ClipboardList />投递记录</RouterLink>
         <RouterLink v-if="user?.admin" to="/admin"><Settings2 />岗位管理</RouterLink>
       </nav>
       <div class="nav-controls">
@@ -158,6 +162,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
     </div>
   </Modal>
   <AccountDialog v-else-if="dialog" />
+  <ApplicationEditor v-else-if="editor && user" :context="editor" />
   <Transition
     ><div v-if="feedback" class="toast" role="status">{{ feedback }}</div></Transition
   >

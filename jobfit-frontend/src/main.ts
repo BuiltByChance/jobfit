@@ -13,6 +13,12 @@ const router = createRouter({
     { path: '/', name: 'explore', component: Explore, meta: { title: '岗位发现' } },
     { path: '/saved', name: 'saved', component: Explore, meta: { title: '我的收藏' } },
     {
+      path: '/applications',
+      name: 'applications',
+      component: () => import('./views/ApplicationDesk.vue'),
+      meta: { title: '投递记录' },
+    },
+    {
       path: '/lab',
       name: 'lab',
       beforeEnter: () => (canUseLab() ? true : '/'),

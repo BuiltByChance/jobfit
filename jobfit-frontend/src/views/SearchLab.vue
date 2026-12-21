@@ -17,6 +17,8 @@ import {
   TextSearch,
 } from 'lucide-vue-next'
 import { selected, user } from '../state'
+import { targetForIndex } from '../tracking'
+import TrackAction from '../components/TrackAction.vue'
 import {
   loadLab,
   queryLab,
@@ -349,6 +351,7 @@ onUnmounted(() => revision++)
               最后观察 {{ localDate(job.seen) || '未知' }} ·
               {{ job.deadline ? '截止 ' + job.deadline : '截止日未注明' }}。请以招聘原文为准。
             </p>
+            <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
             <details class="lab-evidence">
               <summary>
                 <span class="row"

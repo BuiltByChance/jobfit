@@ -23,6 +23,7 @@ async function routing(path = '/') {
       { path: '/', name: 'explore', component: { template: '<div>发现</div>' } },
       { path: '/saved', name: 'saved', component: { template: '<div>收藏</div>' } },
       { path: '/resumes', name: 'resumes', component: { template: '<div>简历</div>' } },
+      { path: '/applications', name: 'applications', component: { template: '<div>投递</div>' } },
       { path: '/admin', name: 'admin', component: { template: '<div>管理</div>' } },
     ],
   })

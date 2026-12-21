@@ -26,9 +26,10 @@
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
 | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab 的本机访问条件、检索、分页、评分解释、失败恢复和账号切换 |
 | [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | SkillSuggestions 的原文依据、否定词、别名归一化和确认流程 |
+| [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | TrackAction、ApplicationEditor、ApplicationDesk，覆盖登录后恢复、链接识别、提交字段、日期、版本冲突和删除确认 |
 | [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 12 个组件文件。上述用例直接或经跨框架挂载验证其中 11 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 4 个页面时，有针对性断言的组件为 16/17。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+`src/components` 中有 14 个组件文件。上述用例直接或经跨框架挂载验证其中 13 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 19/20。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
 
 ## 浏览器端到端测试
 
@@ -55,6 +56,8 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 6. 搜索技术别名和中文连续短语，核对命中证据，验证关键词变化不影响同一简历的岗位得分。
 7. 从项目描述中识别技能，只接受明确确认的标签，保存前不发送草稿。
 8. 浏览器内读取 PDF、DOCX 和 TXT，验证遮盖、段落选择、提交范围、错误恢复以及离线资源加载。
+9. 在岗位详情触发登录，填写进度，按日期和状态查看，手机上结束并删除记录，确认收藏仍在。
+10. 两个窗口更新同一条进度，检查过期版本无法覆盖已保存的结果，未提交的备注仍可复制。
 
 在[代理测试模式](../deploy/README.md#本地对照测试)下还会检查页面和接口是否来自同一个 HTTPS 地址，以及浏览器收到的会话 Cookie 属性。
 
