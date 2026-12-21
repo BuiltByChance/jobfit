@@ -1,0 +1,28 @@
+[Unit]
+Description=JobFit Web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jobfit
+Group=jobfit
+WorkingDirectory=/opt/jobfit
+Environment=SPRING_PROFILES_ACTIVE=mysql
+Environment=SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/jobfit/application-mysql.properties
+Environment=JOBFIT_BIND=127.0.0.1
+Environment=JOBFIT_PORT=8080
+Environment=JOBFIT_SECURE_COOKIE=true
+Environment=SERVER_FORWARD_HEADERS_STRATEGY=native
+ExecStart=/usr/bin/java -jar /opt/jobfit/jobfit.jar
+Restart=on-failure
+RestartSec=8
+SuccessExitStatus=143
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -61,5 +61,6 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 | [前端](jobfit-frontend/) | Vue 3、TypeScript、Vite、React | Vue 管理路由、表单和状态，React 在岗位详情内渲染独立评分组件 |
 | [后端](jobfit-backend/README.md) | Spring Boot、Spring Security、MyBatis-Plus、Flyway | 账号和会话、简历隔离、岗位检索、匹配、收藏、管理 |
 | [验证说明](docs/testing.md) | JUnit、Vitest、Playwright | H2 与 MySQL 集成测试、组件测试、浏览器流程 |
+| [服务器部署示例](deploy/README.md) | 单个 JAR、MySQL、systemd、Caddy | 域名、HTTPS、外部配置和上线验证 |
 
 [后端说明](jobfit-backend/README.md) 包含 MySQL 配置、管理员初始化、API 和来源文件导入方法。服务默认仅监听本机。请保留个人资料、账号配置、原始数据及运行日志在本地。

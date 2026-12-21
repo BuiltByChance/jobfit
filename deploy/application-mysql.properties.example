@@ -1,0 +1,9 @@
+# Template for /etc/jobfit/application-mysql.properties. Keep the filled file outside Git.
+# These settings assume MySQL and the application run on the same host.
+spring.datasource.url=jdbc:mysql://127.0.0.1:3306/jobfit_prod?connectionTimeZone=UTC&characterEncoding=UTF-8
+spring.datasource.username=jobfit_app
+spring.datasource.password=REPLACE_WITH_SERVER_DATABASE_PASSWORD
+server.tomcat.remoteip.internal-proxies=127[.]0[.]0[.]1
+
+# Optional: only include reviewed job records you are allowed to publish.
+# JOBFIT_IMPORT_FILE=/etc/jobfit/jobs.json

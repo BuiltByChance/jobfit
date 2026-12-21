@@ -6,6 +6,8 @@
 /coursework/
 /releases/
 /work/
+deploy/application-mysql.properties
+deploy/jobs.json
 /.codex/
 
 # Credentials and machine-specific settings

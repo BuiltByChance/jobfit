@@ -1,0 +1,5 @@
+# Replace this reserved example hostname with the server's actual DNS name.
+jobs.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}
