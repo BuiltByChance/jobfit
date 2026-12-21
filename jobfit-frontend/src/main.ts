@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import App from './App.vue'
 import Explore from './views/Explore.vue'
+import { canUseLab } from './lab'
 import './styles/base.css'
 import './styles/workspace.css'
 import './styles/editors.css'
@@ -11,6 +12,13 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'explore', component: Explore, meta: { title: '岗位发现' } },
     { path: '/saved', name: 'saved', component: Explore, meta: { title: '我的收藏' } },
+    {
+      path: '/lab',
+      name: 'lab',
+      beforeEnter: () => (canUseLab() ? true : '/'),
+      component: () => import('./views/SearchLab.vue'),
+      meta: { title: '本机检索' },
+    },
     {
       path: '/resumes',
       name: 'resumes',

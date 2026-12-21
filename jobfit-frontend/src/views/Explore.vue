@@ -26,6 +26,8 @@ import {
   recoverSession,
 } from '../state'
 import HeroArt from '../components/HeroArt.vue'
+import { canUseLab } from '../lab'
+import { Database } from 'lucide-vue-next'
 import JobCard from '../components/JobCard.vue'
 import JobDetail from '../components/JobDetail.vue'
 import Pager from '../components/Pager.vue'
@@ -220,7 +222,12 @@ async function save(item: Result) {
     <section class="search-box" :class="{ compact: saved }" aria-label="岗位筛选">
       <div class="hero">
         <HeroArt v-if="!saved" />
-        <h1>{{ saved ? '我的收藏' : '发现适合你的岗位' }}</h1>
+        <div class="hero-title">
+          <h1>{{ saved ? '我的收藏' : '发现适合你的岗位' }}</h1>
+          <RouterLink v-if="!saved && canUseLab()" to="/lab" class="link lab-entry">
+            <Database :size="15" />本机检索
+          </RouterLink>
+        </div>
         <form role="search" @submit.prevent="search">
           <Search :size="21" />
           <input

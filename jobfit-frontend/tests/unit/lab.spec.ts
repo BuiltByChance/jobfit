@@ -1,0 +1,192 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { beforeEach, it, expect, vi } from 'vitest'
+import SearchLab from '../../src/views/SearchLab.vue'
+import { canUseLab, localDate, originalLink, loadLab, type Query } from '../../src/lab'
+import { options, user, resumes, selection } from '../../src/state'
+import { optionsData, profile, candidate } from './fixtures'
+
+const meta = {
+  version: 1,
+  total: 24,
+  sample: false,
+  cities: ['广州', '深圳'],
+  degrees: ['本科'],
+  latest: '2026-12-20',
+  pageSize: 8,
+  interns: 6,
+}
+function response(body: unknown, status = 200) {
+  return { ok: status === 200, status, json: async () => body }
+}
+const hit = {
+  job: {
+    id: 'a',
+    title: '研发职位',
+    company: '示例单位',
+    kind: '实习',
+    cities: ['广州'],
+    duties: '编写代码',
+    requirements: '熟悉 Java',
+    family: '开发',
+    degree: '本科',
+    url: 'https://example.org/job',
+    seen: '2026-12-20T16:00:00Z',
+    deadline: '2027-01-01',
+    text_seen: '2026-12-19T01:00:00Z',
+  },
+  score: 2.51,
+  evidence: [
+    {
+      token: 'java',
+      document_frequency: 6,
+      idf: 1.1,
+      fields: { 要求: 2 },
+      adjusted_tf: 1.2,
+      contribution: 2.51,
+    },
+  ],
+}
+function stub() {
+  const api = vi.fn(async (path: string, req: RequestInit) => {
+    if (path.endsWith('/meta')) return response(meta)
+    const params = JSON.parse(String(req.body)) as Query & { page: number }
+    if (params.query === 'invalid') return response({}, 400)
+    const empty = params.query === 'unknown'
+    return response({
+      ...params,
+      terms: ['java'],
+      matches: empty ? 0 : 12,
+      candidates: 24,
+      unknown: empty ? ['unknown'] : [],
+      hits: empty
+        ? []
+        : [
+            hit,
+            {
+              ...hit,
+              job: {
+                ...hit.job,
+                id: 'b',
+                title: '测试职位',
+                url: 'javascript:alert(3)',
+                duties: '<img src=x />',
+              },
+            },
+          ],
+    })
+  })
+  vi.stubGlobal('fetch', api)
+  return api
+}
+async function render() {
+  const w = mount(SearchLab, { global: { stubs: { RouterLink: true } } })
+  await flushPromises()
+  return w
+}
+beforeEach(() => {
+  vi.stubGlobal('location', { origin: 'http://127.0.0.1:5173' })
+  user.value = null
+  selection.value = 0
+  resumes.value = []
+  options.value = optionsData
+})
+it('本机检索只向约定的本机端口发送请求，外部部署不访问本机', async () => {
+  expect(canUseLab('http://localhost:8080')).toBe(true)
+  expect(canUseLab('http://localhost:8080.example.org')).toBe(false)
+  expect(canUseLab('http://127.0.0.1:5173')).toBe(true)
+  expect(canUseLab('https://example.org')).toBe(false)
+  vi.stubGlobal('location', { origin: 'https://example.org' })
+  const api = stub()
+  await expect(loadLab()).rejects.toThrow('仅在本机')
+  expect(api).not.toHaveBeenCalled()
+})
+it('拒绝非 HTTPS、账号信息和无效链接，日期按北京时间显示', () => {
+  for (const url of [
+    'http://example.org',
+    'javascript:alert(1)',
+    'https://abc@evil.invalid/',
+    'https://[a',
+    'https://a b/',
+  ]) {
+    expect(originalLink(url)).toBeUndefined()
+  }
+  expect(originalLink('https://example.org/job')).toBe('https://example.org/job')
+  expect(localDate('2026-12-01T16:00:00Z')).toBe('2026-12-02')
+  expect(localDate('bad')).toBe('')
+})
+it('展示本地来源、命中证据，原文始终按纯文本呈现', async () => {
+  stub()
+  const w = await render()
+  expect(w.text()).toContain('24 条岗位快照')
+  expect(w.get('.lab-detail').text()).toContain('2026-12-21')
+  expect(w.get('.lab-detail a').attributes('rel')).toBe('noopener noreferrer')
+  expect(w.get('.lab-table').text()).toContain('要求 × 2')
+  await w.findAll('.lab-card')[1]!.trigger('click')
+  expect(w.get('.lab-detail').text()).toContain('测试职位')
+  expect(w.get('.lab-detail').text()).toContain('<img src=x />')
+  expect(w.find('.lab-detail img').exists()).toBe(false)
+  expect(w.find('.lab-detail a').exists()).toBe(false)
+  await w.get('.lab-back').trigger('click')
+})
+it('填入简历技能后由用户触发搜索，不发送项目正文、姓名或登录 Cookie', async () => {
+  const api = stub()
+  const w = await render()
+  await w.get('form .link').trigger('click')
+  expect(api).toHaveBeenCalledTimes(2)
+  expect(w.get('input[type=search]').element).toHaveProperty('value', 'Java Vue 3')
+  await w.get('[aria-label="工作城市"]').setValue('广州')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  const [path, req] = api.mock.calls.at(-1)!
+  expect(path).toBe('http://127.0.0.1:8765/search')
+  expect(req.credentials).toBe('omit')
+  expect(req.redirect).toBe('error')
+  expect(JSON.parse(String(req.body))).toEqual({
+    query: 'Java Vue 3',
+    title: '',
+    city: '广州',
+    kind: '',
+    degree: '',
+    model: 'bm25f',
+    page: 1,
+  })
+  expect(req.body).not.toContain(candidate.projectText)
+  await w.get('[aria-label="下一页"]').trigger('click')
+  await flushPromises()
+  expect(w.get('.lab-pages').text()).toContain('2 / 2')
+  await w.findAll('.lab-models button')[1]!.trigger('click')
+  await flushPromises()
+  expect(w.get('summary').text()).toContain('TF-IDF')
+  expect(w.get('.lab-pages').text()).toContain('1 / 2')
+})
+it('切换账号清空旧的私人查询', async () => {
+  stub()
+  const w = await render()
+  await w.get('input[type=search]').setValue('private-query')
+  user.value = profile
+  await flushPromises()
+  expect(w.get('input[type=search]').element).toHaveProperty('value', 'Java 后端 Spring Boot')
+})
+it('断开服务可重试，空查询、服务校验和空结果均可恢复', async () => {
+  const api = stub()
+  api.mockRejectedValueOnce(new TypeError('offline'))
+  const w = await render()
+  expect(w.text()).toContain('Start-JobSearch.cmd')
+  await w.get('button').trigger('click')
+  await flushPromises()
+  const input = w.get('input[type=search]')
+  await input.setValue('  ')
+  await w.get('form').trigger('submit')
+  expect(w.get('[role=alert]').text()).toContain('输入岗位关键词')
+  await input.setValue('invalid')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('检查关键词')
+  await input.setValue('unknown')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.text()).toContain('没有符合条件')
+  await w.get('.empty-state button').trigger('click')
+  await flushPromises()
+  expect(w.find('.lab-detail').exists()).toBe(true)
+})
