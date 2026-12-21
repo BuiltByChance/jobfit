@@ -80,6 +80,7 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 | [后端](jobfit-backend/README.md) | Spring Boot、Spring Security、MyBatis-Plus、Flyway | 账号和会话、简历隔离、岗位检索、匹配、收藏、管理 |
 | [检索实验](jobfit-retrieval/) | Python 3.11+ 标准库 | 本地语料筛选、倒排索引、TF-IDF 余弦与 BM25F 对比、逐词得分 |
 | [验证说明](docs/testing.md) | JUnit、Vitest、Playwright | H2 与 MySQL 集成测试、组件测试、浏览器流程 |
+| [隔离环境测试](qa/) | Selenium、Edge | 在临时演示库中运行完整浏览器流程并保留检查截图 |
 | [服务器部署示例](deploy/README.md) | 单个 JAR、MySQL、systemd、Caddy 或 Nginx | 域名、HTTPS、外部配置和本地代理验证 |
 
 [后端说明](jobfit-backend/README.md) 包含 MySQL 配置、管理员初始化、API 和来源文件导入方法。服务默认仅监听本机。请保留个人资料、账号配置、原始数据及运行日志在本地。
