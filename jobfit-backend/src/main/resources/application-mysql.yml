@@ -1,0 +1,8 @@
+spring:
+  config:
+    import: optional:file:../.secrets/mysql.properties
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${JOBFIT_DB_URL}
+    username: ${JOBFIT_DB_USER}
+    password: ${JOBFIT_DB_PASSWORD}

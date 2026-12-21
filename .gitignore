@@ -19,6 +19,7 @@
 *.p12
 *.pfx
 .secrets/
+.jobfit/
 secrets/
 credentials.json
 application-local.*

@@ -1,0 +1,49 @@
+package com.jobfit.account;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.security.Principal;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api")
+class AuthController {
+    record Registration(
+            @NotBlank(message = "请输入账号")
+            @Pattern(regexp = "[a-zA-Z0-9_]{3,32}", message = "账号需为 3–32 位字母、数字或下划线") String username,
+            @NotBlank(message = "请输入昵称") @Size(max = 40, message = "昵称不能超过 40 字") String displayName,
+            @NotBlank(message = "请输入密码") String password) {}
+
+    record Nickname(@NotBlank(message = "请输入昵称") @Size(max = 40, message = "昵称不能超过 40 字") String displayName) {}
+    record SessionInfo(Accounts.Profile user, String csrfToken) {}
+
+    private final Accounts accounts;
+
+    AuthController(Accounts accounts) {
+        this.accounts = accounts;
+    }
+
+    @GetMapping("/session")
+    SessionInfo session(Principal principal, CsrfToken csrf) {
+        return new SessionInfo(principal == null ? null : accounts.current(principal), csrf.getToken());
+    }
+
+    @PostMapping("/auth/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    void register(@Valid @RequestBody Registration form) {
+        if (!Accounts.validPassword(form.password())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "密码至少 8 个字符，UTF-8 长度不超过 72 字节");
+        }
+        accounts.register(form.username(), form.displayName(), form.password(), false);
+    }
+
+    @PutMapping("/account")
+    Accounts.Profile rename(Principal principal, @Valid @RequestBody Nickname name) {
+        return accounts.rename(principal, name.displayName());
+    }
+}

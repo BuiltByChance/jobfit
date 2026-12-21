@@ -1,0 +1,5 @@
+spring:
+  config:
+    import: file:../.secrets/mysql-test.properties
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
