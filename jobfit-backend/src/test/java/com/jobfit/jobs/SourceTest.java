@@ -62,6 +62,29 @@ class SourceTest extends ApiTest {
                 .andExpect(jsonPath("$.bySource.sample.cities").isNotEmpty());
     }
 
+    @Test void salaryIntervalsOverlapAtEitherEndpointButNeverAcrossUnits() throws Exception {
+        load(DAY);
+        // A 150–200 daily offer should match both adjacent ranges, including a shared endpoint.
+        for (int[] range : new int[][]{
+                {0, 149, 0}, {0, 150, 1}, {150, 150, 1}, {160, 180, 1},
+                {200, 200, 1}, {200, 250, 1}, {201, 300, 0}, {0, 200000, 1}}) {
+            mvc.perform(get("/api/jobs").param("source", "public").param("unit", "DAY")
+                            .param("minSalary", String.valueOf(range[0]))
+                            .param("maxSalary", String.valueOf(range[1])))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(range[2]));
+        }
+        mvc.perform(get("/api/jobs").param("source", "public").param("maxSalary", "200"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        for (String invalid : new String[]{"-1", "200001", "1.5"}) {
+            mvc.perform(get("/api/jobs").param("unit", "DAY").param("maxSalary", invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String unit : new String[]{"UNKNOWN", "NEGOTIABLE"}) {
+            mvc.perform(get("/api/jobs").param("unit", unit).param("minSalary", "0"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     @Test void refusesUnverifiedSourceOrInconsistentAmounts() {
         assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("www.nowcoder.com","localhost")));
         assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("DAY","UNKNOWN")));

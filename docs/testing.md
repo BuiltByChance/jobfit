@@ -14,6 +14,11 @@
 
 核心接口测试使用事务回滚，首次建立测试库时会执行数据库迁移并创建示例岗位。不要把生产或日常开发库用作测试库。来源导入测试在临时目录写入虚构记录，无需外网。测试报告位于 `target/surefire-reports`，Web 打包模式在 `target/web/surefire-reports`。
 
+只核对匹配计分与薪资筛选时，可执行 `mvn test "-Dtest=MatchEngineTest,SourceTest"`。
+
+- [MatchEngineTest](../jobfit-backend/src/test/java/com/jobfit/MatchEngineTest.java) 固定技能 30 分、学历 15 分、城市 10 分，对照月薪、日薪、面议、薪资未披露和经验要求组合。可比较的满分分别有 100、95、90、85 四种。例如未披露薪资且未写经验要求时，55 / 85 四舍五入为 65%。另遍历 1 到 30 组技能的所有覆盖数量，检查分数舍入、已覆盖和待确认列表。
+- [SourceTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SourceTest.java) 用 150–200 元日薪验证区间相交、两端相等、互不相交、单位缺失和越界输入。范围查询默认按月薪，不能命中只有日薪的岗位。
+
 ## 组件和客户端逻辑
 
 在 `jobfit-frontend` 目录执行 `pnpm install --frozen-lockfile`，再执行 `pnpm coverage`。在浏览器里打开本地的 `coverage/index.html` 查看明细。用 `pnpm build` 验证 TypeScript 类型检查和前端构建。
