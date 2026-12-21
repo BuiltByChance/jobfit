@@ -1,0 +1,47 @@
+import { defineConfig } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+// Isolate the browser and both servers from the working database and accounts.
+process.env.JOBFIT_E2E_PASSWORD ??= randomUUID()
+const api = 'http://127.0.0.1:18081'
+const web = 'http://127.0.0.1:14173'
+export default defineConfig({
+  testDir: './tests/e2e',
+  workers: 1,
+  timeout: 30000,
+  expect: { timeout: 6000 },
+  use: {
+    baseURL: web,
+    locale: 'zh-CN',
+    channel: process.env.JOBFIT_BROWSER || (process.platform === 'win32' ? 'msedge' : undefined),
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
+  },
+  webServer: [
+    {
+      command: 'java -jar ../jobfit-backend/target/jobfit-backend-1.0.0-SNAPSHOT.jar',
+      url: api + '/api/jobs/options',
+      env: {
+        SPRING_PROFILES_ACTIVE: 'demo',
+        SPRING_DATASOURCE_URL:
+          'jdbc:h2:mem:jobfit_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH',
+        SPRING_DATASOURCE_USERNAME: 'sa',
+        SPRING_DATASOURCE_PASSWORD: '',
+        JOBFIT_ADMIN_NAME: 'ui_admin',
+        JOBFIT_ADMIN_PASSWORD: process.env.JOBFIT_E2E_PASSWORD,
+        JOBFIT_BIND: '127.0.0.1',
+        JOBFIT_PORT: '18081',
+        JOBFIT_IMPORT_FILE: '',
+        JOBFIT_SECURE_COOKIE: 'false',
+      },
+      timeout: 90000,
+      reuseExistingServer: false,
+    },
+    {
+      command: 'node node_modules/vite/bin/vite.js preview --port 14173',
+      env: { JOBFIT_API: api },
+      url: web,
+      reuseExistingServer: false,
+    },
+  ],
+})
