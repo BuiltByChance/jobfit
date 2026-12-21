@@ -1,0 +1,149 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { nextTick } from 'vue'
+import { options, user, dialog, resumes, selection } from '../../src/state'
+import AccountDialog from '../../src/components/AccountDialog.vue'
+import Explore from '../../src/views/Explore.vue'
+import ResumeDesk from '../../src/views/ResumeDesk.vue'
+import AdminDesk from '../../src/views/AdminDesk.vue'
+import App from '../../src/App.vue'
+import { profile, response, optionsData, pageData, candidate, intern } from './fixtures'
+beforeEach(() => {
+  options.value = optionsData
+  user.value = null
+  dialog.value = null
+  resumes.value = []
+  selection.value = 0
+})
+async function routing(path = '/') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'explore', component: { template: '<div>发现</div>' } },
+      { path: '/saved', name: 'saved', component: { template: '<div>收藏</div>' } },
+      { path: '/resumes', name: 'resumes', component: { template: '<div>简历</div>' } },
+      { path: '/admin', name: 'admin', component: { template: '<div>管理</div>' } },
+    ],
+  })
+  await router.push(path)
+  await router.isReady()
+  return { plugins: [router], stubs: { teleport: true, MatchBridge: true } }
+}
+it('App 遇到启动错误可重试，访客能阅读评分规则', async () => {
+  let offline = true
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => {
+      if (offline) throw new Error('offline')
+      return response(path.endsWith('/session') ? { user: null, csrfToken: 'token' } : optionsData)
+    }),
+  )
+  const w = mount(App, { global: await routing() })
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('服务暂时不可用')
+  offline = false
+  await w.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(w.get('main').text()).toContain('发现')
+  await w.get('.help').trigger('click')
+  expect(w.get('.rules').text()).toContain('可比较')
+  await w.get('.rules .primary').trigger('click')
+  expect(w.find('.rules').exists()).toBe(false)
+})
+it('AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误', async () => {
+  const fetch = vi.fn().mockResolvedValue(response({ message: '账号已被占用' }, 409))
+  vi.stubGlobal('fetch', fetch)
+  dialog.value = 'login'
+  const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
+  await w.get('.link').trigger('click')
+  expect(w.get('h2').text()).toBe('创建账号')
+  await w.get('[autocomplete=username]').setValue('username')
+  await w.get('[autocomplete=nickname]').setValue('用户')
+  await w.get('[type=password]').setValue('密'.repeat(25))
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('72 字节')
+  expect(fetch).not.toHaveBeenCalled()
+  await w.get('[type=password]').setValue('a'.repeat(12))
+  await w.get('.pass-input button').trigger('click')
+  expect(w.get('.pass-input input').attributes('type')).toBe('text')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toBe('账号已被占用')
+})
+it('Explore 默认显示真实来源，筛选变化会废弃旧响应，允许主动切换示例', async () => {
+  let resolveOld!: (value: Response) => void
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveOld = resolve
+        }),
+    )
+    .mockImplementation(async () => response(pageData))
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(Explore, { global: await routing() })
+  expect(fetch.mock.calls[0][0]).toContain('source=public')
+  await w.get('[aria-label=城市]').setValue('广州')
+  await flushPromises()
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
+  resolveOld(response({ ...pageData, total: 99 }))
+  await flushPromises()
+  expect(w.get('.result-count').text()).toBe('1')
+  expect(w.find('.source-notice').exists()).toBe(false)
+  await w.get('.save-job').trigger('click')
+  expect(dialog.value).toBe('login')
+  dialog.value = null
+  await w.get('[aria-label=岗位来源]').setValue('sample')
+  await flushPromises()
+  expect(w.get('.source-notice').text()).toContain('虚构')
+  await w.get('.reset').trigger('click')
+  await flushPromises()
+  expect(fetch.mock.lastCall?.[0]).toContain('source=public')
+  expect(fetch.mock.lastCall?.[0]).not.toContain('city=')
+})
+it('Explore 访客访问收藏页时不请求私人内容', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(Explore, { global: await routing('/saved') })
+  expect(w.get('h1').text()).toBe('我的收藏')
+  await w.get('.primary').trigger('click')
+  expect(dialog.value).toBe('login')
+  expect(fetch).not.toHaveBeenCalled()
+})
+it('ResumeDesk 从示例创建时只提交可编辑字段，不改动原技能', async () => {
+  user.value = profile
+  const fetch = vi.fn().mockResolvedValue(response({ ...candidate, id: 13, title: '实习版' }))
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(ResumeDesk, { global: await routing('/resumes') })
+  await w.get('.resume-actions button.plain').trigger('click')
+  await w.get('input[maxlength="60"]').setValue('实习版')
+  await w.get('[aria-label="移除 Java"]').trigger('click')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch.mock.calls[0][0]).toBe('/api/resumes')
+  const submitted = JSON.parse(fetch.mock.calls[0][1].body)
+  expect(submitted).toMatchObject({ title: '实习版', skills: ['Vue 3'] })
+  expect(submitted).not.toHaveProperty('id')
+  expect(candidate.skills).toContain('Java')
+  expect(selection.value).toBe(13)
+})
+it('AdminDesk 限制管理入口，真实岗位只提供来源链接和删除按钮', async () => {
+  const fetch = vi.fn().mockImplementation(async () => response(pageData))
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(AdminDesk, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+  expect(w.text()).toContain('需要管理员权限')
+  expect(fetch).not.toHaveBeenCalled()
+  user.value = { ...profile, admin: true }
+  await nextTick()
+  await w.get('[aria-label=管理范围]').setValue('public')
+  await flushPromises()
+  expect(w.get('table a').attributes('href')).toBe(intern.job.sourceUrl)
+  expect(w.get('table').text()).not.toContain('编辑')
+  await w.get('table button').trigger('click')
+  expect(w.get('dialog').text()).toContain('重新出现')
+  await w.get('dialog .outline').trigger('click')
+  expect(fetch.mock.calls.some(([_, init]) => init.method === 'DELETE')).toBe(false)
+})

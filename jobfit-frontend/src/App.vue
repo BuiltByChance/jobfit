@@ -27,6 +27,7 @@ import AccountDialog from './components/AccountDialog.vue'
 import Modal from './components/Modal.vue'
 
 const router = useRouter()
+const logoPath = import.meta.env.BASE_URL + 'jobfit.svg'
 const ready = ref(false),
   menu = ref(false),
   loading = ref(false)
@@ -75,7 +76,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
   <header class="topbar">
     <div class="container topbar-inner">
       <RouterLink to="/" aria-label="JobFit 首页" class="logo">
-        <img src="/jobfit.svg" alt="" width="35" height="35" />JobFit
+        <img :src="logoPath" alt="" width="35" height="35" />JobFit
       </RouterLink>
       <nav aria-label="主导航">
         <RouterLink to="/"><Compass />岗位发现</RouterLink>

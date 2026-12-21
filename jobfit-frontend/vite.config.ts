@@ -10,6 +10,7 @@ export default defineConfig({
   preview: { host: '127.0.0.1', port: 4173, strictPort: true, proxy },
   test: {
     environment: 'jsdom',
+    setupFiles: ['./tests/unit/setup.ts'],
     include: ['tests/unit/**/*.spec.ts'],
     coverage: {
       provider: 'v8',
