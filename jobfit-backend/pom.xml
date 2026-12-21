@@ -71,4 +71,36 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- Keep the normal API build independent of Node and of any stale UI assets. -->
+        <profile>
+            <id>web</id>
+            <build>
+                <directory>${project.basedir}/target/web</directory>
+                <finalName>jobfit</finalName>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>include-web-app</id>
+                                <phase>process-resources</phase>
+                                <goals><goal>copy-resources</goal></goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>${project.basedir}/../jobfit-frontend/dist</directory>
+                                            <filtering>false</filtering>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

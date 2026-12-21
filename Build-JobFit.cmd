@@ -1,0 +1,31 @@
+@echo off
+setlocal
+pushd "%~dp0" || exit /b 1
+rem Reuse optional project caches when present. A fresh clone uses normal package manager defaults.
+if exist "work\pnpm\" set "PNPM_HOME=%CD%\work\pnpm"
+if exist "work\store\" set "PNPM_CONFIG_STORE_DIR=%CD%\work\store"
+set "MVN_LOCAL="
+if exist "work\m2\" set "MVN_LOCAL=-Dmaven.repo.local=%CD%\work\m2"
+cd /d "jobfit-frontend" || goto failed
+call pnpm install --frozen-lockfile
+if errorlevel 1 goto failed
+call pnpm test
+if errorlevel 1 goto failed
+call pnpm build
+if errorlevel 1 goto failed
+if not exist "dist\index.html" goto failed
+cd /d "..\jobfit-backend" || goto failed
+if defined MVN_LOCAL (
+  call mvn -B -ntp -Pweb clean package "%MVN_LOCAL%"
+) else (
+  call mvn -B -ntp -Pweb clean package
+)
+if errorlevel 1 goto failed
+if not exist "target\web\jobfit.jar" goto failed
+echo Built jobfit-backend\target\web\jobfit.jar
+popd
+exit /b 0
+:failed
+echo Build failed. Check the errors above and the tool requirements in README.md.
+popd
+exit /b 1
