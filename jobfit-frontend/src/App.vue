@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  ChevronDown,
+  CircleHelp,
+  LogOut,
+  UserRound,
+  Bookmark,
+  FolderOpen,
+  Compass,
+  Settings2,
+  RefreshCw,
+} from 'lucide-vue-next'
+import { api, messageOf } from './api'
+import {
+  user,
+  dialog,
+  feedback,
+  savedCount,
+  notify,
+  syncSession,
+  loadOptions,
+  recoverSession,
+} from './state'
+import AccountDialog from './components/AccountDialog.vue'
+import Modal from './components/Modal.vue'
+
+const router = useRouter()
+const ready = ref(false),
+  menu = ref(false),
+  loading = ref(false)
+const failure = ref('')
+const account = ref<HTMLElement>()
+
+async function start() {
+  loading.value = true
+  failure.value = ''
+  try {
+    await Promise.all([syncSession(), loadOptions()])
+    ready.value = true
+  } catch (e) {
+    failure.value = messageOf(e)
+  } finally {
+    loading.value = false
+  }
+}
+function showProfile() {
+  menu.value = false
+  dialog.value = 'profile'
+}
+async function logout() {
+  menu.value = false
+  try {
+    await api('/auth/logout', 'POST')
+    user.value = null
+    await router.replace('/')
+    await syncSession()
+    notify('已安全退出')
+  } catch (e) {
+    await recoverSession(e)
+  }
+}
+function outside(e: MouseEvent) {
+  if (!account.value?.contains(e.target as Node)) menu.value = false
+}
+onMounted(() => {
+  start()
+  document.addEventListener('click', outside)
+})
+onUnmounted(() => document.removeEventListener('click', outside))
+</script>
+
+<template>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <RouterLink to="/" aria-label="JobFit 首页" class="logo">
+        <img src="/jobfit.svg" alt="" width="35" height="35" />JobFit
+      </RouterLink>
+      <nav aria-label="主导航">
+        <RouterLink to="/"><Compass />岗位发现</RouterLink>
+        <RouterLink to="/resumes"><FolderOpen />我的简历</RouterLink>
+        <RouterLink to="/saved"
+          ><Bookmark />我的收藏<span v-if="savedCount" class="count">{{ savedCount }}</span></RouterLink
+        >
+        <RouterLink v-if="user?.admin" to="/admin"><Settings2 />岗位管理</RouterLink>
+      </nav>
+      <div class="nav-controls">
+        <button class="plain help" aria-label="匹配规则" @click="dialog = 'rules'">
+          <CircleHelp :size="17" /><span>匹配规则</span>
+        </button>
+        <span class="divider" />
+        <div v-if="user" ref="account" class="account" @keydown.esc="menu = false">
+          <button class="plain" :aria-expanded="menu" @click="menu = !menu">
+            <span class="avatar">{{ Array.from(user.displayName)[0] }}</span><span class="nickname">{{
+              user.displayName
+            }}</span
+            ><ChevronDown :size="16" />
+          </button>
+          <div v-if="menu" class="account-menu">
+            <button @click="showProfile"><UserRound :size="16" />个人资料</button>
+            <button @click="logout"><LogOut :size="16" />退出登录</button>
+          </div>
+        </div>
+        <button v-else class="primary signin" :disabled="!ready" @click="dialog = 'login'">
+          登录 / 注册
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <section v-if="loading" class="empty-state" aria-busy="true">
+      <div class="loader" />
+      正在加载岗位库…
+    </section>
+    <section v-else-if="failure" class="empty-state surface" role="alert">
+      <h2>服务暂时不可用</h2>
+      <p>{{ failure }}</p>
+      <button class="outline" @click="start"><RefreshCw :size="16" />重新连接</button>
+    </section>
+    <RouterView v-else-if="ready" :key="$route.path" />
+  </main>
+  <footer class="container foot">
+    <span>JobFit</span><span>标注“示例”的简历与岗位均为虚构，仅用于体验匹配流程。</span>
+  </footer>
+  <Modal v-if="dialog === 'rules'" title="匹配分是怎么算的？" @close="dialog = null">
+    <div class="rules stack">
+      <p class="hint">
+        用当前简历和岗位可比较的条件计算得分，除以这些条件的满分，再换算成百分比。匹配度不能预测录用结果。
+      </p>
+      <div>
+        <b>技能 · 60 分</b>
+        <p>按岗位技能中已填写的比例计算，四舍五入。只比对技能标签，支持 JS / JavaScript 等常用别名。</p>
+      </div>
+      <div>
+        <b>学历 · 15 分</b>
+        <p>学历达到岗位要求或岗位不限学历。</p>
+      </div>
+      <div>
+        <b>相关经验 · 10 分</b>
+        <p>
+          经验月数达到岗位最低要求。原文没写清所需经验月数时，跳过这一项。可实习时长和已有经验分开看。
+        </p>
+      </div>
+      <div>
+        <b>城市 · 10 分</b>
+        <p>工作地点与意向城市相符，或简历未限定城市。</p>
+      </div>
+      <div>
+        <b>薪资 · 5 分</b>
+        <p>岗位月薪上限达到期望月薪，或简历未限定薪资。日薪、面议、未披露均跳过这一项。</p>
+      </div>
+      <p class="hint">目标岗位与项目经历用于简历展示，暂不参与计分。简历没提到的技能会标为“待确认”。</p>
+      <button class="primary" @click="dialog = null">知道了</button>
+    </div>
+  </Modal>
+  <AccountDialog v-else-if="dialog" />
+  <Transition
+    ><div v-if="feedback" class="toast" role="status">{{ feedback }}</div></Transition
+  >
+</template>

@@ -1,0 +1,350 @@
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  width: min(435px, 94%);
+  max-width: none;
+  max-height: 90dvh;
+  padding: 0;
+  border: none;
+  color: var(--ink);
+  border-radius: 19px;
+  box-shadow: 0 24px 80px #12295338;
+  overflow: auto;
+}
+dialog.wide {
+  width: min(710px, 94%);
+}
+dialog::backdrop {
+  background: #15284966;
+  backdrop-filter: blur(3px);
+}
+.modal-body {
+  padding: 23px 28px 27px;
+  overflow-wrap: anywhere;
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+.modal-head h2 {
+  font-size: 21px;
+}
+.modal-head .icon-btn {
+  margin-right: -6px;
+}
+.rules {
+  gap: 14px;
+}
+.rules p {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.rules b {
+  display: block;
+  margin-bottom: 3px;
+}
+.stack label,
+.skill-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-weight: 550;
+}
+.stack label input,
+.stack label select,
+.stack label textarea,
+.tag-editor,
+.admin-tools input,
+.admin-tools select {
+  background: white;
+  border: 1px solid #dbe2ee;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  width: 100%;
+  outline: none;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+.stack label input:focus,
+.stack label select:focus,
+.stack label textarea:focus,
+.tag-editor:focus-within,
+.admin-tools input:focus,
+.admin-tools select:focus {
+  border-color: #78a0ff;
+  box-shadow: 0 0 0 3px #3765f512;
+}
+.stack label textarea {
+  resize: vertical;
+  min-height: 82px;
+}
+.pass-input {
+  position: relative;
+}
+.stack .pass-input input {
+  padding-right: 44px;
+}
+.pass-input .icon-btn {
+  position: absolute;
+  right: 7px;
+  top: 5px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.counter {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.skill-field .hint {
+  font-weight: 400;
+  font-size: 12px;
+}
+.tag-editor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 7px 10px;
+  cursor: text;
+}
+.input-tag,
+.tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #ecf2ff;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: #2e5cd1;
+  overflow-wrap: anywhere;
+}
+.input-tag button {
+  border-radius: 5px;
+  padding: 2px;
+  margin-right: -3px;
+  align-self: center;
+}
+.input-tag button:hover {
+  background: #d1dfff;
+}
+.tag-editor input {
+  flex: 1 1 130px;
+  min-width: 90px;
+  height: 30px;
+  border: none;
+  outline: none;
+  padding: 0;
+}
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  margin-top: 4px;
+}
+.desk {
+  max-width: 960px;
+  margin: 8px auto 0;
+}
+.desk-heading {
+  margin-bottom: 24px;
+}
+.desk-heading .hint {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.resume-card {
+  padding: 24px 28px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.resume-header {
+  gap: 17px;
+  align-items: flex-start;
+}
+.file-icon {
+  width: 46px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 13px;
+  background: #e9f0ff;
+  color: #3969ed;
+}
+.resume-header .facts {
+  margin-top: 8px;
+  font-size: 13px;
+  gap: 6px 18px;
+}
+.resume-body {
+  margin: 20px 0;
+}
+.resume-body .tags {
+  margin-bottom: 12px;
+}
+.resume-actions {
+  border-top: 1px solid var(--hairline);
+  padding-top: 17px;
+  gap: 14px;
+}
+.resume-actions > div {
+  gap: 18px;
+}
+.resume-actions .outline {
+  height: 35px;
+  padding: 0 13px;
+}
+.delete-btn {
+  color: #a54b58;
+}
+.delete-btn:hover {
+  color: #bf1e3c;
+  background: #fff3f6;
+}
+.admin-box {
+  padding: 24px 26px;
+}
+.admin-tools {
+  margin-bottom: 15px;
+}
+.admin-tools select {
+  width: auto;
+}
+.admin-tools label {
+  position: relative;
+  width: min(275px, 65%);
+  color: var(--body);
+}
+.admin-tools label svg {
+  position: absolute;
+  left: 12px;
+}
+.admin-tools label input {
+  padding-left: 37px;
+}
+.table-wrap {
+  max-width: 100%;
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  text-align: left;
+  width: 100%;
+  min-width: 650px;
+  font-size: 14px;
+}
+th {
+  padding: 11px 15px;
+  font-size: 13px;
+  color: var(--muted);
+  background: #f5f8fd;
+  font-weight: 550;
+}
+td {
+  padding: 15px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+td b {
+  color: var(--ink);
+  font-size: 15px;
+}
+td:first-child {
+  max-width: 335px;
+}
+td:last-child {
+  width: 168px;
+}
+td .row {
+  gap: 20px;
+  font-size: 13px;
+}
+td .hint {
+  margin-top: 3px;
+}
+.table-wrap .pager {
+  margin: 18px 0 0;
+}
+@media (max-width: 740px) {
+  .modal-body {
+    padding: 19px 18px 22px;
+  }
+  .modal-head {
+    margin-bottom: 12px;
+  }
+  .modal-head h2 {
+    font-size: 19px;
+  }
+  .form-grid {
+    gap: 12px;
+  }
+  .stack {
+    gap: 14px;
+  }
+  .stack label {
+    font-size: 13px;
+  }
+  .stack label input,
+  .stack label select,
+  .stack label textarea {
+    font-size: 14px;
+    padding: 9px;
+  }
+  .desk-heading {
+    align-items: flex-start;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .desk-heading .hint {
+    font-size: 12px;
+  }
+  .desk-heading .primary {
+    height: 35px;
+    font-size: 13px;
+    padding-inline: 12px;
+  }
+  .resume-card,
+  .admin-box {
+    padding: 17px 15px;
+  }
+  .resume-header {
+    gap: 11px;
+  }
+  .resume-header .facts {
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  .file-icon {
+    width: 36px;
+    height: 41px;
+    border-radius: 10px;
+  }
+  .resume-card > .row:first-child {
+    align-items: flex-start;
+  }
+  .resume-actions > div {
+    gap: 14px;
+  }
+  .admin-tools select {
+    max-width: 112px;
+  }
+}
+@media (max-width: 520px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

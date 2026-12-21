@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import {
+  Bookmark,
+  ArrowUpRight,
+  MapPin,
+  BriefcaseBusiness,
+  GraduationCap,
+  CalendarDays,
+  FileUser,
+  ChevronDown,
+  ArrowLeft,
+  Clock3,
+} from 'lucide-vue-next'
+import type { Result, Resume } from '../types'
+import { salary, months } from '../api'
+import { selectResume, resumes, options, dialog } from '../state'
+import CompanyTile from './CompanyTile.vue'
+import MatchBridge from './MatchBridge.vue'
+const props = defineProps<{ item: Result; resume: Resume; saving: boolean }>()
+const emit = defineEmits<{ save: []; back: [] }>()
+const job = computed(() => props.item.job)
+const past = computed(() => {
+  const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  return !!job.value.deadline && job.value.deadline < date
+})
+</script>
+<template>
+  <article id="job-detail" class="surface job-detail" tabindex="-1">
+    <button class="mobile-back plain" @click="emit('back')"><ArrowLeft :size="17" />返回岗位列表</button>
+    <div class="detail-heading">
+      <CompanyTile :company="job.company" />
+      <div class="detail-title">
+        <h2>{{ job.title }}</h2>
+        <div class="row company-line">
+          <b>{{ job.company }}</b><span v-if="job.industry">{{ job.industry }}</span
+          ><span>{{ job.category }}</span
+          ><span v-if="job.sample" class="demo-tag">示例岗位</span
+          ><span v-else-if="!job.sourceUrl" class="demo-tag">自建岗位</span>
+        </div>
+      </div>
+      <strong class="money" :class="{ undisclosed: job.salaryUnit === 'UNKNOWN' }">{{
+        salary(job)
+      }}</strong>
+    </div>
+    <div class="detail-info row between">
+      <div class="facts">
+        <span><MapPin />{{ job.city }}</span>
+        <span><BriefcaseBusiness />{{ job.jobType }}</span>
+        <span><GraduationCap />{{ job.education === '不限' ? '学历不限' : job.education }}</span>
+        <span v-if="job.experienceMonths !== null"><Clock3 />{{ months(job.experienceMonths) }}</span>
+      </div>
+      <button
+        class="outline save-job"
+        :aria-pressed="item.saved"
+        :disabled="saving"
+        :title="item.saved ? '取消收藏' : '收藏当前岗位'"
+        @click="emit('save')"
+      >
+        <Bookmark :size="16" :fill="item.saved ? 'currentColor' : 'none'" />{{
+          item.saved ? '已收藏' : '收藏'
+        }}
+      </button>
+    </div>
+    <div class="section-title row between">
+      <h3>匹配分析</h3>
+      <div class="resume-toggle row">
+        <label v-if="resumes.length" class="select-inline">
+          <FileUser :size="16" />
+          <select
+            aria-label="选择匹配简历"
+            :value="resume.id"
+            @change="selectResume(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="r in resumes" :key="r.id" :value="r.id">{{ r.title }}</option>
+            <option value="0">示例 · {{ options?.sample.title }}</option></select
+          ><ChevronDown :size="14" />
+        </label>
+        <span v-else class="row"><FileUser :size="16" />示例 · {{ resume.title }}</span>
+        <RouterLink to="/resumes" class="link">{{
+          resumes.length ? '管理简历' : '用我的简历'
+        }}</RouterLink>
+      </div>
+    </div>
+    <MatchBridge :item="item" :resume="resume" @rules="dialog = 'rules'" />
+    <div class="section-title"><h3>岗位描述</h3></div>
+    <p class="description">{{ job.description }}</p>
+    <div v-if="job.sourceUrl" class="source-info">
+      <div>
+        <div class="row">
+          <span>来源于 {{ job.sourceName }}</span
+          ><span v-if="job.checkedOn">{{ job.checkedOn }} 核对</span>
+        </div>
+        <p v-if="job.deadline" class="row" :class="{ past }">
+          <CalendarDays :size="14" />{{ past ? '已过标注截止日' : '标注截止日' }} {{ job.deadline }}
+        </p>
+        <p v-else>招聘状态请以原页面为准</p>
+      </div>
+      <a class="primary" :href="job.sourceUrl" target="_blank" rel="noopener noreferrer"
+        >查看原岗位<ArrowUpRight :size="17"
+      /></a>
+    </div>
+    <p v-else class="source-info hint">
+      {{
+        job.sample
+          ? '此岗位为虚构示例，用于体验和测试，无投递入口。'
+          : '此岗位由本站管理员录入，信息未经外部来源核对。'
+      }}
+    </p>
+  </article>
+</template>
