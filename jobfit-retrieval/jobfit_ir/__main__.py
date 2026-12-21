@@ -8,6 +8,7 @@ from .corpus import load
 from .search import Index, MODELS
 from .evaluate import evaluate
 from .report import render
+from .review import create_pool, render_pool
 from .server import serve
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"
@@ -55,6 +56,12 @@ def main():
     query.add_argument("--limit", type=int, default=5)
     query.add_argument("--all-copies", action="store_true")
     query.add_argument("--explain", action="store_true")
+    review = commands.add_parser("review", help="合并两种排序的候选，生成本地复核页")
+    review.add_argument("--file", type=Path, default=EXAMPLES)
+    review.add_argument("--topics", type=Path, default=EXAMPLES.with_name("judgments.json"))
+    review.add_argument("--depth", type=int, default=5)
+    review.add_argument("--seed", type=int, default=42)
+    review.add_argument("--out", type=Path, required=True)
     compare = commands.add_parser("evaluate", help="对照两种排序的前 k 条结果")
     compare.add_argument("--file", type=Path, default=EXAMPLES)
     compare.add_argument("--topics", type=Path)
@@ -73,6 +80,16 @@ def main():
             search(args)
         elif args.command == "serve":
             serve(args.file, args.file.resolve() == EXAMPLES.resolve())
+        elif args.command == "review":
+            if (args.out.suffix.lower() != ".html" or
+                    args.out.resolve() in (args.file.resolve(), args.topics.resolve())):
+                raise ValueError("请选择独立的 .html 输出文件")
+            pool = create_pool(args.file, args.topics, args.depth, args.seed)
+            pool["sample"] = args.file.resolve() == EXAMPLES.resolve()
+            args.out.write_text(render_pool(pool), encoding="utf-8")
+            pairs = sum(len(t["ids"]) for t in pool["topics"])
+            print(f"已生成 {len(pool['topics'])} 组查询，共 {pairs} 项待复核。")
+            print("页面内含岗位正文，请保留在本机。", args.out)
         elif args.command == "evaluate":
             topics = args.topics or EXAMPLES.with_name(
                 "families.json" if args.proxy else "judgments.json"

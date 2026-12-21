@@ -53,6 +53,24 @@ python -m jobfit_ir evaluate --proxy --file ../data/private/tech.jsonl --html ..
 
 导出的 HTML 可以离线切换指标、展开查看各名次的等级。JSON 和 HTML 包含查询、统计结果、名次等级及输入文件摘要。不要把私人查询写入公开文件。
 
+## 独立复核候选岗位
+
+在 Windows 上双击项目根目录的 [Start-JobReview.cmd](../Start-JobReview.cmd)。脚本优先读取 `data/private/tech.jsonl` 并使用 12 个查询主题。缺少文件时改用 24 条虚构岗位。在浏览器里独立判断后下载 `jobfit-grades.json`，将该文件拖到启动脚本上即可生成评测图表。若已有真实数据，仍要体验虚构样本，可在仓库根目录运行 `Start-JobReview.cmd demo`，再运行 `Start-JobReview.cmd demo "标注文件的路径"`。
+
+跨平台也可在 `jobfit-retrieval` 目录执行以下命令。先生成页面，完成判断后再运行第二条。这里假设已经将完成的标注文件放在 `data/private/` 下。
+
+```sh
+python -m jobfit_ir review --file ../data/private/tech.jsonl --topics examples/families.json --depth 5 --seed 20261222 --out ../data/private/review.html
+python -m jobfit_ir evaluate --file ../data/private/tech.jsonl --topics ../data/private/jobfit-grades.json --k 5 --html ../data/private/review-scores.html --json ../data/private/review-scores.json
+```
+
+1. **先定目标。** 查询文件是 JSON 数组，每项需有唯一的 `name` 和非空的 `query`，可以写 `intent` 说明要找的任务及不相关情形。生成页面时忽略输入中的参考等级。可自行增加不同场景，或在实验前确定评分细则。
+2. **合并与打乱。** 对每个查询取两种算法各自的前 `depth` 条结果，按同一岗位 ID 合并，再按随机种子打乱。页面不显示算法名、得分、名次或来源职类。相同内容但不同 ID 的岗位可能重复。此模式检索标题、公司、技能和正文，不折叠副本，与仅使用正文的职类代理实验口径不同。
+3. **逐条判断。** 0 表示不相关，1 表示部分相关，2 表示高度相关。左右键切换候选，数字键可打分。「保存草稿」会下载文件，下次打开页面后点「导入进度」恢复。每一项都判断后才能导出正式标注。工具不替人决定等级，也不会上传内容。
+4. **重算并核对。** 评测重新构建两种排序，校验语料摘要、查询、意图和候选 ID。若有遗漏、换了语料、使用未完成的草稿或 k 超过复核深度，则停止计算。P@k 将 1、2 都视为相关，nDCG 使用分级增益。理想排序只对已复核的记录计算，池外的相关性未知。一个主题全部评为 0 时，三项指标都按 0 纳入平均，图表单独注明这类主题的数量。旧版列表格式的示范标注仍要求存在正例。
+
+页面含有候选岗位的文字内容。导出文件保留查询、意图、岗位 ID 和判断。涉及真实数据时，把页面、标注和结果留在本机。用同一文件名重新生成会更新页面，请先保存未导出的进度。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

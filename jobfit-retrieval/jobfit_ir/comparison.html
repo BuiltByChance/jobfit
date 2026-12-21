@@ -121,6 +121,12 @@
       "这次只检索职责与任职要求。相同正文合并，剔除 " + data.conflicts +
       " 组分类冲突的正文。用来源职类与目标职类是否一致来近似判断相关性。跨职类岗位可能被低估，结果仍需人工复核。" :
       "使用指定的分级标注，未列出的岗位按 0 处理。仓库自带的虚构样本和示范标注仅用于验证流程。"
+    if (data.mode === "pool") {
+      byId("mode").textContent = "候选复核 · 离线评测"
+      byId("caveat").textContent = "每个查询合并两种排序的前 " + data.depth +
+        " 条结果，共复核 " + data.assessed + " 个查询与岗位组合。池外的相关性未知，理想排序仅参考已复核的记录。" +
+        "其中 " + data.zero_topics + " 组没有相关岗位，这些组的三项指标均按 0 纳入平均值。"
+    }
     byId("corpus").textContent = data.corpus_sha256
     byId("topics").textContent = data.topics_sha256
     const buttons = {}

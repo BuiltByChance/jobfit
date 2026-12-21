@@ -81,6 +81,10 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 
 检索服务只在本机 8765 端口接收查询。关闭它不会影响岗位发现、简历和收藏。真实快照不会自动导入应用数据库，也不会被打进 JAR。外部职位的日期和申请资格以招聘单位的原文为准。
 
+### 复核检索结果
+
+双击 [Start-JobReview.cmd](Start-JobReview.cmd) 可以在本地复核候选。工具对每个查询合并两种算法的前五条结果，打乱顺序并隐藏分数。可以保存草稿，全部判断后导出标注，再把文件拖到同一脚本上查看 P@5、nDCG@5 和 MRR@5。无需运行 Web 服务。数据选择、命令行用法和评测限制见[独立复核说明](jobfit-retrieval/README.md#独立复核候选岗位)。
+
 ## 模块与验证
 
 | 模块 | 实现 | 说明 |

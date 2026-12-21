@@ -35,6 +35,8 @@ datasets/
 data/raw/
 data/processed/
 data/private/
+jobfit-draft*.json
+jobfit-grades*.json
 database/backups/
 exports/
 *.sqlite
