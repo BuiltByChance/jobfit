@@ -77,6 +77,7 @@ function apply() {
     </details>
     <p v-if="added.length" role="status">已加入标签 {{ added.join('、') }}，保存简历后参与匹配。</p>
   </div>
+  <slot v-else name="empty" />
 </template>
 <style scoped>
 .skill-hints {

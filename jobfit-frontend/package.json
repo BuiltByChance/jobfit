@@ -13,20 +13,22 @@
     "format": "prettier --write src tests"
   },
   "dependencies": {
-    "vue": "3.5.48",
-    "vue-router": "^4.6.4",
+    "fflate": "0.8.4",
+    "lucide-vue-next": "0.577.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "lucide-vue-next": "0.577.0"
+    "vue": "3.5.48",
+    "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-vue": "6.1.2",
-    "@vue/test-utils": "2.6.0",
-    "@playwright/test": "1.66.1",
     "@vitest/coverage-v8": "5.1.2",
+    "@vue/test-utils": "2.6.0",
     "jsdom": "31.3.0",
     "prettier": "3.10.3",
     "typescript": "~5.9.3",

@@ -71,7 +71,7 @@ export function suggestSkills(text: string, known: string[], terms?: readonly Sk
   const result: Suggestion[] = []
   const clean = text
     .normalize('NFKC')
-    .replace(/(?:https?:\/\/|www\.)[^\s，。；]+|[\w.+-]+@[\w.-]+/gi, ' ')
+    .replace(/(?:https?:\/\/|www\.)[^\s,。;]+|[\w.+-]{1,128}@[\w.-]{1,253}/gi, ' ')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
   for (const sentence of clean.split(/[。!；;?\r\n]+|\.\s+/)) {
     let skip = false

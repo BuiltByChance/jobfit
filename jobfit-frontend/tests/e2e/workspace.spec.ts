@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import { textPdf } from './text-pdf'
+import { strToU8, zipSync } from 'fflate'
 
 const password = () => process.env.JOBFIT_E2E_PASSWORD!
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -105,6 +107,67 @@ test('简历草稿只在本地识别，确认加入 Docker 并保存后才改变
   await expect(page.locator('.ring strong')).toHaveText('100%')
   await field(page, '选择匹配简历').selectOption('0')
   await expect(page.locator('.ring strong')).toHaveText('90%')
+})
+
+test('PDF、DOCX 和 TXT 本地预览，保存时仅包含本人选择的标签及段落', async ({ page }) => {
+  await page.locator('.signin').click()
+  await register(page, 'u_' + randomUUID().slice(0, 8))
+  await link(page, '我的简历').click()
+  await button(page, '从示例创建').click()
+  const panel = page.locator('.local-file')
+  const input = panel.locator('input[type=file]')
+  const sent: string[] = []
+  const origin = new URL(page.url()).origin
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' || new URL(r.url()).origin !== origin) sent.push(r.postData() || r.url())
+  })
+  await input.setInputFiles({
+    name: 'wrong.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('wrong'),
+  })
+  await expect(panel.getByRole('alert')).toContainText('格式不符')
+  await input.setInputFiles({
+    name: 'example.pdf',
+    mimeType: 'application/pdf',
+    buffer: textPdf('Built with Docker on Linux'),
+  })
+  await panel.locator('.skill-hints summary').click()
+  await panel.getByRole('checkbox', { name: '确认技能 Docker' }).check()
+  await panel.getByRole('button', { name: '加入已选技能（1）' }).click()
+  await expect(page.locator('.tag-editor')).toContainText('Docker')
+  await button(page, '清除预览').click()
+  const word = zipSync({
+    'word/document.xml': strToU8(
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>通过 Playwright 检查页面。</w:t></w:r></w:p></w:body></w:document>',
+    ),
+  })
+  await input.setInputFiles({
+    name: 'test.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from(word),
+  })
+  await expect(panel).toContainText('通过 Playwright 检查页面')
+  await button(page, '清除预览').click()
+  await input.setInputFiles({
+    name: 'demo.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('联系方式 demo@example.org\n维护发布流水线。\n不要保存这一行。'),
+  })
+  await panel.locator('.review > details summary').click()
+  await expect(panel).toContainText('邮箱已隐藏')
+  await expect(panel).not.toContainText('demo@example.org')
+  await panel.getByRole('checkbox', { name: '维护发布流水线。' }).check()
+  await button(page, '追加所选段落（1）').click()
+  await button(page, '清除预览').click()
+  await expect(page.locator('dialog textarea')).toHaveValue(/维护发布流水线/)
+  expect(sent).toEqual([])
+  await button(page, '保存并匹配').click()
+  await expect(field(page, '选择匹配简历')).toBeVisible()
+  expect(sent).toHaveLength(1)
+  expect(JSON.parse(sent[0]).skills).toContain('Docker')
+  expect(JSON.parse(sent[0]).projectText).toContain('维护发布流水线')
+  expect(sent[0]).not.toMatch(/不要保存|联系方式|demo@example|Playwright|Built with|\.pdf|\.docx|\.txt/)
 })
 
 test('识别技能别名与复合查询，关键词命中和简历分数相互独立', async ({ page }) => {

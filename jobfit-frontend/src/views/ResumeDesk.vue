@@ -19,6 +19,7 @@ import { degrees, type ResumeInput, type Resume } from '../types'
 import Modal from '../components/Modal.vue'
 import SkillField from '../components/SkillField.vue'
 import SkillSuggestions from '../components/SkillSuggestions.vue'
+import ResumeFile from '../components/ResumeFile.vue'
 
 const router = useRouter()
 const list = computed(() => (options.value ? [...resumes.value, options.value.sample] : resumes.value))
@@ -191,6 +192,7 @@ async function remove() {
   <Modal v-if="editing" wide :title="editingId ? '编辑简历' : '新建简历'" @close="close">
     <form class="stack" @submit.prevent="submit">
       <p class="hint">只需填写求职条件，无需提供真实姓名、手机或身份证号。</p>
+      <ResumeFile v-model:skills="editing.skills" v-model:project="editing.projectText" />
       <div class="form-grid">
         <label
           >简历名称<input
