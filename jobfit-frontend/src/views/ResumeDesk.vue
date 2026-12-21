@@ -18,6 +18,7 @@ import { user, resumes, selected, options, dialog, selectResume, notify, recover
 import { degrees, type ResumeInput, type Resume } from '../types'
 import Modal from '../components/Modal.vue'
 import SkillField from '../components/SkillField.vue'
+import SkillSuggestions from '../components/SkillSuggestions.vue'
 
 const router = useRouter()
 const list = computed(() => (options.value ? [...resumes.value, options.value.sample] : resumes.value))
@@ -243,10 +244,11 @@ async function remove() {
         >项目经历（选填）<textarea
           v-model.trim="editing.projectText"
           rows="4"
-          placeholder="描述项目中做过的工作，并将用到的技能加入上方标签。匹配时只读取技能标签。"
+          placeholder="如：用 Spring Boot 实现检索接口，使用 Redis 缓存热点岗位。只填写自己做过的工作。"
           maxlength="3000"
         />
       </label>
+      <SkillSuggestions v-model="editing.skills" :text="editing.projectText" />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="form-actions">
         <button type="button" class="plain" @click="close">取消</button

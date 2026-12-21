@@ -76,6 +76,37 @@ test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100
   await expect(page.locator('.skills .missing')).toContainText('Docker')
 })
 
+test('简历草稿只在本地识别，确认加入 Docker 并保存后才改变匹配度', async ({ page }) => {
+  await page.locator('.signin').click()
+  await register(page, 'u_' + randomUUID().slice(0, 8))
+  await link(page, '我的简历').click()
+  await button(page, '从示例创建').click()
+  const text = '负责 Docker 部署，使用 JS 补充页面。尚未使用 Kubernetes。'
+  const posted: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' || r.method() === 'PUT') posted.push(r.postData() || '')
+  })
+  await page.locator('dialog textarea').fill(text)
+  await page.locator('.skill-hints summary').click()
+  await expect(page.locator('.suggestion-list')).toContainText('负责 Docker 部署')
+  await expect(page.locator('.suggestion-list')).not.toContainText('Kubernetes')
+  await expect(page.locator('.tag-editor')).not.toContainText('Docker')
+  await page.getByRole('checkbox', { name: '确认技能 Docker' }).check()
+  await button(page, '加入已选技能（1）').click()
+  await expect(page.locator('.tag-editor')).toContainText('Docker')
+  await expect(page.locator('.tag-editor')).not.toContainText('JavaScript')
+  expect(posted).toHaveLength(0)
+  await button(page, '保存并匹配').click()
+  await expect(field(page, '选择匹配简历')).toBeVisible()
+  expect(posted.filter((x) => x.includes(text))).toHaveLength(1)
+  await page.getByRole('searchbox').fill('云帆 Java')
+  await button(page, '搜索').click()
+  await expect(details(page).locator('h2')).toHaveText('Java 后端开发工程师')
+  await expect(page.locator('.ring strong')).toHaveText('100%')
+  await field(page, '选择匹配简历').selectOption('0')
+  await expect(page.locator('.ring strong')).toHaveText('90%')
+})
+
 test('识别技能别名与复合查询，关键词命中和简历分数相互独立', async ({ page }) => {
   const run = async (text: string) => {
     await page.getByRole('searchbox').fill(text)

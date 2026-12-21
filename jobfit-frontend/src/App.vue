@@ -151,7 +151,9 @@ onUnmounted(() => document.removeEventListener('click', outside))
         <b>薪资 · 5 分</b>
         <p>岗位月薪上限达到期望月薪，或简历未限定薪资。日薪、面议、未披露均跳过这一项。</p>
       </div>
-      <p class="hint">目标岗位与项目经历用于简历展示，暂不参与计分。简历没提到的技能会标为“待确认”。</p>
+      <p class="hint">
+        填写项目经历时，可以核对并选取技能建议。只有确认加入并保存的技能标签才计分。简历没提到的技能会标为“待确认”。
+      </p>
       <button class="primary" @click="dialog = null">知道了</button>
     </div>
   </Modal>

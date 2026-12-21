@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { X } from 'lucide-vue-next'
+import { options } from '../state'
+import { skillKey } from '../skills'
 const skills = defineModel<string[]>({ required: true })
 const entry = ref('')
 const error = ref('')
@@ -29,7 +31,7 @@ function commit() {
   return true
 }
 function key(s: string) {
-  return s.toLowerCase().replace(/\s+/g, '')
+  return skillKey(s, options.value?.skillDictionary)
 }
 function remove(index: number) {
   skills.value = skills.value.filter((_, i) => i !== index)

@@ -1,0 +1,108 @@
+import { it, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { options } from '../../src/state'
+import { skillKey, suggestSkills } from '../../src/skills'
+import { optionsData } from './fixtures'
+import SkillSuggestions from '../../src/components/SkillSuggestions.vue'
+import SkillField from '../../src/components/SkillField.vue'
+import type { SkillTerm } from '../../src/types'
+
+const terms: SkillTerm[] = [
+  { label: 'JavaScript', aliases: ['JS'] },
+  { label: 'Vue', aliases: ['Vue 3', 'Vue3', 'Vue.js'] },
+  { label: 'Go', aliases: ['Golang'] },
+  { label: 'Spring Boot', aliases: ['SpringBoot', 'Spring-Boot'] },
+  { label: 'Node.js', aliases: ['NodeJS'] },
+  { label: 'Python', aliases: ['Py'] },
+  ...[
+    'Java',
+    'Docker',
+    'Spring',
+    'C',
+    'C#',
+    'C++',
+    'SQL',
+    'MySQL',
+    'Redis',
+    'Git',
+    '自动化测试',
+    '.NET',
+    '算法',
+  ].map((label) => ({ label, aliases: [] })),
+]
+const names = (s: string, known: string[] = []) => suggestSkills(s, known, terms).map((t) => t.label)
+beforeEach(() => {
+  options.value = { ...optionsData, skillDictionary: terms }
+})
+
+it('优先识别完整技能，兼容技术标点、全半角与别名', () => {
+  expect(names('我用Ｊａｖａ和 Spring-Boot 开发服务，接入 MySQL。前端用 JS 和 Vue 3。')).toEqual([
+    'Java',
+    'Spring Boot',
+    'MySQL',
+    'JavaScript',
+    'Vue',
+  ])
+  expect(names('C++、C#、.NET、C语言和 Node.js')).toEqual(['C++', 'C#', '.NET', 'C', 'Node.js'])
+  expect(names('JavaScript / MySQL / SpringBoot')).toEqual(['JavaScript', 'MySQL', 'Spring Boot'])
+  expect(names('Dockerfile GitLab GitHub PostgreSQL abcJava')).toEqual([])
+  expect(names('VueJS 和 Vue.js，以及 JS、JavaScript。', ['Vue 3', 'js'])).toEqual([])
+  expect(skillKey('Ｓｐｒｉｎｇ　Ｂｏｏｔ', terms)).toBe(skillKey('Spring-Boot', terms))
+})
+it('排除常见否定、计划、他人经历、文件名和网址', () => {
+  expect(names('尚未使用 Docker、Java，也没有学过 Redis。计划学习 Vue 3；队友负责 MySQL。')).toEqual([])
+  expect(names('不熟悉 Go，使用 Java 搭建服务，未接触过 Docker。')).toEqual(['Java'])
+  expect(names('No experience with Java or JS. Used Python for 自动化测试.')).toEqual([
+    'Python',
+    '自动化测试',
+  ])
+  expect(
+    names('文件 main.js、demo.py 和 C:\\code，网址 https://example.org/Java，联系 python@example.org'),
+  ).toEqual([])
+  expect(names('I go to class to learn less.')).toEqual([])
+  expect(names('参与推荐算法，基于 Redis 实现缓存。')).toEqual(['算法', 'Redis'])
+})
+it('返回有出处的短片段，同一技能只提示一次，缺词表时允许手工录入', () => {
+  const result = suggestSkills('优化'.repeat(70) + 'JS渲染逻辑，使用 JavaScript 开发组件。', [], terms)
+  expect(result).toHaveLength(1)
+  expect(result[0]?.evidence).toContain('JS渲染逻辑')
+  expect(result[0]?.evidence.length).toBeLessThan(80)
+  expect(suggestSkills('使用 Docker', [])).toEqual([])
+  expect(suggestSkills('', [], terms)).toEqual([])
+  expect(skillKey('My Tool')).toBe('mytool')
+})
+it('本地预览与勾选不发送请求，点击加入才改动标签', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(SkillSuggestions, {
+    props: { modelValue: ['Vue 3'], text: '用 Vue.js 展示，Java 访问 MySQL；没用过 Docker。' },
+  })
+  expect(w.findAll('input[type=checkbox]')).toHaveLength(2)
+  expect(w.text()).toContain('Java 访问 MySQL')
+  await w.get('[aria-label="确认技能 Java"]').setValue(true)
+  expect(w.emitted('update:modelValue')).toBeUndefined()
+  await w.get('button').trigger('click')
+  expect(w.emitted('update:modelValue')).toEqual([[['Vue 3', 'Java']]])
+  await w.setProps({ modelValue: ['Vue 3', 'Java'] })
+  expect(w.get('[role=status]').text()).toContain('已加入标签 Java')
+  expect(w.find('[aria-label="确认技能 Java"]').exists()).toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+})
+it('切换文本清空上次勾选，技能最多 30 项', async () => {
+  const tags = Array.from({ length: 29 }, (_, i) => 'skill' + i)
+  const w = mount(SkillSuggestions, { props: { modelValue: tags, text: 'Vue3 + MySQL' } })
+  await w.get('[aria-label="确认技能 Vue"]').setValue(true)
+  expect(w.get('[aria-label="确认技能 MySQL"]').attributes('disabled')).toBeDefined()
+  await w.setProps({ text: 'Java + Vue' })
+  expect(w.get('button').attributes('disabled')).toBeDefined()
+  await w.setProps({ modelValue: [...tags, 'Go'] })
+  expect(w.get('[aria-label="确认技能 Java"]').attributes('disabled')).toBeDefined()
+  expect(w.emitted('update:modelValue')).toBeUndefined()
+})
+it('手工标签使用同一个词表去除同义标签', async () => {
+  const w = mount(SkillField, { props: { modelValue: ['JS'] } })
+  const input = w.get('input')
+  await input.setValue('JavaScript，Java，ＪＡＶＡ，Vue 3、Vue.js')
+  await input.trigger('blur')
+  expect(w.emitted('update:modelValue')).toEqual([[['JS', 'Java', 'Vue 3']]])
+})

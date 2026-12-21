@@ -54,7 +54,9 @@ export type SearchHit = { term: string; field: string; text: string }
 export type Result = { job: Job; match: Match; saved: boolean; hits: SearchHit[]; relevance: number }
 export type Results = { items: Result[]; total: number; page: number; size: number; savedCount: number }
 type Facets = { cities: string[]; categories: string[] }
+export type SkillTerm = { label: string; aliases: string[] }
 export type Options = Facets & {
+  skillDictionary?: SkillTerm[]
   sample: Resume
   publicCount: number
   bySource: Record<Exclude<Filters['source'], 'all'>, Facets>
