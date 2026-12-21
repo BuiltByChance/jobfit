@@ -50,7 +50,8 @@ export interface Match {
   covered: string[]
   missing: string[]
 }
-export type Result = { job: Job; match: Match; saved: boolean }
+export type SearchHit = { term: string; field: string; text: string }
+export type Result = { job: Job; match: Match; saved: boolean; hits: SearchHit[]; relevance: number }
 export type Results = { items: Result[]; total: number; page: number; size: number; savedCount: number }
 type Facets = { cities: string[]; categories: string[] }
 export type Options = Facets & {
@@ -66,7 +67,7 @@ export type Filters = {
   category: string
   pay: string
   source: 'public' | 'sample' | 'custom' | 'all'
-  sort: 'match' | 'newest' | 'salary'
+  sort: 'match' | 'newest' | 'salary' | 'relevance'
 }
 export const degrees = ['大专', '本科', '硕士', '博士']
 export const salaryRanges: Record<string, string> = {

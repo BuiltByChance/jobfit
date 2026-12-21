@@ -10,7 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.Objects;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -20,7 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class JobService {
-    record Result(Job job, MatchEngine.Breakdown match, boolean saved) {}
+    record Result(Job job, MatchEngine.Breakdown match, boolean saved,
+                  List<KeywordSearch.Hit> hits, int relevance) {}
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
     record Facets(List<String> cities, List<String> categories) {}
     record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
@@ -78,23 +79,35 @@ class JobService {
         int size = search.size() == null ? 8 : search.size();
         int page = search.page() == null ? 1 : search.page();
         int offset = (page - 1) * size;
-        Function<JobRow, Result> result = row -> {
-            var job = row.view();
-            return new Result(job, MatchEngine.evaluate(resume, job), ids.contains(job.id()));
-        };
-        if ("salary".equals(search.sort()) || "newest".equals(search.sort())) {
+        var keywords = search.q() == null || search.q().isBlank() ? null : new KeywordSearch(search.q());
+        if (keywords == null && ("salary".equals(search.sort()) || "newest".equals(search.sort()))) {
             int count = Math.toIntExact(jobs.selectCount(query));
             if ("salary".equals(search.sort())) query.orderByDesc("salary_max");
             query.orderByDesc("id").last("LIMIT " + size + " OFFSET " + offset);
-            return new Page(jobs.selectList(query).stream().map(result).toList(), count, page, size, ids.size());
+            return new Page(jobs.selectList(query).stream().map(row -> result(row, resume, ids, null)).toList(),
+                    count, page, size, ids.size());
         }
 
-        // For the demo catalog, calculate exact scores after filtering and before paging.
-        var candidates = jobs.selectList(query.orderByDesc("id"));
-        var ranked = candidates.stream().map(result)
-                .sorted(Comparator.comparingInt((Result item) -> item.match().total()).reversed())
-                .skip(offset).limit(size).toList();
+        // Small catalogs: apply the same Unicode and technology token rules on H2 and MySQL.
+        var candidates = jobs.selectList(query).stream().map(row -> result(row, resume, ids, keywords))
+                .filter(Objects::nonNull).toList();
+        var newest = Comparator.comparingLong((Result item) -> item.job().id()).reversed();
+        var byMatch = Comparator.comparingInt((Result item) -> item.match().total()).reversed().thenComparing(newest);
+        var order = switch (search.sort() == null ? "match" : search.sort()) {
+            case "newest" -> newest;
+            case "salary" -> Comparator.comparingInt((Result item) -> item.job().salaryMax()).reversed().thenComparing(newest);
+            case "relevance" -> Comparator.comparingInt(Result::relevance).reversed().thenComparing(byMatch);
+            default -> byMatch;
+        };
+        var ranked = candidates.stream().sorted(order).skip(offset).limit(size).toList();
         return new Page(ranked, candidates.size(), page, size, ids.size());
+    }
+
+    private Result result(JobRow row, Resume resume, Set<Long> ids, KeywordSearch keywords) {
+        var job = row.view();
+        var evidence = keywords == null ? new KeywordSearch.Evidence(0, List.of()) : keywords.evaluate(job);
+        if (evidence == null) return null;
+        return new Result(job, MatchEngine.evaluate(resume, job), ids.contains(job.id()), evidence.hits(), evidence.weight());
     }
 
     Job create(JobInput form) {

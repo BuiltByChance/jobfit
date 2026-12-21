@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ArrowLeft,
   Clock3,
+  Search,
 } from 'lucide-vue-next'
 import type { Result, Resume } from '../types'
 import { salary, months } from '../api'
@@ -61,6 +62,13 @@ const past = computed(() => {
           item.saved ? '已收藏' : '收藏'
         }}
       </button>
+    </div>
+    <div v-if="item.hits?.length" class="search-hits row wrap" aria-label="搜索命中">
+      <span class="row"><Search :size="14" />搜索命中</span>
+      <span v-for="hit in item.hits" :key="hit.term" class="hit">
+        {{ hit.field }}<b>{{ hit.text }}</b>
+        <small v-if="hit.term.toLowerCase() !== hit.text.toLowerCase()">（{{ hit.term }}）</small>
+      </span>
     </div>
     <div class="section-title row between">
       <h3>匹配分析</h3>

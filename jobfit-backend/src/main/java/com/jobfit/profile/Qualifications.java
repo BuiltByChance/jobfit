@@ -14,7 +14,10 @@ public final class Qualifications {
             Map.entry("react.js", "react"), Map.entry("reactjs", "react"),
             Map.entry("js", "javascript"), Map.entry("ts", "typescript"),
             Map.entry("nodejs", "node.js"), Map.entry("postgres", "postgresql"),
-            Map.entry("k8s", "kubernetes"), Map.entry("py", "python"));
+            Map.entry("k8s", "kubernetes"), Map.entry("py", "python"),
+            Map.entry("golang", "go"), Map.entry("spring-boot", "springboot"),
+            Map.entry("spring-cloud", "springcloud"), Map.entry("spring-mvc", "springmvc"),
+            Map.entry("spring-security", "springsecurity"));
 
     private Qualifications() {}
 

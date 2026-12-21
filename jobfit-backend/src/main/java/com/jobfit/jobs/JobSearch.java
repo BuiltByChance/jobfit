@@ -3,7 +3,6 @@ package com.jobfit.jobs;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.jobfit.profile.Qualifications;
 import jakarta.validation.constraints.*;
-import java.util.Locale;
 import java.util.Set;
 
 record JobSearch(
@@ -12,7 +11,7 @@ record JobSearch(
         @Pattern(regexp = "public|sample|custom|all") String source,
         @Pattern(regexp = "MONTH|DAY|NEGOTIABLE|UNKNOWN") String unit,
         @Min(0) @Max(200000) Integer minSalary, @Min(0) @Max(200000) Integer maxSalary,
-        @Min(0) Long resumeId, Boolean saved, @Pattern(regexp = "match|newest|salary") String sort,
+        @Min(0) Long resumeId, Boolean saved, @Pattern(regexp = "match|newest|salary|relevance") String sort,
         @Min(1) @Max(1000000) Integer page, @Min(1) @Max(50) Integer size) {
 
     QueryWrapper<JobRow> filter(Set<Long> favorites) {
@@ -42,16 +41,6 @@ record JobSearch(
         if (Boolean.TRUE.equals(saved)) {
             if (favorites.isEmpty()) query.apply("1 = 0");
             else query.in("id", favorites);
-        }
-        if (q != null && !q.isBlank()) {
-            for (String token : q.strip().toLowerCase(Locale.ROOT).split("\\s+")) {
-                String keyword = "%" + escaped(token) + "%";
-                query.and(group -> group.apply("LOWER(title) LIKE {0} ESCAPE '!'", keyword)
-                        .or().apply("LOWER(skills) LIKE {0} ESCAPE '!'", keyword)
-                        .or().apply("LOWER(company) LIKE {0} ESCAPE '!'", keyword)
-                        .or().apply("LOWER(city) LIKE {0} ESCAPE '!'", keyword)
-                        .or().apply("LOWER(category) LIKE {0} ESCAPE '!'", keyword));
-            }
         }
         return query;
     }

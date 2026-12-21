@@ -76,6 +76,30 @@ test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100
   await expect(page.locator('.skills .missing')).toContainText('Docker')
 })
 
+test('识别技能别名与复合查询，关键词命中和简历分数相互独立', async ({ page }) => {
+  const run = async (text: string) => {
+    await page.getByRole('searchbox').fill(text)
+    await button(page, '搜索').click()
+    await expect(page.locator('.browse')).toHaveAttribute('aria-busy', 'false')
+  }
+  await run('青禾 JS')
+  await expect(list(page)).toHaveCount(1)
+  await expect(page.locator('.search-hits')).toContainText('JavaScript')
+  await expect(page.locator('.search-hits')).toContainText('JS')
+  await expect(field(page, '岗位排序')).toHaveValue('relevance')
+  await run('广州Java后端实习')
+  await expect(details(page).locator('h2')).toHaveText('Java 开发实习生')
+  await expect(page.locator('.ring strong')).toHaveText('83%')
+  await expect(page.locator('.search-hits .hit')).toHaveCount(4)
+  await field(page, '岗位排序').selectOption('match')
+  await run('青禾 SpringBoot')
+  await expect(page.locator('.search-hits')).toContainText('Spring Boot')
+  await expect(page.locator('.ring strong')).toHaveText('83%')
+  await expect(field(page, '岗位排序')).toHaveValue('match')
+  await button(page, '清空关键词').click()
+  await expect(page.locator('.search-hits')).toHaveCount(0)
+})
+
 test('公开演示库、翻页、组合筛选、评分依据和空结果恢复', async ({ page }) => {
   await expect(field(page, '岗位来源')).toHaveValue('sample')
   await expect(page.locator('.result-count')).toHaveText('24')

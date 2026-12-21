@@ -108,6 +108,13 @@ watch(facets, (values) => {
   if (!values?.cities.includes(filters.city)) filters.city = ''
   if (!values?.categories.includes(filters.category)) filters.category = ''
 })
+watch(
+  () => filters.q,
+  (value, old) => {
+    if (value && !old && filters.sort === 'match') filters.sort = 'relevance'
+    if (!value && filters.sort === 'relevance') filters.sort = 'match'
+  },
+)
 watch([filters, selected, authRevision], () => {
   if (!canSortPay.value && filters.sort === 'salary') filters.sort = 'match'
   page.value = 1
@@ -289,7 +296,7 @@ async function save(item: Result) {
       <div class="result-list">
         <div class="list-top row between">
           <div class="row">
-            <h2>{{ saved ? '收藏岗位' : '推荐岗位' }}</h2>
+            <h2>{{ filters.q ? '搜索结果' : saved ? '收藏岗位' : '推荐岗位' }}</h2>
             <span aria-live="polite" class="result-count">{{ result?.total ?? '…' }}</span><span
               v-if="pending"
               class="loader tiny"
@@ -298,6 +305,7 @@ async function save(item: Result) {
           <label class="select-inline sort">
             <ArrowDownUp :size="15" />
             <select v-model="filters.sort" aria-label="岗位排序">
+              <option v-if="filters.q" value="relevance">相关度优先</option>
               <option value="match">匹配度优先</option>
               <option value="newest">最新录入</option>
               <option v-if="canSortPay" value="salary">薪资上限优先</option></select

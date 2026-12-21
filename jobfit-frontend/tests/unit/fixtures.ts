@@ -45,6 +45,8 @@ export const intern: Result = {
     total: 76,
   },
   saved: false,
+  hits: [],
+  relevance: 0,
 }
 export const optionsData: Options = {
   cities: ['广州', '上海'],
