@@ -1,0 +1,57 @@
+package com.jobfit.jobs;
+
+import com.jobfit.ApiTest;
+import jakarta.validation.Validator;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class SourceTest extends ApiTest {
+    // Made up locally. This URL is only a parser fixture and is never fetched.
+    private static final String DAY = """
+        [{"company":"用例","title":"测试岗位","city":"北京、广州","category":"测试开发",
+          "education":"本科","skills":["Go / Java / C++"],"description":"虚构数据",
+          "jobType":"实习","salaryUnit":"DAY","salaryMin":150,"salaryMax":200,
+          "sourceUrl":"https://www.nowcoder.com/jobs/detail/example","sourceName":"虚构测试",
+          "checkedOn":"2026-12-22","deadline":"2027-02-28"}]
+        """;
+    @Autowired JobMapper jobs;
+    @Autowired Validator validator;
+    @TempDir Path temp;
+
+    private void load(String text) throws Exception {
+        Path file = Files.writeString(temp.resolve("source.json"), text);
+        new SourceImporter(json, jobs, validator, file.toString()).run(null);
+    }
+
+    @Test void noDoubleCountingAndNoImplicitPayConversion() throws Exception {
+        load(DAY);
+        load(DAY);
+        mvc.perform(get("/api/jobs").param("city","广州")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].job.salaryUnit").value("DAY"))
+                .andExpect(jsonPath("$.items[0].match.available").value(85))
+                .andExpect(jsonPath("$.items[0].match.total").value(100));
+        mvc.perform(get("/api/jobs").param("unit","MONTH")).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/jobs").param("unit","DAY").param("minSalary","200")).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/api/jobs").param("unit","DAY").param("minSalary","201")).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/jobs").param("sort","salary").param("unit","UNKNOWN")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/jobs").param("source","sample")).andExpect(jsonPath("$.total").value(24));
+        load(DAY.replace("2026-12-22","2026-12-23").replace("DAY","UNKNOWN")
+                .replace("150","null").replace("200","null"));
+        mvc.perform(get("/api/jobs").param("source","public")).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].job.salaryMin").doesNotExist())
+                .andExpect(jsonPath("$.items[0].job.salaryUnit").value("UNKNOWN"));
+    }
+
+    @Test void refusesUnverifiedSourceOrInconsistentAmounts() {
+        assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("www.nowcoder.com","localhost")));
+        assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("DAY","UNKNOWN")));
+        assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("2027-02-28","2020-02-28")));
+    }
+}

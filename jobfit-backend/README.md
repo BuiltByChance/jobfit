@@ -39,8 +39,18 @@ spring.datasource.password=<开发库密码>
 | `/api/admin/jobs` | POST | 管理员发布岗位 |
 | `/api/admin/jobs/{id}` | PUT / DELETE | 管理员编辑或下架岗位，下架会移除相关收藏 |
 
-例如 `/api/jobs?q=Java&city=广州&minSalary=10000&sort=match&page=1&size=8`。关键词用空格分隔，匹配名称、企业、城市、方向和技能。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。薪资按元/月计算，筛选区间含端点。sort 支持 match、salary、newest。size 范围为 1–50。
+例如 `/api/jobs?q=Java&city=广州&unit=DAY&minSalary=150&sort=match&page=1&size=8`。关键词用空格分隔，匹配名称、企业、城市、方向和技能。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。筛选区间含端点。sort 支持 match、salary、newest。size 范围为 1–50。
 
 默认使用编号 0 的演示简历，正数编号仅允许本人使用。技能按命中比例计 60 分并四舍五入，学历达标 15 分，相关经历月数达标 10 分，意向城市符合或不限 10 分，岗位薪资上限达到期望值 5 分。技能只比对显式标签，支持有限的别名归一化。目标岗位和项目描述不参与计分。它衡量简历与条件的对应关系，不能预测录用率。
 
 V3 迁移包含 24 条虚构岗位，仅供展示。匹配排序会先筛选，再对全部候选打分后分页，适用于小规模岗位库。薪资与新发布排序直接在数据库中分页。
+
+## 接入自行核对的招聘信息
+
+启动前把 `JOBFIT_IMPORT_FILE` 设置为本地 UTF-8 JSON 文件的绝对路径。只读取自己有权使用的事实摘要，不自动访问第三方网站。原始数据放在已忽略的 `data/private/`。导入按来源 URL 去重，核对日期更新的版本会保留原岗位 ID 和收藏。撤下的职位请从导入文件移除再由管理员下架。来源校验仅接受实习僧、牛客和百度校招对应的 HTTPS 域名。
+
+字段见 `jobs/SourceImporter.java` 中的 Source 记录。日期使用 YYYY-MM-DD。deadline 允许为空，多城市用“、”分开，技能标签内用“ / ”表示多选一。来源页没有明确过去工作时长要求时，不能把将来的实习时长填成已具备的经验。
+
+- source 为 public、sample、custom 或 all，分别表示外部来源、虚构示例、手动发布和全部。导入真实数据后，默认搜索排除虚构示例。收藏可跨来源查看。
+- unit 为 DAY（日薪）或 MONTH（月薪）时金额均为人民币元。NEGOTIABLE（面议）和 UNKNOWN（未披露）的两个金额字段均用 null。只有提供相同单位的数字才能排序或比较范围，金额查询省略 unit 时默认按月薪。
+- 简历的期望薪资是月薪。日薪、面议、未披露时跳过薪资分，未注明经验月数时跳过经验分。最终得分按可比较的分值折算成百分制。例如只可比较技能、学历和城市，满分就从 100 调整为 85。

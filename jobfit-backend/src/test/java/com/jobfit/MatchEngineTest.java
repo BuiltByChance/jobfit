@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MatchEngineTest {
     private Job job(String city, int upper, String degree, int months, List<String> skills) {
         return new Job(1, "后端工程师", "测试公司", "软件", "后端", city, "校招", 5500, upper,
-                degree, months, skills, "", true);
+                degree, months, skills, "", true, "MONTH", null, null, null, null);
     }
 
     @Test void inclusiveSalaryAndExperienceBoundaries() {

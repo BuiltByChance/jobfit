@@ -1,9 +1,11 @@
 package com.jobfit.jobs;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.jobfit.account.Accounts;
 import com.jobfit.profile.Resume;
 import com.jobfit.profile.ResumeService;
 import java.security.Principal;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -19,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 class JobService {
     record Result(Job job, MatchEngine.Breakdown match, boolean saved) {}
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
-    record Options(List<String> cities, List<String> categories, Resume sample) {}
+    record Options(List<String> cities, List<String> categories, Resume sample, long publicCount) {}
 
     private final JobMapper jobs;
     private final FavoriteMapper favorites;
@@ -34,7 +36,9 @@ class JobService {
     }
 
     Options options() {
-        return new Options(jobs.cities(), jobs.categories(), Resume.sample());
+        var cities = jobs.cities().stream().flatMap(text -> Arrays.stream(text.split("、"))).distinct().toList();
+        long count = jobs.selectCount(new QueryWrapper<JobRow>().isNotNull("source_url"));
+        return new Options(cities, jobs.categories(), Resume.sample(), count);
     }
 
     Job get(long id) {
@@ -51,6 +55,10 @@ class JobService {
         Resume resume = resumes.find(search.resumeId() == null ? 0 : search.resumeId(), principal);
         Set<Long> ids = principal == null ? Set.of() : Set.copyOf(favorites.ids(accounts.current(principal).id()));
         var query = search.filter(ids);
+        if (search.source() == null && !Boolean.TRUE.equals(search.saved())
+                && jobs.exists(new QueryWrapper<JobRow>().isNotNull("source_url"))) {
+            query.eq("is_sample", false);
+        }
         int size = search.size() == null ? 8 : search.size();
         int page = search.page() == null ? 1 : search.page();
         int offset = (page - 1) * size;
@@ -82,6 +90,9 @@ class JobService {
     @Transactional
     Job edit(long id, JobInput form) {
         var existing = get(id);
+        if (existing.sourceUrl() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "外部来源岗位请通过核对后的资料更新");
+        }
         var row = form.toRow();
         row.id = id;
         row.isSample = existing.sample();
