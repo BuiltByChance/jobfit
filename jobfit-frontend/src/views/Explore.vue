@@ -41,6 +41,9 @@ const initial: Filters = {
   source: saved ? 'all' : options.value?.publicCount ? 'public' : 'sample',
 }
 const filters = reactive({ ...initial })
+const facets = computed(() =>
+  filters.source === 'all' ? options.value : options.value?.bySource?.[filters.source],
+)
 const input = ref('')
 const page = ref(1),
   size = 6
@@ -101,6 +104,10 @@ async function fetchItems() {
   }
 }
 
+watch(facets, (values) => {
+  if (!values?.cities.includes(filters.city)) filters.city = ''
+  if (!values?.categories.includes(filters.category)) filters.category = ''
+})
 watch([filters, selected, authRevision], () => {
   if (!canSortPay.value && filters.sort === 'salary') filters.sort = 'match'
   page.value = 1
@@ -242,13 +249,13 @@ async function save(item: Result) {
         <label class="select-box" :class="{ chosen: filters.city }">
           <select v-model="filters.city" aria-label="城市">
             <option value="">全部城市</option>
-            <option v-for="value in options?.cities" :key="value">{{ value }}</option></select
+            <option v-for="value in facets?.cities" :key="value">{{ value }}</option></select
           ><ChevronDown />
         </label>
         <label class="select-box" :class="{ chosen: filters.category }">
           <select v-model="filters.category" aria-label="岗位方向">
             <option value="">全部方向</option>
-            <option v-for="value in options?.categories" :key="value">{{ value }}</option></select
+            <option v-for="value in facets?.categories" :key="value">{{ value }}</option></select
           ><ChevronDown />
         </label>
         <label class="select-box" :class="{ chosen: filters.type }">

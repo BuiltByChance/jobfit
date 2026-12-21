@@ -7,9 +7,12 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 interface JobMapper extends BaseMapper<JobRow> {
-    @Select("SELECT DISTINCT city FROM job_posting ORDER BY city")
-    List<String> cities();
+    record FilterRow(String city, String category, String origin) {}
 
-    @Select("SELECT DISTINCT category FROM job_posting ORDER BY category")
-    List<String> categories();
+    @Select("""
+        SELECT DISTINCT city, category,
+            CASE WHEN is_sample THEN 'sample' WHEN source_url IS NOT NULL THEN 'public' ELSE 'custom' END AS origin
+        FROM job_posting
+        """)
+    List<FilterRow> filterOptions();
 }

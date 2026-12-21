@@ -32,7 +32,7 @@ spring.datasource.password=<开发库密码>
 | `/api/account` | PUT | 修改当前用户的 displayName |
 | `/api/resumes` | GET / POST | 列出自己的简历或创建一份简历 |
 | `/api/resumes/{id}` | PUT / DELETE | 更新或删除自己的简历 |
-| `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历 |
+| `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历、公开岗位数以及按来源区分的 bySource 筛选项 |
 | `/api/jobs` | GET | 搜索与排名，返回 items、total、page、size 和 savedCount |
 | `/api/jobs/{id}` | GET | 岗位详情 |
 | `/api/favorites/{id}` | PUT / DELETE | 收藏或取消收藏岗位 |

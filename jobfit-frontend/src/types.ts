@@ -52,7 +52,12 @@ export interface Match {
 }
 export type Result = { job: Job; match: Match; saved: boolean }
 export type Results = { items: Result[]; total: number; page: number; size: number; savedCount: number }
-export type Options = { cities: string[]; categories: string[]; sample: Resume; publicCount: number }
+type Facets = { cities: string[]; categories: string[] }
+export type Options = Facets & {
+  sample: Resume
+  publicCount: number
+  bySource: Record<Exclude<Filters['source'], 'all'>, Facets>
+}
 export type Session = { user: User | null; csrfToken: string }
 export type Filters = {
   q: string

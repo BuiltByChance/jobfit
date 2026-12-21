@@ -51,6 +51,11 @@ export const optionsData: Options = {
   categories: ['后端开发'],
   sample: candidate,
   publicCount: 1,
+  bySource: {
+    public: { cities: ['广州'], categories: ['后端开发'] },
+    sample: { cities: ['上海'], categories: ['数据分析'] },
+    custom: { cities: [], categories: [] },
+  },
 }
 export const pageData: Results = { items: [intern], page: 1, size: 6, total: 1, savedCount: 0 }
 export const response = (data: unknown, status = 200) =>

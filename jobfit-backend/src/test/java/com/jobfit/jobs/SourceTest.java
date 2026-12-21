@@ -49,6 +49,19 @@ class SourceTest extends ApiTest {
                 .andExpect(jsonPath("$.items[0].job.salaryUnit").value("UNKNOWN"));
     }
 
+    @Test void filterMenusDoNotMixSources() throws Exception {
+        load(DAY);
+        mvc.perform(get("/api/jobs/options")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicCount").value(1))
+                .andExpect(jsonPath("$.bySource.public.cities.length()").value(2))
+                .andExpect(jsonPath("$.bySource.public.cities[0]").value("北京"))
+                .andExpect(jsonPath("$.bySource.public.cities[1]").value("广州"))
+                .andExpect(jsonPath("$.bySource.public.categories.length()").value(1))
+                .andExpect(jsonPath("$.bySource.public.categories[0]").value("测试开发"))
+                .andExpect(jsonPath("$.bySource.custom.cities").isEmpty())
+                .andExpect(jsonPath("$.bySource.sample.cities").isNotEmpty());
+    }
+
     @Test void refusesUnverifiedSourceOrInconsistentAmounts() {
         assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("www.nowcoder.com","localhost")));
         assertThrows(IllegalArgumentException.class, () -> load(DAY.replace("DAY","UNKNOWN")));

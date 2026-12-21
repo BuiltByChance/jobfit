@@ -8,6 +8,7 @@ import java.security.Principal;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,7 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 class JobService {
     record Result(Job job, MatchEngine.Breakdown match, boolean saved) {}
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
-    record Options(List<String> cities, List<String> categories, Resume sample, long publicCount) {}
+    record Facets(List<String> cities, List<String> categories) {}
+    record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
+                   Map<String, Facets> bySource) {}
 
     private final JobMapper jobs;
     private final FavoriteMapper favorites;
@@ -35,10 +38,23 @@ class JobService {
         this.accounts = accounts;
     }
 
+    @Transactional(readOnly = true)
     Options options() {
-        var cities = jobs.cities().stream().flatMap(text -> Arrays.stream(text.split("、"))).distinct().toList();
+        var rows = jobs.filterOptions();
+        var all = facets(rows, "all");
         long count = jobs.selectCount(new QueryWrapper<JobRow>().isNotNull("source_url"));
-        return new Options(cities, jobs.categories(), Resume.sample(), count);
+        return new Options(all.cities(), all.categories(), Resume.sample(), count, Map.of(
+                "public", facets(rows, "public"),
+                "sample", facets(rows, "sample"),
+                "custom", facets(rows, "custom")));
+    }
+
+    private Facets facets(List<JobMapper.FilterRow> rows, String source) {
+        var subset = rows.stream().filter(r -> source.equals("all") || source.equals(r.origin())).toList();
+        var cities = subset.stream().flatMap(r -> Arrays.stream(r.city().split("、")))
+                .distinct().sorted().toList();
+        var categories = subset.stream().map(JobMapper.FilterRow::category).distinct().sorted().toList();
+        return new Facets(cities, categories);
     }
 
     Job get(long id) {
