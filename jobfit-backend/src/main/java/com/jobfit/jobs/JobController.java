@@ -1,0 +1,60 @@
+package com.jobfit.jobs;
+
+import jakarta.validation.Valid;
+import java.security.Principal;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api")
+class JobController {
+    private final JobService service;
+
+    JobController(JobService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/jobs/options")
+    JobService.Options options() {
+        return service.options();
+    }
+
+    @GetMapping("/jobs")
+    JobService.Page search(@Valid @ModelAttribute JobSearch filter, Principal principal) {
+        return service.search(filter, principal);
+    }
+
+    @GetMapping("/jobs/{id}")
+    Job get(@PathVariable long id) {
+        return service.get(id);
+    }
+
+    @PutMapping("/favorites/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void save(@PathVariable long id, Principal principal) {
+        service.save(id, principal);
+    }
+
+    @DeleteMapping("/favorites/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(@PathVariable long id, Principal principal) {
+        service.remove(id, principal);
+    }
+
+    @PostMapping("/admin/jobs")
+    @ResponseStatus(HttpStatus.CREATED)
+    Job post(@Valid @RequestBody JobInput form) {
+        return service.create(form);
+    }
+
+    @PutMapping("/admin/jobs/{id}")
+    Job put(@PathVariable long id, @Valid @RequestBody JobInput form) {
+        return service.edit(id, form);
+    }
+
+    @DeleteMapping("/admin/jobs/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable long id) {
+        service.delete(id);
+    }
+}

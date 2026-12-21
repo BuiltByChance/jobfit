@@ -1,0 +1,114 @@
+package com.jobfit.jobs;
+
+import com.jobfit.account.Accounts;
+import com.jobfit.profile.Resume;
+import com.jobfit.profile.ResumeService;
+import java.security.Principal;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class JobService {
+    record Result(Job job, MatchEngine.Breakdown match, boolean saved) {}
+    record Page(List<Result> items, int total, int page, int size, int savedCount) {}
+    record Options(List<String> cities, List<String> categories, Resume sample) {}
+
+    private final JobMapper jobs;
+    private final FavoriteMapper favorites;
+    private final ResumeService resumes;
+    private final Accounts accounts;
+
+    JobService(JobMapper jobs, FavoriteMapper favorites, ResumeService resumes, Accounts accounts) {
+        this.jobs = jobs;
+        this.favorites = favorites;
+        this.resumes = resumes;
+        this.accounts = accounts;
+    }
+
+    Options options() {
+        return new Options(jobs.cities(), jobs.categories(), Resume.sample());
+    }
+
+    Job get(long id) {
+        var row = jobs.selectById(id);
+        if (row == null) throw missing();
+        return row.view();
+    }
+
+    @Transactional(readOnly = true)
+    Page search(JobSearch search, Principal principal) {
+        if (Boolean.TRUE.equals(search.saved()) && principal == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录以查看收藏");
+        }
+        Resume resume = resumes.find(search.resumeId() == null ? 0 : search.resumeId(), principal);
+        Set<Long> ids = principal == null ? Set.of() : Set.copyOf(favorites.ids(accounts.current(principal).id()));
+        var query = search.filter(ids);
+        int size = search.size() == null ? 8 : search.size();
+        int page = search.page() == null ? 1 : search.page();
+        int offset = (page - 1) * size;
+        Function<JobRow, Result> result = row -> {
+            var job = row.view();
+            return new Result(job, MatchEngine.evaluate(resume, job), ids.contains(job.id()));
+        };
+        if ("salary".equals(search.sort()) || "newest".equals(search.sort())) {
+            int count = Math.toIntExact(jobs.selectCount(query));
+            if ("salary".equals(search.sort())) query.orderByDesc("salary_max");
+            query.orderByDesc("id").last("LIMIT " + size + " OFFSET " + offset);
+            return new Page(jobs.selectList(query).stream().map(result).toList(), count, page, size, ids.size());
+        }
+
+        // For the demo catalog, calculate exact scores after filtering and before paging.
+        var candidates = jobs.selectList(query.orderByDesc("id"));
+        var ranked = candidates.stream().map(result)
+                .sorted(Comparator.comparingInt((Result item) -> item.match().total()).reversed())
+                .skip(offset).limit(size).toList();
+        return new Page(ranked, candidates.size(), page, size, ids.size());
+    }
+
+    Job create(JobInput form) {
+        var row = form.toRow();
+        jobs.insert(row);
+        return row.view();
+    }
+
+    @Transactional
+    Job edit(long id, JobInput form) {
+        var existing = get(id);
+        var row = form.toRow();
+        row.id = id;
+        row.isSample = existing.sample();
+        if (jobs.updateById(row) == 0) throw missing();
+        return row.view();
+    }
+
+    void delete(long id) {
+        if (jobs.deleteById(id) == 0) throw missing();
+    }
+
+    void save(long jobId, Principal principal) {
+        long owner = accounts.current(principal).id();
+        try {
+            favorites.save(owner, jobId);
+        } catch (DuplicateKeyException alreadySaved) {
+            // A retried PUT is idempotent.
+        } catch (DataIntegrityViolationException noJob) {
+            throw missing();
+        }
+    }
+
+    void remove(long jobId, Principal principal) {
+        favorites.remove(accounts.current(principal).id(), jobId);
+    }
+
+    private ResponseStatusException missing() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "岗位不存在或已下架");
+    }
+}

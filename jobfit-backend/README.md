@@ -24,3 +24,23 @@ spring.datasource.password=<开发库密码>
 ## 浏览器会话
 
 先请求 `GET /api/session`，保留会话 Cookie。写入时以 `X-CSRF-TOKEN` 请求头发送返回的 `csrfToken`。注册使用 `POST /api/auth/register` 和 JSON 字段 `username`、`displayName`、`password`。登录使用 `POST /api/auth/login` 和表单字段 `username`、`password`。退出使用 `POST /api/auth/logout`。登录或退出后重新获取会话。部署时使用同源代理、HTTPS 和 `JOBFIT_SECURE_COOKIE=true`。
+
+## 简历与岗位接口
+
+| 路径 | 方法 | 用途 |
+| --- | --- | --- |
+| `/api/account` | PUT | 修改当前用户的 displayName |
+| `/api/resumes` | GET / POST | 列出自己的简历或创建一份简历 |
+| `/api/resumes/{id}` | PUT / DELETE | 更新或删除自己的简历 |
+| `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历 |
+| `/api/jobs` | GET | 搜索与排名，返回 items、total、page、size 和 savedCount |
+| `/api/jobs/{id}` | GET | 岗位详情 |
+| `/api/favorites/{id}` | PUT / DELETE | 收藏或取消收藏岗位 |
+| `/api/admin/jobs` | POST | 管理员发布岗位 |
+| `/api/admin/jobs/{id}` | PUT / DELETE | 管理员编辑或下架岗位，下架会移除相关收藏 |
+
+例如 `/api/jobs?q=Java&city=广州&minSalary=10000&sort=match&page=1&size=8`。关键词用空格分隔，匹配名称、企业、城市、方向和技能。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。薪资按元/月计算，筛选区间含端点。sort 支持 match、salary、newest。size 范围为 1–50。
+
+默认使用编号 0 的演示简历，正数编号仅允许本人使用。技能按命中比例计 60 分并四舍五入，学历达标 15 分，相关经历月数达标 10 分，意向城市符合或不限 10 分，岗位薪资上限达到期望值 5 分。技能只比对显式标签，支持有限的别名归一化。目标岗位和项目描述不参与计分。它衡量简历与条件的对应关系，不能预测录用率。
+
+V3 迁移包含 24 条虚构岗位，仅供展示。匹配排序会先筛选，再对全部候选打分后分页，适用于小规模岗位库。薪资与新发布排序直接在数据库中分页。
