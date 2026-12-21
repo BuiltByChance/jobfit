@@ -34,6 +34,23 @@ test.beforeEach(async ({ page }) => {
   await expect(list(page)).toHaveCount(6)
 })
 
+if (process.env.JOBFIT_E2E_PROXY) {
+  test('代理通过 HTTPS 同源提供页面与接口，浏览器收到安全会话 Cookie', async ({ page }) => {
+    const url = new URL(page.url())
+    expect(url.protocol).toBe('https:')
+    const response = await page.request.get('/api/session')
+    expect(response.ok()).toBe(true)
+    expect(new URL(response.url()).origin).toBe(url.origin)
+    expect((await response.json()).csrfToken).toBeTruthy()
+    const cookies = await page.context().cookies()
+    expect(cookies.find((c) => c.name === 'JOBFIT_SESSION')).toMatchObject({
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Lax',
+    })
+  })
+}
+
 test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100%，原件保持不变', async ({ page }) => {
   const findExample = async () => {
     await page.getByRole('searchbox').fill('云帆 Java')

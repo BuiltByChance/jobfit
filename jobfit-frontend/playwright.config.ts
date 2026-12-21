@@ -6,7 +6,14 @@ import { existsSync } from 'node:fs'
 process.env.JOBFIT_E2E_PASSWORD ??= randomUUID()
 const api = 'http://127.0.0.1:18081'
 const web = 'http://127.0.0.1:14173'
-const bundled = process.env.JOBFIT_E2E_WEB === '1'
+const proxy = process.env.JOBFIT_E2E_PROXY
+const proxyUrl =
+  proxy === 'nginx'
+    ? 'https://127.0.0.1:18443'
+    : proxy === 'caddy'
+      ? 'https://127.0.0.1:18444'
+      : undefined
+const bundled = !!proxyUrl || process.env.JOBFIT_E2E_WEB === '1'
 if (bundled && !existsSync('../jobfit-backend/target/web/jobfit.jar')) {
   throw new Error('Build the standalone package before testing it.')
 }
@@ -26,7 +33,8 @@ export default defineConfig({
   timeout: 30000,
   expect: { timeout: 6000 },
   use: {
-    baseURL: bundled ? api : web,
+    baseURL: proxyUrl ?? (bundled ? api : web),
+    ignoreHTTPSErrors: !!proxyUrl,
     locale: 'zh-CN',
     channel: process.env.JOBFIT_BROWSER || (process.platform === 'win32' ? 'msedge' : undefined),
     screenshot: 'only-on-failure',
@@ -47,7 +55,8 @@ export default defineConfig({
         JOBFIT_BIND: '127.0.0.1',
         JOBFIT_PORT: '18081',
         JOBFIT_IMPORT_FILE: '',
-        JOBFIT_SECURE_COOKIE: 'false',
+        JOBFIT_SECURE_COOKIE: proxyUrl ? 'true' : 'false',
+        SERVER_FORWARD_HEADERS_STRATEGY: proxyUrl ? 'native' : 'none',
       },
       timeout: 90000,
       reuseExistingServer: false,
