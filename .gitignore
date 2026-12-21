@@ -40,6 +40,12 @@ exports/
 *.sqlite
 *.sqlite3
 *.db
+*.db.gz
+*.jsonl.xz
+*.db.xz
+manifest-*.json
+jobfit-retrieval/*.jsonl
+jobfit-retrieval/*.csv
 *.log
 logs/
 
