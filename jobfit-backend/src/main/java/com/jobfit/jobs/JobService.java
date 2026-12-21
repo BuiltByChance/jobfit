@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class JobService {
+public class JobService {
     record Result(Job job, MatchEngine.Breakdown match, boolean saved,
                   List<KeywordSearch.Hit> hits, int relevance) {}
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
@@ -59,7 +59,7 @@ class JobService {
         return new Facets(cities, categories);
     }
 
-    Job get(long id) {
+    public Job get(long id) {
         var row = jobs.selectById(id);
         if (row == null) throw missing();
         return row.view();

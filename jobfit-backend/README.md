@@ -35,6 +35,8 @@ spring.datasource.password=<开发库密码>
 | `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历、公开岗位数、按来源区分的 bySource 筛选项和公共技能词表 skillDictionary |
 | `/api/jobs` | GET | 搜索与排名，返回 items、total、page、size 和 savedCount |
 | `/api/jobs/{id}` | GET | 岗位详情 |
+| `/api/applications` | GET、POST | 列出本人投递记录，或按岗位 ID、本机索引元数据新建一条记录 |
+| `/api/applications/{id}` | PUT、DELETE | 核对账号和记录版本后修改或删除进度 |
 | `/api/favorites/{id}` | PUT / DELETE | 收藏或取消收藏岗位 |
 | `/api/admin/jobs` | POST | 管理员发布岗位 |
 | `/api/admin/jobs/{id}` | PUT / DELETE | 管理员编辑或下架岗位，下架会移除相关收藏 |
@@ -48,6 +50,14 @@ spring.datasource.password=<开发库密码>
 默认使用编号 0 的演示简历，正数编号仅允许本人使用。技能按命中比例计 60 分并四舍五入，学历达标 15 分，相关经历月数达标 10 分，意向城市符合或不限 10 分，岗位薪资上限达到期望值 5 分。技能只比对显式标签，目标岗位和项目描述不参与计分。它衡量简历与条件的对应关系，不能预测录用率。
 
 公共词表由 `profile/SkillDictionary.java` 维护。每个条目包含 label 和 aliases。编辑器、保存和计分共用归一化规则，识别全半角、空白、大小写和列出的别名。JS 与 JavaScript 等价，Java 与 JavaScript 分开处理。词表外的自定义标签仍可保存。
+
+### 个人投递记录
+
+V5 新增独立的 job_application 表。每条记录属于当前登录账号。收藏、岗位、简历的编辑和移除不会级联删除投递记录。保存的是当时的岗位摘要、可选的简历版本名称与跟进信息。所有接口都不会访问招聘链接、发送消息或代为投递。
+
+- 创建时在 `postingId` 和 `listing` 中二选一。前者从已有岗位读取信息，后者只接受 title、company、city、jobType、sourceUrl（不含账号信息的 HTTPS 链接）和可选 deadline。来源快照不接受职位正文。每个账号对同一原文链接或同一无链接的岗位只能保留一条记录。
+- 创建和更新都需提供 `progress` 对象。stage 支持 PLANNED、APPLIED、TEST、INTERVIEW、OFFER、CLOSED，resumeTitle 和 note 可为空字符串。日期 appliedOn 和 followUp 可省略。投递日按北京时间校验，不得晚于今天，跟进日不得早于投递日。
+- 更新时提交最新 revision 和 progress。删除时通过查询参数传 revision。版本不符返回 409，跨账号操作返回 404。修改时使用单条带账号和版本条件的更新语句，避免两个页面静默覆盖同一条备注。
 
 V3 迁移包含 24 条虚构岗位，仅供展示。匹配与关键词检索先应用数据库筛选，再对候选岗位检索和打分后分页，适用于小规模岗位库。无关键词的薪资与最新录入排序直接在数据库中分页。
 
