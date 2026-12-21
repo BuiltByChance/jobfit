@@ -1,0 +1,73 @@
+# Local project notes, course materials and personal submissions
+/AGENTS.md
+/AGENTS.override.md
+/PROJECT_CONTEXT.md
+/references/
+/coursework/
+/releases/
+/work/
+/.codex/
+
+# Credentials and machine-specific settings
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.jks
+*.p12
+*.pfx
+.secrets/
+secrets/
+credentials.json
+application-local.*
+application-private.*
+application-secrets.*
+
+# User uploads, private datasets, runtime state and exports
+uploads/
+resumes/
+datasets/
+data/raw/
+data/processed/
+data/private/
+database/backups/
+exports/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+logs/
+
+# JVM builds
+target/
+.gradle/
+build/
+*.class
+
+# Web builds
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Python environments, notebooks and caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
