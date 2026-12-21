@@ -1,0 +1,12 @@
+[
+  {"name": "Spring 后端", "query": "Java 后端 Spring Boot MySQL", "grades": {"example-24":2,"example-23":2,"example-22":2,"example-21":1,"example-19":1,"example-02":1}},
+  {"name": "Vue 前端", "query": "Vue3 前端 TypeScript CSS", "grades": {"example-01":2,"example-16":2,"example-15":1,"example-21":1}},
+  {"name": "前端图表", "query": "ECharts 可视化 TypeScript", "grades": {"example-07":2,"example-15":1}},
+  {"name": "自动化测试", "query": "Python Selenium 自动化 测试", "grades": {"example-20":2,"example-09":2}},
+  {"name": "平台运维", "query": "Linux Docker Nginx 运维", "grades": {"example-11":2,"example-19":1,"example-24":1,"example-18":1}},
+  {"name": "Python 接口", "query": "Python FastAPI 数据库 接口", "grades": {"example-18":2,"example-06":2}},
+  {"name": "推荐系统", "query": "PyTorch 推荐系统 机器学习", "grades": {"example-13":2,"example-14":1}},
+  {"name": "数据管道", "query": "Python SQL 数据平台 Spark", "grades": {"example-17":2,"example-03":2,"example-12":1}},
+  {"name": "嵌入式开发", "query": "C++ STM32 嵌入式 Linux", "grades": {"example-05":2}},
+  {"name": "移动应用", "query": "Kotlin Android 客户端", "grades": {"example-10":2}}
+]

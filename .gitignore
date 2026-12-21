@@ -46,6 +46,8 @@ exports/
 manifest-*.json
 jobfit-retrieval/*.jsonl
 jobfit-retrieval/*.csv
+jobfit-retrieval/*.html
+jobfit-retrieval/*.json
 *.log
 logs/
 

@@ -1,0 +1,14 @@
+[
+  {"name": "前端", "query": "Web Vue React JavaScript CSS"},
+  {"name": "后端", "query": "Java Spring Boot Redis MySQL 服务端"},
+  {"name": "算法", "query": "深度学习 PyTorch TensorFlow 模型训练"},
+  {"name": "测试", "query": "自动化 测试用例 接口测试"},
+  {"name": "运维", "query": "Linux Kubernetes 容器 监控 故障"},
+  {"name": "嵌入式", "query": "C++ STM32 RTOS 单片机 驱动"},
+  {"name": "数据", "query": "SQL 数据分析 数据仓库 ETL"},
+  {"name": "安全", "query": "网络安全 信息安全 风险管理"},
+  {"name": "客户端", "query": "Android iOS Swift Kotlin 移动端"},
+  {"name": "芯片/硬件", "query": "数字电路 FPGA Verilog PCB"},
+  {"name": "技术支持", "query": "客户支持 售后 解决方案 交付"},
+  {"name": "软件开发", "query": "软件工程 代码 需求 软件设计"}
+]

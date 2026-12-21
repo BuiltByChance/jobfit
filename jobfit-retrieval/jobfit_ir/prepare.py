@@ -130,6 +130,25 @@ def fingerprint(*parts: str) -> bytes:
     return hashlib.sha256(normalized.encode("utf-8")).digest()
 
 
+_HEADING = re.compile(r"^[【\[]?(岗位职责|工作职责|工作内容|任职资格|职位要求|任职要求)[】\]]?:?$")
+_BULLET = re.compile(r"^(?:[-•●·–]|[（(]?\d{1,2}[)）、.](?!\d))\s*")
+
+
+def without_list_format(text: str) -> str:
+    """Only for duplicate detection. Preserve dates, versions and experience figures."""
+    lines = [s.strip() for s in unicodedata.normalize("NFKC", text).splitlines() if s.strip()]
+    lines = [s for s in lines if not _HEADING.fullmatch(s)]
+    # Some sources use the Chinese numeral '一' as the bullet on every line.
+    if len(lines) >= 3 and all(s.startswith("一") for s in lines):
+        lines = [s[1:] for s in lines]
+    return "\n".join(_BULLET.sub("", s) for s in lines)
+
+
+def body_key(job: Job, *, company: bool) -> bytes:
+    return fingerprint(job.company if company else "",
+                       without_list_format(job.duties), without_list_format(job.requirements))
+
+
 def assemble(rows: dict, links: dict, bodies: dict, counts: Counter, as_of: date):
     seen = set()
     urls = set()

@@ -32,6 +32,21 @@ python -m jobfit_ir search "React TypeScript" --city 广州 --kind 实习 --titl
 | 权重 w | 3.0 | 1.5 | 2.5 | 1.8 | 1.0 |
 | 长度归一系数 b | 0.30 | 0.10 | 0.35 | 0.65 | 0.65 |
 
+## 比较并复核排序
+
+```sh
+python -m jobfit_ir evaluate --k 5 --html sample.html
+python -m jobfit_ir evaluate --proxy --file ../data/private/tech.jsonl --html ../data/private/compare.html --json ../data/private/compare.json
+```
+
+第一条使用 [示范标注](examples/judgments.json) 和 24 条虚构岗位。这组 AI 辅助编写的用例只验证程序。可用 `--topics` 指定自己的标注文件，搭配 `--file` 使用同一套岗位 ID。每个主题写明 name、query 和 grades。按不相关、部分相关、高度相关分别赋 0、1、2，未列出的记录视为 0。因此在真实评估中应先定评价标准，合并两种方法的候选并打乱顺序，独立复核候选。若只标注了候选池，需说明池外相关文档未知。
+
+第二条用来源的职类做**代理标注**。[12 组查询](examples/families.json) 各指定一种目标职类，不读取人工打分。先忽略空正文和无职类记录，再合并去掉列表序号、标题等格式差异后相同的正文，剔除分类有冲突的组。只对职责与任职要求建立索引，显式隐藏职位名、技能列表、公司和职类，检索结束后以来源分类是否相同计 1 或 0。正文可能仍提到职类，来源分类也可能有误。相同技术可以用于多个岗位，跨类别的相关结果会被低估。不能把该分数当成用户满意度、人工标注结果或整体招聘质量。
+
+每个主题计算三项指标后等权平均。P@k 为前 k 条中相关记录数除以 k，少于 k 条时缺失项按 0 计。nDCG@k 把第 r 名的增益 `2^等级 − 1` 除以 `log2(r + 1)`，累加后除以理想排序的同一结果。MRR@k 为各主题前 k 条中首个相关结果的名次倒数的平均值，未命中时记 0。全零标注的主题会报错。
+
+导出的 HTML 可以离线切换指标、展开查看各名次的等级。JSON 和 HTML 包含查询、统计结果、名次等级及输入文件摘要。不要把私人查询写入公开文件。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

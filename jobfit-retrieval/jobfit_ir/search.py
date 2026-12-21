@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from .corpus import Job
-from .prepare import fingerprint
+from .prepare import body_key
 from .tokens import tokens
 
 MODELS = ("cosine", "bm25f")
@@ -84,7 +84,7 @@ class Index:
             counts = [Counter(tokens(f)) for f in text_fields(job, body_only)]
             self.title_tokens.append(frozenset(counts[0]))
             self.lengths.append(tuple(c.total() for c in counts))
-            self.body_keys.append(fingerprint(job.company, job.duties, job.requirements)
+            self.body_keys.append(body_key(job, company=True)
                                   if job.duties or job.requirements else job.id)
             for token in dict.fromkeys(t for field in counts for t in field):
                 self.inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))

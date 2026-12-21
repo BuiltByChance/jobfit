@@ -6,6 +6,8 @@ from pathlib import Path
 from .prepare import prepare
 from .corpus import load
 from .search import Index, MODELS
+from .evaluate import evaluate
+from .report import render
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"
 
@@ -52,6 +54,13 @@ def main():
     query.add_argument("--limit", type=int, default=5)
     query.add_argument("--all-copies", action="store_true")
     query.add_argument("--explain", action="store_true")
+    compare = commands.add_parser("evaluate", help="对照两种排序的前 k 条结果")
+    compare.add_argument("--file", type=Path, default=EXAMPLES)
+    compare.add_argument("--topics", type=Path)
+    compare.add_argument("--proxy", action="store_true", help="用来源职类作代理标注，只检索正文")
+    compare.add_argument("--k", type=int, default=5)
+    compare.add_argument("--html", type=Path)
+    compare.add_argument("--json", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
@@ -59,6 +68,22 @@ def main():
             print(json.dumps(result, indent=2, ensure_ascii=False))
         elif args.command == "search":
             search(args)
+        elif args.command == "evaluate":
+            topics = args.topics or EXAMPLES.with_name(
+                "families.json" if args.proxy else "judgments.json"
+            )
+            for output, suffix in ((args.html, ".html"), (args.json, ".json")):
+                if output and (output.suffix.lower() != suffix or
+                               output.resolve() in (args.file.resolve(), topics.resolve())):
+                    raise ValueError(f"请选择独立的 {suffix} 输出文件")
+            result = evaluate(args.file, topics, proxy=args.proxy, k=args.k)
+            print(json.dumps({k: v for k, v in result.items() if k != "topics"},
+                             ensure_ascii=False, indent=2))
+            if args.html:
+                args.html.write_text(render(result), encoding="utf-8")
+            if args.json:
+                args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                                     encoding="utf-8")
     except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
 
