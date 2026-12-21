@@ -34,6 +34,31 @@ test.beforeEach(async ({ page }) => {
   await expect(list(page)).toHaveCount(6)
 })
 
+test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100%，原件保持不变', async ({ page }) => {
+  const findExample = async () => {
+    await page.getByRole('searchbox').fill('云帆 Java')
+    await button(page, '搜索').click()
+    await expect(list(page)).toHaveCount(1)
+    await expect(details(page).locator('h2')).toHaveText('Java 后端开发工程师')
+  }
+  await findExample()
+  await expect(page.locator('.ring strong')).toHaveText('90%')
+  await expect(page.locator('.skills .missing')).toContainText('Docker')
+  await page.locator('.signin').click()
+  await register(page, 'u_' + randomUUID().slice(0, 8))
+  await link(page, '我的简历').click()
+  await button(page, '从示例创建').click()
+  await field(page, '技能标签').fill('Docker')
+  await button(page, '保存并匹配').click()
+  await expect(field(page, '选择匹配简历')).toBeVisible()
+  await findExample()
+  await expect(page.locator('.ring strong')).toHaveText('100%')
+  await expect(page.locator('.skills .missing')).toHaveCount(0)
+  await field(page, '选择匹配简历').selectOption('0')
+  await expect(page.locator('.ring strong')).toHaveText('90%')
+  await expect(page.locator('.skills .missing')).toContainText('Docker')
+})
+
 test('公开演示库、翻页、组合筛选、评分依据和空结果恢复', async ({ page }) => {
   await expect(field(page, '岗位来源')).toHaveValue('sample')
   await expect(page.locator('.result-count')).toHaveText('24')

@@ -1,0 +1,53 @@
+# JobFit 测试与复现
+
+测试全部在本机运行。前端浏览器测试使用独立进程和内存数据库。需要切换到 MySQL 做后端验证时，请先配置专门的测试库，详见[后端说明](../jobfit-backend/README.md)。
+
+## 后端
+
+在 `jobfit-backend` 目录中执行。
+
+| 命令 | 数据库和目的 |
+| --- | --- |
+| `mvn test` | H2 内存库，验证账号会话、简历归属、检索、评分、来源导入和管理权限 |
+| `mvn test "-Djobfit.test.mysql=true"` | 在 MySQL 测试库运行同一套用例，检查真实 SQL 和约束行为 |
+| `mvn package` | 生成独立 API 包，供前后端分开运行的测试使用 |
+
+核心接口测试使用事务回滚，首次建立测试库时会执行数据库迁移并创建示例岗位。不要把生产或日常开发库用作测试库。来源导入测试在临时目录写入虚构记录，无需外网。测试报告位于 `target/surefire-reports`，Web 打包模式在 `target/web/surefire-reports`。
+
+## 组件和客户端逻辑
+
+在 `jobfit-frontend` 目录执行 `pnpm install --frozen-lockfile`，再执行 `pnpm coverage`。在浏览器里打开本地的 `coverage/index.html` 查看明细。用 `pnpm build` 验证 TypeScript 类型检查和前端构建。
+
+| 文件 | 测试内容 |
+| --- | --- |
+| [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | Pager、SkillField、CompanyTile、JobCard、Modal，覆盖分页边界、标签粘贴、中文输入、来源提示及弹窗焦点 |
+| [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
+| [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
+| [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
+
+`src/components` 中有 10 个组件文件。上述用例直接或经跨框架挂载验证其中 9 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 3 个页面时，有针对性断言的组件为 13/14。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+
+## 浏览器端到端测试
+
+Playwright 在 Windows 默认使用本机 Edge。其他系统可在前端目录执行 `pnpm exec playwright install chromium`，也可以用环境变量 `JOBFIT_BROWSER` 选择已安装的相应浏览器通道。
+
+- **开发模式**　先在后端目录执行 `mvn package`，前端目录执行 `pnpm build` 和 `pnpm test:e2e`。测试将自动启动独立的 API 和前端预览服务。
+- **打包模式**　先用仓库根目录的 `Build-JobFit.cmd` 或 [README](../README.md) 中的跨平台命令生成完整 JAR，然后在前端目录运行下方命令。Windows 下会实际调用 `Start-JobFit.cmd demo`。
+
+```powershell
+$env:JOBFIT_E2E_WEB = "1"
+pnpm test:e2e
+Remove-Item Env:JOBFIT_E2E_WEB
+```
+
+macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使用独立的 H2 内存库、随机生成的测试密码和本机 18081 端口。分开运行时还需要 14173 端口。测试拒绝复用已运行的服务，避免改动已有数据。
+
+[浏览器用例](../jobfit-frontend/tests/e2e/workspace.spec.ts) 包括以下五个场景。
+
+1. 复制示例简历，只修改一个技能标签，验证同一岗位的匹配度依次为 90%、100%、90%。
+2. 组合关键词、城市、招聘类型、薪资与方向，验证翻页、评分详情与空结果恢复。
+3. 从收藏触发注册，编辑、复制、切换、删除简历，刷新页面和重新登录后检查状态。
+4. 管理员新增、修改、下架自建岗位，验证薪资区间校验与收藏记录的级联删除。
+5. 手机视口从列表进入详情再返回，验证焦点恢复与横向宽度。
+
+成功退出后临时服务由 Playwright 关闭。失败时可在前端的 `test-results/` 中检查截图和轨迹，文件只留在本机。
