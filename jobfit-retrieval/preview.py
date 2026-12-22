@@ -13,7 +13,7 @@ from pathlib import Path
 
 from jobfit_ir.corpus import Job, load
 from jobfit_ir.search import Index
-from jobfit_ir.server import LabServer, PREVIEW_INDEX, PREVIEW_ORIGIN, PREVIEW_WEB
+from jobfit_ir.server import LabServer, PREVIEW_INDEX, PREVIEW_WEB, REPLAY_INDEX, REPLAY_WEB
 
 
 MODULE_DIR = Path(__file__).resolve().parent
@@ -38,15 +38,19 @@ def preview_jobs(demo: bool) -> tuple[list[Job], bool]:
     return jobs, True
 
 
-def java_command(temporary: bool) -> list[str]:
+def java_command(temporary: bool, *, replay: bool = False) -> list[str]:
+    if replay and not temporary:
+        raise ValueError("自动回放仅允许内存库。")
+    web = REPLAY_WEB if replay else PREVIEW_WEB
+    cookie = "JOBFIT_LAB_TEST_SESSION" if replay else "JOBFIT_LAB_SESSION"
     database = "mem:jobfit_lab" if temporary else "file:./.jobfit/lab-preview"
     # Pool rotation can close every connection while the Java process is still running.
     lifetime = ";DB_CLOSE_DELAY=-1" if temporary else ""
     return [
         "java", "-jar", "target/web/jobfit.jar",
         "--spring.config.location=classpath:/", "--spring.profiles.active=demo",
-        "--server.address=127.0.0.1", f"--server.port={PREVIEW_WEB}",
-        "--server.servlet.session.cookie.name=JOBFIT_LAB_SESSION",
+        "--server.address=127.0.0.1", f"--server.port={web}",
+        f"--server.servlet.session.cookie.name={cookie}",
         "--server.servlet.session.cookie.secure=false",
         f"--spring.datasource.url=jdbc:h2:{database};MODE=MySQL;DATABASE_TO_LOWER=TRUE;"
         f"DEFAULT_NULL_ORDERING=HIGH{lifetime}",
@@ -60,14 +64,16 @@ def preview_env() -> dict[str, str]:
             if not k.upper().startswith(("JOBFIT_", "SPRING_", "SERVER_"))}
 
 
-def start(jobs: list[Job], sample: bool, *, temporary: bool = False) -> int:
+def start(jobs: list[Job], sample: bool, *, temporary: bool = False, replay: bool = False) -> int:
+    web, port = (REPLAY_WEB, REPLAY_INDEX) if replay else (PREVIEW_WEB, PREVIEW_INDEX)
+    command = java_command(temporary, replay=replay)
     if not (BACKEND / "target/web/jobfit.jar").is_file():
         raise ValueError("找不到打包后的程序。请在项目根目录运行 Build-JobFit.cmd。")
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", PREVIEW_WEB))
+        probe.bind(("127.0.0.1", web))
     print("正在建立独立的本机索引…", flush=True)
     index = Index(jobs)
-    with LabServer(PREVIEW_INDEX, index, sample) as server:
+    with LabServer(port, index, sample) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -75,11 +81,10 @@ def start(jobs: list[Job], sample: bool, *, temporary: bool = False) -> int:
             print(f"已载入 {len(jobs):,} 条{label}。", flush=True)
             print("本次运行结束后清空演示库。" if temporary else
                   "仅使用独立的本机演示库 .jobfit/lab-preview。", flush=True)
-            print(f"看到 Started JobFitApplication 后打开 {PREVIEW_ORIGIN}/#/lab", flush=True)
+            print(f"看到 Started JobFitApplication 后打开 http://127.0.0.1:{web}/#/lab", flush=True)
             print("按 Ctrl+C 退出预览。", flush=True)
             # Java stays attached to this terminal. No services are installed.
-            return subprocess.run(java_command(temporary), cwd=BACKEND,
-                                  env=preview_env(), check=False).returncode
+            return subprocess.run(command, cwd=BACKEND, env=preview_env(), check=False).returncode
         finally:
             server.shutdown()
             thread.join()
@@ -89,9 +94,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="仅加载带多城市样例的虚构岗位")
     parser.add_argument("--memory", action="store_true", help="使用一次性的 H2 演示库")
+    parser.add_argument("--replay", action="store_true", help="在测试端口用虚构岗位和内存库自动回放")
     args = parser.parse_args()
     try:
-        return start(*preview_jobs(args.demo), temporary=args.memory)
+        return start(*preview_jobs(args.demo or args.replay),
+                     temporary=args.memory or args.replay, replay=args.replay)
     except KeyboardInterrupt:
         return 0
     except (ValueError, OSError) as exc:

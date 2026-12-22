@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 if (!existsSync('../jobfit-backend/target/web/jobfit.jar'))
   throw new Error('Build the standalone package before testing the preview.')
 
-const baseURL = 'http://127.0.0.1:18082'
+const baseURL = 'http://127.0.0.1:18083'
 const python = process.platform === 'win32' ? 'python' : 'python3'
 export default defineConfig({
   testDir: './tests/lab',
@@ -20,7 +20,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: python + ' -B -X utf8 ../jobfit-retrieval/preview.py --demo --memory',
+    command: python + ' -B -X utf8 ../jobfit-retrieval/preview.py --replay',
     url: baseURL + '/api/jobs/options',
     reuseExistingServer: false,
     timeout: 90000,

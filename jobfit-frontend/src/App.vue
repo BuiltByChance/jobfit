@@ -14,7 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-vue-next'
 import { api, messageOf } from './api'
-import { previewOrigin } from './lab'
+import { previewOrigin, replayOrigin } from './lab'
 import {
   user,
   guidedDemo,
@@ -36,6 +36,7 @@ import { editor } from './tracking'
 
 const router = useRouter()
 const preview = location.origin === previewOrigin
+const replay = location.origin === replayOrigin
 const logoPath = import.meta.env.BASE_URL + 'jobfit.svg'
 const ready = ref(false),
   menu = ref(false),
@@ -122,6 +123,9 @@ onUnmounted(() => document.removeEventListener('click', outside))
   <ComparisonBar v-if="choices.length" />
   <main class="container">
     <TourGuide v-if="guidedDemo" />
+    <p v-else-if="replay" class="preview-note">
+      <strong>检索测试</strong>　仅供虚构样本回放。测试结束后，独立演示库中的账号和记录会清空。
+    </p>
     <p v-else-if="preview" class="preview-note">
       <strong>本机预览</strong>　账号、简历和投递记录保存在独立演示库，与日常使用的数据库分开。
     </p>

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-const web = 'http://127.0.0.1:18082'
-const lab = 'http://127.0.0.1:18765'
+const web = 'http://127.0.0.1:18083'
+const lab = 'http://127.0.0.1:18766'
 
 test.beforeEach(async ({ page }) => {
   // An older JAR must never send a test query to a user's running index.
@@ -18,7 +18,7 @@ for (const width of [1280, 320]) {
     const requests: string[] = []
     page.on('request', (r) => requests.push(r.url()))
     await page.goto('/#/lab')
-    await expect(page.locator('.preview-note')).toContainText('独立演示库')
+    await expect(page.locator('.preview-note')).toContainText('测试结束后')
     await expect(page.locator('.lab-intro')).toContainText('27 条虚构示例')
     await expect(page.locator('.lab-count').first()).toContainText('同组 4 条')
     await expect(page.locator('.lab-brief')).toContainText('广州')
@@ -66,14 +66,16 @@ for (const width of [1280, 320]) {
     await expect(checks.locator('summary')).toContainText('每周出勤')
     await expect(checks.locator('.check-content')).toBeHidden()
     expect(requests.every((url) => [web, lab].includes(new URL(url).origin))).toBe(true)
-    expect((await page.context().cookies(web)).map((c) => c.name)).toContain('JOBFIT_LAB_SESSION')
+    expect((await page.context().cookies(web)).map((c) => c.name)).toEqual(['JOBFIT_LAB_TEST_SESSION'])
   })
 }
 
-test('预览索引拒绝普通工作页面的来源，默认示例保留三种排序的分项证据', async ({ page, request }) => {
-  const forbidden = await request.get(lab + '/meta', { headers: { Origin: 'http://127.0.0.1:8080' } })
-  expect(forbidden.status()).toBe(403)
-  expect(forbidden.headers()['access-control-allow-origin']).toBeUndefined()
+test('回放索引拒绝日常和预览页面，虚构示例保留三种排序的分项证据', async ({ page, request }) => {
+  for (const origin of ['http://127.0.0.1:8080', 'http://127.0.0.1:18082']) {
+    const forbidden = await request.get(lab + '/meta', { headers: { Origin: origin } })
+    expect(forbidden.status()).toBe(403)
+    expect(forbidden.headers()['access-control-allow-origin']).toBeUndefined()
+  }
   await page.goto('/#/lab')
   for (const name of ['BM25F', 'BM25', 'TF-IDF 余弦']) {
     await page.getByRole('button', { name, exact: true }).click()

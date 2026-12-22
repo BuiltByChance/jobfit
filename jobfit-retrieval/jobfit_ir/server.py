@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +17,9 @@ ORIGINS = {f"http://{host}:{port}" for port in (5173, 8080) for host in ("127.0.
 PREVIEW_WEB = 18082
 PREVIEW_INDEX = 18765
 PREVIEW_ORIGIN = f"http://127.0.0.1:{PREVIEW_WEB}"
+REPLAY_WEB = 18083
+REPLAY_INDEX = 18766
+REPLAY_ORIGIN = f"http://127.0.0.1:{REPLAY_WEB}"
 PAGE_SIZE = 8
 MAX_REQUEST = 8192
 SEARCH_ROUTES = ("/search", "/compare", "/openings")
@@ -72,10 +76,20 @@ def respond(index: Index, params: dict, *, route: str = "/search") -> dict:
 
 
 class LabServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR can bind over another live listener, even on loopback.
+    allow_reuse_address = os.name != "nt"
+
     def __init__(self, port: int, index: Index, sample: bool):
+        if port == REPLAY_INDEX and not sample:
+            raise ValueError("回放端口仅用于虚构样本。")
         self.index = index
         self.info = metadata(index, sample)
-        self.origins = {PREVIEW_ORIGIN} if port == PREVIEW_INDEX else ORIGINS
+        if port == PREVIEW_INDEX:
+            self.origins = {PREVIEW_ORIGIN}
+        elif port == REPLAY_INDEX:
+            self.origins = {REPLAY_ORIGIN}
+        else:
+            self.origins = ORIGINS
         super().__init__(("127.0.0.1", port), LabHandler)
 
 

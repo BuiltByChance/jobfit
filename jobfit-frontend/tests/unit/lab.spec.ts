@@ -114,13 +114,15 @@ it('本机检索只向约定的本机端口发送请求，外部部署不访问�
   await expect(loadLab()).rejects.toThrow('仅在本机')
   expect(api).not.toHaveBeenCalled()
 })
-it('独立预览只请求本机对应的索引，离线时不会回退到工作索引', async () => {
-  const origin = 'http://127.0.0.1:18082'
-  expect(indexPort(origin)).toBe(18765)
+it.each([
+  ['http://127.0.0.1:18082', 18765, 'Start-JobFitLab.cmd'],
+  ['http://127.0.0.1:18083', 18766, 'pnpm test:lab'],
+] as const)('%s 只请求对应索引，离线后重试也不访问其他端口', async (origin, port, retry) => {
+  expect(indexPort(origin)).toBe(port)
   expect(canUseLab(origin)).toBe(true)
   for (const other of [
-    'http://localhost:18082',
-    'https://127.0.0.1:18082',
+    origin.replace('127.0.0.1', 'localhost'),
+    origin.replace('http:', 'https:'),
     origin + '.invalid',
     'http://127.0.0.1:18081',
   ]) {
@@ -131,14 +133,15 @@ it('独立预览只请求本机对应的索引，离线时不会回退到工作�
   api.mockRejectedValueOnce(new TypeError('offline'))
   await expect(loadLab()).rejects.toThrow('offline')
   expect(api).toHaveBeenCalledTimes(1)
-  expect(api.mock.calls[0][0]).toBe('http://127.0.0.1:18765/meta')
+  const base = 'http://127.0.0.1:' + port + '/'
+  expect(api.mock.calls[0][0]).toBe(base + 'meta')
   api.mockRejectedValueOnce(new TypeError('offline'))
   const w = await render()
-  expect(w.text()).toContain('Start-JobFitLab.cmd')
+  expect(w.text()).toContain(retry)
   await w.get('button').trigger('click')
   await flushPromises()
   expect(w.get('.lab-detail').text()).toContain('熟悉 Java')
-  expect(api.mock.calls.every(([url]) => url.startsWith('http://127.0.0.1:18765/'))).toBe(true)
+  expect(api.mock.calls.every(([url]) => url.startsWith(base))).toBe(true)
 })
 it('拒绝非 HTTPS、账号信息和无效链接，日期按北京时间显示', () => {
   for (const url of [

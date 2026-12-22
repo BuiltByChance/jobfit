@@ -217,6 +217,9 @@ onUnmounted(() => revision++)
         <p v-else-if="labPort === 18765">
           请检查 <code>Start-JobFitLab.cmd</code> 的启动窗口，等待独立预览加载完成后重新连接。
         </p>
+        <p v-else-if="labPort === 18766">
+          请在前端目录重新运行 <code>pnpm test:lab</code> 启动测试索引。
+        </p>
         <p v-else>
           在 jobfit-retrieval 目录运行
           <code>python -m jobfit_ir serve --port 8766</code> 启动独立示例索引，看到“已载入”后重新连接。

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import preview
 from jobfit_ir.corpus import load, save
 from jobfit_ir.search import Index
-from jobfit_ir.server import LabServer, PREVIEW_ORIGIN, PREVIEW_WEB
+from jobfit_ir.server import LabServer, PREVIEW_ORIGIN, PREVIEW_WEB, REPLAY_INDEX, REPLAY_ORIGIN, REPLAY_WEB
 
 
 class LabPreviewTests(unittest.TestCase):
@@ -74,18 +74,47 @@ class LabPreviewTests(unittest.TestCase):
         self.assertNotIn("DB_CLOSE_DELAY", " ".join(persistent))
         self.assertNotIn("jdbc:h2:file:", " ".join(temporary))
 
-    def test_preview_and_default_do_not_share_browser_origins(self):
+    def test_replay_forces_examples_and_temporary_session_even_with_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot = Path(folder) / "snapshot.jsonl"
+            snapshot.write_text("must not be loaded", encoding="utf8")
+            with patch.object(preview, "SNAPSHOT", snapshot), patch.object(preview, "start") as start:
+                with patch("sys.argv", ["preview.py", "--replay"]):
+                    preview.main()
+                start.assert_called_once_with(*preview.preview_jobs(True), temporary=True, replay=True)
+        cmd = preview.java_command(True, replay=True)
+        self.assertIn(f"--server.port={REPLAY_WEB}", cmd)
+        self.assertIn("--server.servlet.session.cookie.name=JOBFIT_LAB_TEST_SESSION", cmd)
+        self.assertIn("jdbc:h2:mem:jobfit_lab;", " ".join(cmd))
+        self.assertNotIn("jdbc:h2:file:", " ".join(cmd))
+        with self.assertRaises(ValueError):
+            preview.java_command(False, replay=True)
+        with self.assertRaises(ValueError):
+            LabServer(REPLAY_INDEX, Index(preview.preview_jobs(True)[0]), False)
+
+    def test_index_does_not_share_an_already_listening_port(self):
+        idx = Index(preview.preview_jobs(True)[0])
+        with LabServer(0, idx, True) as running:
+            with self.assertRaises(OSError):
+                with LabServer(running.server_port, idx, True):
+                    self.fail("a second index bound to a live listener")
+
+    def test_replay_preview_and_default_do_not_share_browser_origins(self):
         idx = Index(preview.preview_jobs(True)[0])
         ordinary = "http://127.0.0.1:5173"
-        for isolated in (True, False):
-            with patch("jobfit_ir.server.PREVIEW_INDEX", 0 if isolated else -1):
+        for allowed in (ordinary, PREVIEW_ORIGIN, REPLAY_ORIGIN):
+            # Let the OS assign an unused port for each context.
+            with patch.multiple("jobfit_ir.server",
+                                PREVIEW_INDEX=0 if allowed == PREVIEW_ORIGIN else -1,
+                                REPLAY_INDEX=0 if allowed == REPLAY_ORIGIN else -1):
                 server = LabServer(0, idx, True)
             with server:
                 worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
                 worker.start()
                 try:
-                    for origin in (PREVIEW_ORIGIN, ordinary, "http://localhost:18082"):
-                        allow = origin == (PREVIEW_ORIGIN if isolated else ordinary)
+                    for origin in (PREVIEW_ORIGIN, REPLAY_ORIGIN, ordinary,
+                                   "http://localhost:18082", "http://localhost:18083"):
+                        allow = origin == allowed
                         conn = http.client.HTTPConnection(*server.server_address, timeout=3)
                         try:
                             conn.request("GET", "/meta", headers={"Origin":origin})

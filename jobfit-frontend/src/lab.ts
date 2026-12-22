@@ -78,8 +78,10 @@ type OpeningPage = { jobId: string; model: Model; total: number; page: number; h
 
 // Each UI uses one explicit local index. The isolated preview never probes normal ports.
 export const previewOrigin = 'http://127.0.0.1:18082'
+export const replayOrigin = 'http://127.0.0.1:18083'
 export function indexPort(origin: string) {
   if (origin === previewOrigin) return 18765
+  if (origin === replayOrigin) return 18766
   if (!/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|8080)$/.test(origin)) return
   return import.meta.env.DEV && import.meta.env.VITE_JOBFIT_LAB_PORT === '8766' ? 8766 : 8765
 }
