@@ -103,6 +103,59 @@ class ReplayTest(unittest.TestCase):
             for model in PAIRED_MODELS:
                 self.assertEqual(x[model]["hits"], y[model]["hits"])
 
+    def test_repeats_are_counted_within_the_returned_list_and_query_only(self):
+        source = self.tmp / "copies.jsonl"
+        queries = self.tmp / "queries.json"
+        save(source, [
+            Job("z", "Java", "乙", "实习", ("上海",), "1. Java 后端开发"),
+            Job("x", "Java", "甲", "实习", ("天津",), "Java 后端开发"),
+            Job("y", "Java", "丙", "实习", ("广州",), "Java 前端开发"),
+        ])
+        queries.write_text(json.dumps([{"name": t, "query": "Java"} for t in ("a", "b")]),
+                           encoding="utf-8")
+        base = answer(create_pool(source, queries, 3, 11), self.answers)
+        base["topics"][0]["grades"] = {"x": 0, "y": 1, "z": 2}
+        base["topics"][1]["grades"] = {"x": 1, "y": 0, "z": 1}
+        self.answers.write_text(json.dumps(base), encoding="utf-8")
+        plain = replay(freeze_pool(source, self.answers), 3)
+        data = freeze_pool(source, self.answers, audit_bodies=True, include_bm25=True)
+        self.assertEqual(data["body_groups"], [[[0, 2]], [[0, 2]]])
+        report = replay(data, 3)
+        audit = report["body_audit"]
+        self.assertEqual((audit["groups"], audit["conflicts"], audit["distinct"]), (2, 1, 4))
+        self.assertEqual(audit["by_topic"][0]["groups"], [[1, 3]])
+        for m in ("cosine", "bm25", "bm25f"):
+            self.assertEqual(audit["totals"][m], {
+                "all": 6, "all_bodies": 4, "relevant": 4, "relevant_bodies": 3,
+                "high": 1, "high_bodies": 1,
+            })
+            smaller = replay(data, 1)["body_audit"]["totals"][m]
+            self.assertEqual((smaller["all"], smaller["all_bodies"]), (2, 2))
+            if m in PAIRED_MODELS:
+                self.assertEqual(plain["mean"][m], report["mean"][m])
+                self.assertEqual(plain["strict"]["mean"][m], report["strict"]["mean"][m])
+
+    def test_invalid_duplicate_groups_are_rejected_before_reporting(self):
+        n = len(self.data["topics"])
+        first, second = [r[0] for r in self.data["topics"][0]["grades"][:2]]
+        for group in ([first, first], [first, 999], [True, first], [first],
+                      [first, "2"], [first, second, first]):
+            data = {**self.data, "body_groups": [[group]] + [[] for _ in range(n - 1)]}
+            data.pop("feature_sha256")
+            data["feature_sha256"] = checksum(data)
+            with self.subTest(group=group), self.assertRaises(ValueError):
+                replay(data)
+
+    def test_empty_descriptions_do_not_form_a_duplicate_group(self):
+        source = self.tmp / "no-body.jsonl"
+        save(source, [Job(i, "Java", "甲", "实习", (), "") for i in ("x", "y")])
+        queries = self.tmp / "queries.json"
+        queries.write_text('[{"name":"java","query":"Java"}]', encoding="utf-8")
+        answer(create_pool(source, queries, 5, 11), self.answers)
+        report = replay(freeze_pool(source, self.answers, audit_bodies=True))
+        self.assertEqual(report["body_audit"]["groups"], 0)
+        self.assertEqual(report["body_audit"]["totals"]["cosine"]["all_bodies"], 2)
+
     def test_even_resigned_bad_features_cannot_silently_change_the_pool(self):
         for change in ("digest", "unknown", "name", "row", "count", "negative", "bad_length",
                        "missing", "repeated", "boolean", "id", "wrong", "grade", "depth", "empty"):

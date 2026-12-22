@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .corpus import load
+from .diversity import body_audit, repeated_bodies
 from .evaluate import score_row, summarize
 from .features import checksum, natural, query_terms, restore_index, vocabulary
 from .review import check_export, digest, merge_supplement, read_json, topic_fields
@@ -18,7 +19,7 @@ EXPANDED = "jobfit-expanded-counts-v1"
 DIGESTS = ("corpus_sha256", "topics_sha256", "pool_sha256")
 
 
-def freeze_pool(path: Path, answers: Path, *, sample: bool = False,
+def freeze_pool(path: Path, answers: Path, *, sample: bool = False, audit_bodies: bool = False,
                 include_bm25: bool = False, supplement: Path | None = None) -> dict:
     payload = read_json(answers)
     if not isinstance(payload, dict):
@@ -50,6 +51,8 @@ def freeze_pool(path: Path, answers: Path, *, sample: bool = False,
     if expanded:
         data.update(schema=EXPANDED, added=added,
                     supplement_sha256=digest(supplement) if supplement else None)
+    if audit_bodies:
+        data["body_groups"] = repeated_bodies(index, checked, numbers)
     return {**data, "feature_sha256": checksum(data)}
 
 
@@ -58,6 +61,8 @@ def restore_pool(data: dict) -> PostingIndex:
         raise ValueError("需要基于人工复核的全字段数值文件")
     content = {k: v for k, v in data.items() if k != "feature_sha256"}
     keys = {"schema", "sample", "source", "depth", *DIGESTS, "docs", "topics", "postings"}
+    if "body_groups" in data:
+        keys.add("body_groups")
     if data["schema"] == EXPANDED:
         keys.update(("added", "supplement_sha256"))
     if content.keys() != keys or data.get("feature_sha256") != checksum(content):
@@ -144,6 +149,8 @@ def replay(data: dict, k: int = 5) -> dict:
         if data["added"] != sum(row["added"] for row in rows):
             raise ValueError("补评数量与重排后的新增候选数量不一致")
         metadata.update(added=data["added"], supplement_sha256=data["supplement_sha256"])
+    if "body_groups" in data:
+        metadata["body_audit"] = body_audit(data["topics"], data["body_groups"], rows, models)
     return {**metadata, "mode": "pool", "k": k, "documents": data["source"], "conflicts": 0,
             "assessed": sum(len(t["grades"]) for t in data["topics"]),
             "zero_topics": sum(row["positives"] == 0 for row in rows),

@@ -44,7 +44,7 @@ def run_experiment(args):
     human = args.command == "replay"
     supplement = getattr(args, "supplement", None)
     if args.features and (args.topics or args.save_features or supplement
-                          or getattr(args, "include_bm25", False)):
+                          or getattr(args, "include_bm25", False) or getattr(args, "body_audit", False)):
         raise ValueError("重算只使用数值文件中已有的查询、标注和算法")
     if human and args.file and not args.topics:
         raise ValueError("导出人工复核特征需要 --topics 指向已完成的复核文件")
@@ -61,7 +61,8 @@ def run_experiment(args):
         counts = read_json(args.features)
     elif human:
         counts = freeze_pool(args.file, topics, sample=args.file.resolve() == EXAMPLES.resolve(),
-                             include_bm25=args.include_bm25, supplement=supplement)
+                             audit_bodies=args.body_audit, include_bm25=args.include_bm25,
+                             supplement=supplement)
     else:
         counts = freeze(args.file, topics)
     result = replay(counts, args.k) if human else study(counts, args.k)
@@ -86,6 +87,11 @@ def run_experiment(args):
             print(f"{n:>5s}       {model:<8}  {values['precision']:.4f}   "
                   f"{values['ndcg']:.4f}    {values['mrr']:.4f}")
     print("固定查询特征摘要", result["feature_sha256"])
+    if "body_audit" in result:
+        print("各查询前 k 名内统计不同正文，不补位")
+        for model, counts in result["body_audit"]["totals"].items():
+            print(f"{model:<8}  总计 {counts['all_bodies']}  至少 1 分 {counts['relevant_bodies']}"
+                  f"  仅 2 分 {counts['high_bodies']}")
 
 
 def main():
@@ -137,6 +143,8 @@ def main():
         inputs.add_argument("--features", type=Path, help="从已导出的数值特征重算")
         experiment.add_argument("--topics", type=Path, help=hint)
         if command == "replay":
+            experiment.add_argument("--body-audit", action="store_true",
+                                    help="保存同一查询下的重复正文分组并统计已显示的不同正文")
             experiment.add_argument("--include-bm25", action="store_true",
                                     help="原复核已覆盖全部候选时加算普通 BM25")
             experiment.add_argument("--supplement", type=Path, help="用完整补评文件加入普通 BM25")
