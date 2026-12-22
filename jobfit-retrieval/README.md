@@ -165,6 +165,8 @@ python -m jobfit_ir replay --features ../data/private/three-counts.json --k 3
 
 工具检查补充页是否来自相同语料、查询、意图、原候选范围及深度。原判断不变，任何缺失、重复或额外标注都会阻止评测。保留原两种算法的名次及检索分数。三种算法共用扩展候选中的理想排序，新增高等级岗位可能改变 nDCG 的分母。结果页可切换差值基准。若补评前已看过第一轮评测，分析时应说明这一点。
 
+三算法复算页列出补评前后的平均 nDCG、理想增益发生变化的主题，以及每个新增岗位的行号、BM25 名次和等级。点击名次可查看词语和字段贡献。选择较小的 `k` 时，判断范围仍按复核深度确定，超出展示范围的补评项只列出名次和等级。JSON 中的 `pool_change` 字段可核对这些变化。补评前的数值仅用于解释分母变化，比较三种排序时统一使用补评后的指标。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

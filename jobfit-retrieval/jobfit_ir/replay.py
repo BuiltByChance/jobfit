@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import asdict
 from pathlib import Path
+from statistics import mean
 
 from .corpus import load
 from .diversity import body_audit, repeated_bodies
@@ -121,7 +122,19 @@ def replay_topic(index: PostingIndex, topic: dict, depth: int, k: int, models: t
     ranked = {m: [grades[i] for i in ids[:k]] for m, ids in orders.items()}
     row = score_row(topic["name"], topic["query"], list(grades.values()), ranked, k)
     if "bm25" in models:
-        row["added"] = len(set(orders["bm25"]).difference(*(orders[m] for m in PAIRED_MODELS)))
+        # The assessment pool uses the original depth, even when reporting a smaller k.
+        initial = set().union(*(orders[m] for m in PAIRED_MODELS))
+        additions = [{"rank": rank, "doc": i + 1, "grade": grades[i]}
+                     for rank, i in enumerate(orders["bm25"], 1) if i not in initial]
+        previous = score_row(topic["name"], topic["query"], [grades[i] for i in initial],
+                             {m: ranked[m] for m in PAIRED_MODELS}, k)
+        row["added"] = len(additions)
+        row["pool_change"] = {
+            "additions": additions,
+            "initial_ideal_grades": previous["ideal_grades"],
+            "initial_ideal_dcg": previous["ideal_dcg"],
+            "initial_ndcg": {m: previous[m]["ndcg"] for m in PAIRED_MODELS},
+        }
     selected = {i: {} for order in orders.values() for i in order[:k]}
     for term in terms:
         for i, *tf in postings(index.inverted[term]):
@@ -149,6 +162,12 @@ def replay(data: dict, k: int = 5) -> dict:
         if data["added"] != sum(row["added"] for row in rows):
             raise ValueError("补评数量与重排后的新增候选数量不一致")
         metadata.update(added=data["added"], supplement_sha256=data["supplement_sha256"])
+        metadata["pool_change"] = {
+            "changed_topics": sum(r["pool_change"]["initial_ideal_dcg"] != r["ideal_dcg"]
+                                  for r in rows),
+            "initial_ndcg": {m: mean(r["pool_change"]["initial_ndcg"][m] for r in rows)
+                             for m in PAIRED_MODELS},
+        }
     if "body_groups" in data:
         metadata["body_audit"] = body_audit(data["topics"], data["body_groups"], rows, models)
     return {**metadata, "mode": "pool", "k": k, "documents": data["source"], "conflicts": 0,

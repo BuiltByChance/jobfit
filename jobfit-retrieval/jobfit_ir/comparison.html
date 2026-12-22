@@ -29,6 +29,13 @@
     .cosine{color:var(--blue)}.bm25f{color:var(--green)}.bm25{color:#8c4f02}
     #basis{font:inherit;color:inherit;background:#fff;border:1px solid #b8c4da;border-radius:6px;padding:4px;max-width:100%}
     #comparison{font-size:14px;margin:12px 0}
+    #pool-change{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    #pool-means,#new-rows{display:flex;flex-wrap:wrap;gap:8px 20px;margin:10px 0}
+    #new-rows{gap:8px}
+    #new-rows>*{font-size:14px;display:block;padding:7px 10px;border-radius:8px}
+    #new-rows button{color:#204ba7;background:#f6f9ff}
+    #new-rows span{color:var(--muted);background:#f5f7fa}
+    .change-note{border-left:3px solid #ba6a13;padding-left:9px;color:#6e400d}
     .three .value{font-size:19px;gap:10px;flex-wrap:wrap}
     .three .stats button{padding:14px}
     .three .legend{gap:14px;flex-wrap:wrap}
@@ -126,6 +133,14 @@
       <p id="guide" aria-live="polite"></p>
       <div id="rows"></div>
       <p class="muted key"><span id="difference"></span>展开主题可核对查询词和各个名次的相关性。</p>
+    </section>
+    <section id="pool-change" hidden>
+      <h2>补评如何影响 nDCG？</h2>
+      <p id="pool-summary"></p>
+      <div id="pool-means"></div>
+      <div id="changes"></div>
+      <p id="new-help" class="muted"></p>
+      <div id="new-rows"></div>
     </section>
     <section id="threshold" hidden>
       <h2>如果只把 2 分算作相关，会有什么变化？</h2>
@@ -283,6 +298,42 @@
       })
     }
     const selected = new Map()
+    function idealChange(t) {
+      const initial = t.pool_change
+      return t.name + "　理想等级从 [" + initial.initial_ideal_grades.join(" ") +
+        "] 变为 [" + t.ideal_grades.join(" ") + "]，理想增益从 " +
+        initial.initial_ideal_dcg.toFixed(4) + " 变为 " + t.ideal_dcg.toFixed(4) + "。"
+    }
+    if (data.pool_change && data.added) {
+      const change = data.pool_change
+      byId("pool-change").hidden = false
+      byId("pool-summary").textContent = "沿用 " + (data.assessed-data.added) + " 项判断，补评 " +
+        data.added + " 项。" + change.changed_topics + " 个主题的理想增益发生变化。" +
+        "原有两种排序的名次、等级和实际增益不变。下方比较补评前后的平均 nDCG@" + k + "。"
+      for (const [model, prior] of Object.entries(change.initial_ndcg)) {
+        put(byId("pool-means"), "strong", labels[models.indexOf(model)] + "　" +
+          prior.toFixed(4) + " → " + data.mean[model].ndcg.toFixed(4), model)
+      }
+      byId("new-help").textContent = "新增项按 BM25 名次列出。点击可查看检索得分和词语贡献。" +
+        (k < data.depth ? "前 " + k + " 名以外的项也参与理想排序，仅列出记录。" : "")
+      for (const [index, t] of data.topics.entries()) {
+        if (t.pool_change.initial_ideal_dcg !== t.ideal_dcg)
+          put(byId("changes"), "p", idealChange(t), "change-note")
+        for (const {rank,doc,grade} of t.pool_change.additions) {
+          const text = t.name + "　第 " + rank + " 名 · 第 " + doc + " 行 · " + grade + " 分"
+          const item = put(byId("new-rows"), rank <= k ? "button" : "span", text)
+          if (rank > k) continue
+          item.onclick = () => {
+            const topic = byId("rows").children[index]
+            topic.open = true
+            const chip = topic.querySelector('[data-key="bm25' + (rank-1) + '"]')
+            chip.click()
+            chip.focus({preventScroll:true})
+            chip.scrollIntoView({block:"center"})
+          }
+        }
+      }
+    }
     function explain(detail, t, model, rank) {
       const i = models.indexOf(model)
       const hit = t[model].hits[rank]
@@ -298,6 +349,8 @@
       panel.replaceChildren()
       put(panel, "strong", names[i] + " 第 " + (rank + 1) + " 名 · 第 " + hit.doc + " 行 · " +
         (data.sample ? "示例 " : "人工 ") + t[model].rank_grades[rank] + " 分")
+      if (model === "bm25" && t.pool_change?.additions.some(a=>a.doc===hit.doc))
+        put(panel, "p", "本轮补评。原有两种排序的前 " + data.depth + " 名都未包含此岗位。", "change-note")
       const groups = data.body_audit?.by_topic[data.topics.indexOf(t)].groups
       const same = groups?.find(g=>g.includes(hit.doc))
       if (same) {
@@ -396,6 +449,8 @@
         })
         if (data.strict && key === "ndcg") {
           grades(detail,"理想排序","muted",t.ideal_grades,"按已标注的等级降序排列")
+          if (t.pool_change && t.pool_change.initial_ideal_dcg !== t.ideal_dcg)
+            put(detail, "p", idealChange(t), "change-note")
           put(detail,"p","第 i 名的贡献为该等级的增益除以 log₂(i + 1)。前 " + k + " 项贡献相加得到折扣累计增益，展示值四舍五入。","muted")
         }
         if (t.cosine.hits) {

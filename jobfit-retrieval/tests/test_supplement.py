@@ -82,6 +82,32 @@ class SupplementTest(unittest.TestCase):
                     self.assertEqual(row[m]["hits"], old["topics"][i][m]["hits"])
                     self.assertEqual(ranked, old["topics"][i][m]["rank_grades"])
 
+    def test_pool_change_recovers_initial_ideal_and_new_ranks_at_full_depth(self):
+        first = freeze_pool(JOBS, self.primary)
+        expanded = freeze_pool(JOBS, self.primary, supplement=self.extra)
+        numbers = sorted(self.index.ordinals)
+        new = {t["name"]: t["grades"] for t in self.added["topics"]}
+        for k in (1, 3, 5):
+            old, result = replay(first, k), replay(expanded, k)
+            self.assertNotIn("pool_change", old)
+            change = result["pool_change"]
+            self.assertEqual(change["initial_ndcg"], {m: old["mean"][m]["ndcg"] for m in PAIRED_MODELS})
+            changed, additions = 0, 0
+            for a, b in zip(old["topics"], result["topics"], strict=True):
+                delta = b["pool_change"]
+                self.assertEqual(delta["initial_ideal_grades"], a["ideal_grades"])
+                self.assertEqual(delta["initial_ideal_dcg"], a["ideal_dcg"])
+                self.assertEqual(delta["initial_ndcg"], {m: a[m]["ndcg"] for m in PAIRED_MODELS})
+                changed += a["ideal_dcg"] != b["ideal_dcg"]
+                extra = new.get(b["name"], {})
+                hits = self.index.search(b["query"], model="bm25", limit=5, collapse=False).hits
+                self.assertEqual(delta["additions"], [
+                    {"rank": rank, "doc": numbers.index(h.job.id) + 1, "grade": extra[h.job.id]}
+                    for rank, h in enumerate(hits, 1) if h.job.id in extra])
+                additions += len(delta["additions"])
+            self.assertEqual(change["changed_topics"], changed)
+            self.assertEqual(additions, result["added"])
+
     def test_omission_draft_extra_old_candidate_or_wrong_version_stop_evaluation(self):
         with self.assertRaisesRegex(ValueError, "未评"):
             freeze_pool(JOBS, self.primary, include_bm25=True)
@@ -118,6 +144,8 @@ class SupplementTest(unittest.TestCase):
         data = freeze_pool(JOBS, self.primary, supplement=self.extra)
         r = replay(data, 1)
         self.assertEqual(r["zero_topics"], len(r["topics"]) - len(self.added["topics"]))
+        self.assertEqual(r["pool_change"]["changed_topics"], len(self.added["topics"]))
+        self.assertEqual(r["pool_change"]["initial_ndcg"], dict.fromkeys(PAIRED_MODELS, 0.0))
         for t in r["topics"]:
             self.assertEqual(t["ideal_dcg"], 3.0 if t["added"] else 0)
             for m in PAIRED_MODELS:
@@ -133,6 +161,8 @@ class SupplementTest(unittest.TestCase):
         self.assertIsNone(create_supplement(JOBS, self.primary, 1))
         result = replay(freeze_pool(JOBS, self.primary, include_bm25=True), 1)
         self.assertEqual(result["added"], 0)
+        self.assertEqual(result["pool_change"]["changed_topics"], 0)
+        self.assertTrue(all(not t["pool_change"]["additions"] for t in result["topics"]))
         self.assertIsNone(result["supplement_sha256"])
         self.assertIn("bm25", result["mean"])
         with self.assertRaises(ValueError):
