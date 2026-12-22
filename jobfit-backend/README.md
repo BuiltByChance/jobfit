@@ -41,6 +41,17 @@ spring.datasource.password=<开发库密码>
 | `/api/admin/jobs` | POST | 管理员发布岗位 |
 | `/api/admin/jobs/{id}` | PUT / DELETE | 管理员编辑或下架岗位，下架会移除相关收藏 |
 
+管理接口使用 `salaryUnit` 指定计薪方式，查询接口使用 `unit`。新增和修改时遵循以下规则。
+
+| 字段 | 取值与处理 |
+| --- | --- |
+| `salaryUnit` 为 `MONTH` 或 `DAY` | `salaryMin` 与 `salaryMax` 同时填写，单位为元，整数 1 至 200000，下限不能超过上限。固定金额可取相同值。 |
+| `salaryUnit` 为 `NEGOTIABLE` 或 `UNKNOWN` | 面议与未披露分别存储，两项金额使用 `null`。变更后会清空旧金额。 |
+| `experienceMonths` | 整数 0 至 600。0 表示经验不限，`null` 表示未披露，计分时跳过。 |
+| `deadline` | 可选投递截止日期，格式为 `YYYY-MM-DD`，如 `2028-02-29`。用 `null` 清除。已有投递记录保留保存时的日期。 |
+
+旧客户端新增岗位时省略 `salaryUnit` 会按月薪处理。修改已有非月薪岗位时必须明确传入计薪方式，防止日薪被旧表单改成月薪。提交 JSON 时整数类型的字段请使用整数，服务端拒绝将小数截断为整数。
+
 例如 `/api/jobs?q=Java&city=广州&unit=DAY&minSalary=150&sort=match&page=1&size=8`。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。筛选区间含端点。sort 支持 match、relevance、salary、newest。size 范围为 1–50。
 
 关键词可以用空格分隔，常见中英文组合也支持连写，如 `广州Java后端实习`。每个词都需命中一个字段，类型词检查岗位类型，常见方向词不会仅凭描述中出现的协作岗位就被匹配。技术名称按完整词项比较，区分 Java 和 JavaScript，支持 JS、K8s、Vue 3 等别名和全角输入。标点本身无法匹配岗位。

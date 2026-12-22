@@ -17,6 +17,7 @@
 只核对匹配计分与薪资筛选时，可执行 `mvn test "-Dtest=MatchEngineTest,SourceTest,SalaryUnitTest"`。
 
 - [MatchEngineTest](../jobfit-backend/src/test/java/com/jobfit/MatchEngineTest.java) 固定技能 30 分、学历 15 分、城市 10 分，对照月薪、日薪、面议、薪资未披露和经验要求组合。可比较的满分分别有 100、95、90、85 四种。例如未披露薪资且未写经验要求时，55 / 85 四舍五入为 65%。另遍历 1 到 30 组技能的所有覆盖数量，检查分数舍入、已覆盖和待确认列表。
+- [AdminSalaryTest](../jobfit-backend/src/test/java/com/jobfit/AdminSalaryTest.java) 验证四种计薪方式、旧版月薪请求、无效金额和数据库回读。[JobTest](../jobfit-backend/src/test/java/com/jobfit/JobTest.java) 区分经验未披露和不限经验，检查闰日以及清空已填写的条件。
 - [SourceTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SourceTest.java) 用 150–200 元日薪验证区间相交、两端相等、互不相交、单位缺失和越界输入。范围查询默认按月薪，不能命中只有日薪的岗位。
 - [SalaryUnitTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SalaryUnitTest.java) 用三个二进制位依次表示是否填入最低薪资、是否填入最高薪资、是否按薪资排序。八种输入配合不同的计薪单位，验证默认月薪、保留原值和拒绝不可比较单位的分支。
 
@@ -31,6 +32,7 @@
 | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | Pager、SkillField、CompanyTile、JobCard、Modal，覆盖分页边界、标签粘贴、中文输入、来源提示及弹窗焦点 |
 | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
 | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
+| [managed-jobs.spec.ts](../jobfit-frontend/tests/unit/managed-jobs.spec.ts) | AdminDesk 的金额校验、切换计薪方式、空值回填、经验与截止日的清除和提交 |
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
 | [comparison.spec.ts](../jobfit-frontend/tests/unit/comparison.spec.ts)、[compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | CompareAction、ComparisonBar、ComparisonSheet，覆盖同链接去重、三岗上限、切换简历与账号、技能来源、差异筛选、原文和进度入口 |
 | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab、JobSkills、RankComparison 的本机检索、分页、命中依据、跨模型定位、迟到响应、简历切换与账号隔离 |
@@ -70,6 +72,7 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 9. 在岗位详情触发登录，填写进度，按日期和状态查看，手机上结束并删除记录，确认收藏仍在。
 10. 两个窗口更新同一条进度，检查过期版本无法覆盖已保存的结果，未提交的备注仍可复制。
 11. 从收藏页和发现页选出三个岗位，第四个触发上限提示。仅给第二列记录进度，核对投递记录中的岗位，退出账号时清空对比。
+12. 管理员发布日薪实习岗，按日薪筛选，与月薪示例并排。将其改为面议和未披露，再验证列表、评分明细和个人投递快照。
 
 在[代理测试模式](../deploy/README.md#本地对照测试)下还会检查页面和接口是否来自同一个 HTTPS 地址，以及浏览器收到的会话 Cookie 属性。
 
