@@ -76,12 +76,16 @@ export interface Standing {
 type RankQuery = Omit<Query, 'model'> & { jobId: string }
 type OpeningPage = { jobId: string; model: Model; total: number; page: number; hits: LabHit[] }
 
-// A development server may run alongside a stable index. Never accept arbitrary URLs.
-export const labPort =
-  import.meta.env.DEV && import.meta.env.VITE_JOBFIT_LAB_PORT === '8766' ? 8766 : 8765
+// Each UI uses one explicit local index. The isolated preview never probes normal ports.
+export const previewOrigin = 'http://127.0.0.1:18082'
+export function indexPort(origin: string) {
+  if (origin === previewOrigin) return 18765
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|8080)$/.test(origin)) return
+  return import.meta.env.DEV && import.meta.env.VITE_JOBFIT_LAB_PORT === '8766' ? 8766 : 8765
+}
 
 export function canUseLab(origin = location.origin) {
-  return /^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|8080)$/.test(origin)
+  return indexPort(origin) !== undefined
 }
 
 export function originalLink(url: string) {
@@ -104,8 +108,9 @@ async function request<T>(
   path: string,
   data?: (Query & { page: number; jobId?: string }) | RankQuery,
 ): Promise<T> {
-  if (!canUseLab()) throw new Error('该入口仅在本机 JobFit 中可用。')
-  const response = await fetch('http://127.0.0.1:' + labPort + path, {
+  const port = indexPort(location.origin)
+  if (!port) throw new Error('该入口仅在本机 JobFit 中可用。')
+  const response = await fetch('http://127.0.0.1:' + port + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data ? JSON.stringify(data) : undefined,

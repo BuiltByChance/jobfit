@@ -128,6 +128,14 @@ main {
   flex: 1;
   padding-top: 24px;
 }
+.preview-note {
+  margin: -6px 0 16px;
+  padding: 10px 14px;
+  color: #275b54;
+  border-left: 3px solid #5eaaa0;
+  background: #eaf6f3;
+  font-size: 13px;
+}
 .row {
   display: flex;
   align-items: center;

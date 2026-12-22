@@ -19,6 +19,8 @@
 | 启动，检测到 MySQL 配置时优先使用 MySQL | `.\Start-JobFit.cmd` |
 | 显式使用 H2 演示库 | `.\Start-JobFit.cmd demo` |
 | 使用已配置的 MySQL 开发库 | `.\Start-JobFit.cmd mysql` |
+| 在独立演示库里同时启动 Web 和本机岗位检索 | `.\Start-JobFitLab.cmd` |
+| 只用虚构样本预览多城市岗位 | `.\Start-JobFitLab.cmd demo` |
 | 更新源码后重新构建，先停止正在运行的打包版 | `.\Build-JobFit.cmd` |
 
 演示库保存在 `jobfit-backend/.jobfit/`。在空目录中直接用 Java 运行打包版也可以体验，数据库会保存在启动目录的 `.jobfit/`。只运行已有的打包版时无需 Node.js 和 Maven。
@@ -75,6 +77,12 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 - 日薪、月薪、面议和未披露分别保存。选好日薪或月薪后才能按薪资上限排序。日薪不能直接推算月收入，日薪和没有数字的薪资均跳过月薪计分。经验月数未注明时也跳过，最终得分按可比较的条件折算为百分比。
 
 ### 在本机检索更大的岗位快照
+
+**用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览读取本机的 `data/private/tech.jsonl`。没有该文件，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。预览不会改变原始样本和评测候选。
+
+预览使用独立的 H2 数据文件 `jobfit-backend/.jobfit/lab-preview.mv.db` 和单独的会话。账号与投递记录保存在这套预览库里。它只访问本机的 18082 和 18765 端口，不复用已有索引。按 Ctrl+C 退出整个预览。更新源码后重新构建 JAR。其他系统构建完成后，在项目根目录运行 `python3 jobfit-retrieval/preview.py`，也可加 `--demo` 或 `--memory` 使用虚构岗位或临时内存库。
+
+**在日常使用的 JobFit 中检索。** 需要使用原账号和简历时，按下面的步骤分开启动。
 
 1. 启动 JobFit 后，在项目根目录双击 [Start-JobSearch.cmd](Start-JobSearch.cmd)。需要 Python 3.11+，没有额外依赖。默认读取自己的 `data/private/tech.jsonl`，文件不存在时使用虚构样本。准备方法见[本地语料说明](jobfit-retrieval/README.md)。
 2. 等终端提示“已载入”，打开 [校招与实习检索](http://127.0.0.1:8080/#/lab)。前端开发时也能使用 [5173 页面](http://127.0.0.1:5173/#/lab)。这个入口只在约定的本机地址显示。

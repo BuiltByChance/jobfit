@@ -13,6 +13,9 @@ from .prepare import observation
 from .search import Index, MODELS
 
 ORIGINS = {f"http://{host}:{port}" for port in (5173, 8080) for host in ("127.0.0.1", "localhost")}
+PREVIEW_WEB = 18082
+PREVIEW_INDEX = 18765
+PREVIEW_ORIGIN = f"http://127.0.0.1:{PREVIEW_WEB}"
 PAGE_SIZE = 8
 MAX_REQUEST = 8192
 SEARCH_ROUTES = ("/search", "/compare", "/openings")
@@ -72,6 +75,7 @@ class LabServer(ThreadingHTTPServer):
     def __init__(self, port: int, index: Index, sample: bool):
         self.index = index
         self.info = metadata(index, sample)
+        self.origins = {PREVIEW_ORIGIN} if port == PREVIEW_INDEX else ORIGINS
         super().__init__(("127.0.0.1", port), LabHandler)
 
 
@@ -85,7 +89,7 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def authorized(self) -> bool:
         return (self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-                and self.headers.get("Origin") in ORIGINS)
+                and self.headers.get("Origin") in self.server.origins)
 
     def reply(self, status, data=None):
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8") if data is not None else b""

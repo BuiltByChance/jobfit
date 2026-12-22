@@ -24,7 +24,7 @@ import JobOpenings from '../components/JobOpenings.vue'
 import RankComparison from '../components/RankComparison.vue'
 import {
   loadLab,
-  labPort,
+  indexPort,
   queryLab,
   localDate,
   modelNames,
@@ -36,6 +36,7 @@ import {
   type Model,
 } from '../lab'
 
+const labPort = indexPort(location.origin)
 const defaultQuery = (): Query => ({
   query: 'Java 后端 Spring Boot',
   title: '',
@@ -210,12 +211,15 @@ onUnmounted(() => revision++)
         <p v-if="labPort === 8765">
           在项目文件夹中双击 <code>Start-JobSearch.cmd</code>，看到“已载入”后重新连接。
         </p>
+        <p v-else-if="labPort === 18765">
+          请检查 <code>Start-JobFitLab.cmd</code> 的启动窗口，等待独立预览加载完成后重新连接。
+        </p>
         <p v-else>
           在 jobfit-retrieval 目录运行
           <code>python -m jobfit_ir serve --port 8766</code> 启动独立示例索引，看到“已载入”后重新连接。
         </p>
         <p class="hint">
-          需要 Python 3.11 或更新版本。没有本地快照时会使用 24 条虚构岗位。原有的岗位发现可以照常使用。
+          需要 Python 3.11 或更新版本。没有本地快照时会使用虚构岗位。原有的岗位发现可以照常使用。
         </p>
         <p class="error" role="alert">{{ error }}</p>
         <button class="primary" @click="connect"><RefreshCw :size="16" />重新连接</button>

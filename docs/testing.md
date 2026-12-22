@@ -72,6 +72,14 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 成功退出后临时服务由 Playwright 关闭。失败时可在前端的 `test-results/` 中检查截图和轨迹，文件只留在本机。
 
+## 同时验证 Web 和本机检索
+
+先构建完整 JAR。使用 Python 3.11+，在前端目录运行 `pnpm test:lab`。[浏览器用例](../jobfit-frontend/tests/lab/openings.spec.ts) 启动独立预览，使用 18082 端口的打包版、18765 端口的 Python 检索服务和 H2 内存库。测试不复用已经运行的预览，运行前请确认这两个端口空闲。
+
+- 固定使用仓库的 24 条虚构样本和在内存里生成的 3 条外地岗位，验证组内按需加载、跨城切换、独立排名和城市过滤，覆盖 1280 和 320 像素宽度。
+- 检查预览使用专用会话，发往检索服务的请求不带登录 Cookie。验证检索服务拒绝常规工作页面的来源，并检查三个模型都能显示分数明细。
+- 在检索模块目录运行 `python -m unittest discover -s tests`，可单独检查虚构样本的生成、数据库配置和预览来源隔离。
+
 ## 离线复核的浏览器测试
 
 在 `jobfit-frontend` 目录运行 `pnpm test:review`。需要上面的浏览器环境与 Python 3.11+，也可用 `JOBFIT_PYTHON` 指定解释器路径。无需启动 Java、数据库或本机检索服务。

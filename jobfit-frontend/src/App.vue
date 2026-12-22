@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-vue-next'
 import { api, messageOf } from './api'
+import { previewOrigin } from './lab'
 import {
   user,
   dialog,
@@ -30,6 +31,7 @@ import ApplicationEditor from './components/ApplicationEditor.vue'
 import { editor } from './tracking'
 
 const router = useRouter()
+const preview = location.origin === previewOrigin
 const logoPath = import.meta.env.BASE_URL + 'jobfit.svg'
 const ready = ref(false),
   menu = ref(false),
@@ -114,6 +116,9 @@ onUnmounted(() => document.removeEventListener('click', outside))
     </div>
   </header>
   <main class="container">
+    <p v-if="preview" class="preview-note">
+      <strong>本机预览</strong>　账号、简历和投递记录保存在独立演示库，与日常使用的数据库分开。
+    </p>
     <section v-if="loading" class="empty-state" aria-busy="true">
       <div class="loader" />
       正在加载岗位库…
