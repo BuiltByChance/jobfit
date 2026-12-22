@@ -6,11 +6,19 @@ import { pathToFileURL } from 'node:url'
 
 const cwd = resolve(process.cwd(), '../jobfit-retrieval')
 const python = process.env.JOBFIT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
-function command(command: 'review' | 'evaluate', ...args: string[]) {
+function command(command: 'review' | 'evaluate' | 'replay', ...args: string[]) {
   // Always use the repository's synthetic records, even when a private index exists.
   execFileSync(
     python,
-    ['-X', 'utf8', '-m', 'jobfit_ir', command, '--file', 'examples/jobs.jsonl', ...args],
+    [
+      '-X',
+      'utf8',
+      '-m',
+      'jobfit_ir',
+      command,
+      ...(args.includes('--features') ? [] : ['--file', 'examples/jobs.jsonl']),
+      ...args,
+    ],
     {
       cwd,
       encoding: 'utf8',
@@ -120,6 +128,38 @@ test('离线打分和恢复草稿后，由 Python 校验完整导出并生成对
   await expect(detail.locator('.detail')).toBeVisible()
   await expect(detail).toContainText('仅 2 分')
   expect(requests).toEqual([])
+})
+
+test('只用数值文件复算，在窄屏查看逐词贡献并保持当前名次', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  const total = await openReview(page, info)
+  for (let i = 0; i < total; i++) {
+    await page.keyboard.press(String(i % 3))
+    if (i + 1 < total) await page.locator('#next').click()
+  }
+  const answers = await save(page, info, false)
+  const features = info.outputPath('synthetic-features.json')
+  const html = info.outputPath('复算.html')
+  const scores = info.outputPath('结果.json')
+  command('replay', '--topics', answers, '--k', '2', '--save-features', features)
+  command('replay', '--features', features, '--k', '2', '--html', html, '--json', scores)
+  const report = JSON.parse(readFileSync(scores, 'utf8'))
+  const hit = report.topics[0].bm25f.hits[1]
+  await page.goto(pathToFileURL(html).href)
+  await expect(page.locator('#mode')).toContainText('虚构样本')
+  await expect(page.locator('#feature code')).toHaveText(report.feature_sha256)
+  const detail = page.locator('#rows details').first()
+  await detail.locator('summary').click()
+  const button = detail.locator('[data-key="bm25f1"]')
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(detail.locator('.explain')).toContainText('第 ' + hit.doc + ' 行')
+  await expect(detail.locator('.explain')).toContainText(hit.score.toFixed(6))
+  await expect(detail.locator('.term')).toHaveCount(hit.evidence.length)
+  await page.locator('#stats button').last().click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect(detail.locator('.explain')).toContainText(hit.evidence[0].token)
+  await checkWidth(page)
 })
 
 test('不同深度的草稿不可串用，取消导入保留未保存的判断', async ({ page }, info) => {

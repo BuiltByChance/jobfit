@@ -8,6 +8,7 @@ from .corpus import load
 from .search import Index, MODELS, PAIRED_MODELS
 from .evaluate import evaluate
 from .report import render
+from .replay import freeze_pool, replay
 from .review import create_pool, read_json, render_pool
 from .server import serve
 from .study import freeze, study
@@ -39,9 +40,12 @@ def search(args):
                     print(f"    最近观察 {j.seen}  {j.url}")
 
 
-def run_study(args):
+def run_experiment(args):
+    human = args.command == "replay"
     if args.features and (args.topics or args.save_features):
         raise ValueError("重算使用文件中的固定查询，无需 --topics 或 --save-features")
+    if human and args.file and not args.topics:
+        raise ValueError("导出人工复核特征需要 --topics 指向已完成的复核文件")
     topics = args.topics or EXAMPLES.with_name("families.json")
     paths = {p.resolve() for p in (args.file, args.features, topics) if p}
     for output, suffix in ((args.save_features, ".json"), (args.json, ".json"), (args.html, ".html")):
@@ -50,8 +54,13 @@ def run_study(args):
         if output.suffix.lower() != suffix or output.resolve() in paths:
             raise ValueError(f"请指定独立的 {suffix} 输出文件")
         paths.add(output.resolve())
-    counts = read_json(args.features) if args.features else freeze(args.file, topics)
-    result = study(counts, args.k)
+    if args.features:
+        counts = read_json(args.features)
+    elif human:
+        counts = freeze_pool(args.file, topics, sample=args.file.resolve() == EXAMPLES.resolve())
+    else:
+        counts = freeze(args.file, topics)
+    result = replay(counts, args.k) if human else study(counts, args.k)
     if args.save_features:
         args.save_features.write_text(json.dumps(counts, ensure_ascii=False,
                                                  separators=(",", ":")) + "\n",
@@ -60,10 +69,15 @@ def run_study(args):
         args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                              encoding="utf-8", newline="\n")
     if args.html:
-        args.html.write_text(render(result, study=True), encoding="utf-8", newline="\n")
-    print(f"职类代理评测 · {result['documents']} 份去重正文 · {len(result['topics'])} 个查询")
+        args.html.write_text(render(result, study=not human), encoding="utf-8", newline="\n")
+    if human:
+        label = "虚构样本" if result["sample"] else "候选复核"
+        print(f"{label} · {result['documents']} 条全字段记录 · {result['assessed']} 项判断")
+    else:
+        print(f"职类代理评测 · {result['documents']} 份去重正文 · {len(result['topics'])} 个查询")
     print("截断位置    模型          P@k    nDCG@k    MRR@k")
-    for n, models in result["mean"].items():
+    by_cutoff = {str(args.k): result["mean"]} if human else result["mean"]
+    for n, models in by_cutoff.items():
         for model, values in models.items():
             print(f"{n:>5s}       {model:<8}  {values['precision']:.4f}   "
                   f"{values['ndcg']:.4f}    {values['mrr']:.4f}")
@@ -104,15 +118,19 @@ def main():
     compare.add_argument("--k", type=int, default=5)
     compare.add_argument("--html", type=Path)
     compare.add_argument("--json", type=Path)
-    experiment = commands.add_parser("study", help="用固定查询比较余弦、BM25 和 BM25F")
-    inputs = experiment.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("--file", type=Path, help="原始岗位 JSONL 文件")
-    inputs.add_argument("--features", type=Path, help="从已导出的数值特征重算")
-    experiment.add_argument("--topics", type=Path, help="查询主题，名称需对应职类")
-    experiment.add_argument("--save-features", type=Path, help="保存查询词频和长度等数值")
-    experiment.add_argument("--k", type=int, default=5, help="保留每种模型前 k 名的详细证据")
-    experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
-    experiment.add_argument("--html", type=Path, help="生成可离线查看的排名对照和逐词得分页")
+    for command, description, hint in (
+        ("study", "用固定查询比较余弦、BM25 和 BM25F", "查询主题，名称需对应职类"),
+        ("replay", "导出或重算全字段人工复核实验", "完整的复核导出文件"),
+    ):
+        experiment = commands.add_parser(command, help=description)
+        inputs = experiment.add_mutually_exclusive_group(required=True)
+        inputs.add_argument("--file", type=Path, help="原始岗位 JSONL 文件")
+        inputs.add_argument("--features", type=Path, help="从已导出的数值特征重算")
+        experiment.add_argument("--topics", type=Path, help=hint)
+        experiment.add_argument("--save-features", type=Path, help="保存查询词频和长度等数值")
+        experiment.add_argument("--k", type=int, default=5, help="保留每种模型前 k 名的详细证据")
+        experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
+        experiment.add_argument("--html", type=Path, help="生成可离线查看的排名对照和逐词得分页")
     web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
     web.add_argument("--file", type=Path, default=EXAMPLES)
     web.add_argument("--port", type=int, choices=(8765, 8766), default=8765,
@@ -126,8 +144,8 @@ def main():
             search(args)
         elif args.command == "serve":
             serve(args.file, args.file.resolve() == EXAMPLES.resolve(), args.port)
-        elif args.command == "study":
-            run_study(args)
+        elif args.command in ("study", "replay"):
+            run_experiment(args)
         elif args.command == "review":
             if (args.out.suffix.lower() != ".html" or
                     args.out.resolve() in (args.file.resolve(), args.topics.resolve())):

@@ -125,6 +125,22 @@ python -m jobfit_ir evaluate --file ../data/private/tech.jsonl --topics ../data/
 
 导入进度或在命令行评测时，如果同一 JSON 对象的字段名重复，例如同一查询对同一个岗位写了两次等级，程序会拒绝该文件。网页会保留当前判断。同一岗位出现在不同查询里可以分别打分。
 
+### 离开原岗位库复算人工判断
+
+在 `jobfit-retrieval` 中先用完整标注导出数值文件。第二条命令只读数值文件，不需要原始岗位或标注文件。若生成复核页时只取前 3 条，两条命令都要设 `--k 3` 或更小。
+
+```sh
+python -m jobfit_ir replay --file ../data/private/tech.jsonl --topics ../data/private/jobfit-grades.json --save-features ../data/private/review-counts.json --k 5
+python -m jobfit_ir replay --features ../data/private/review-counts.json --k 5 --html ../data/private/replayed.html --json ../data/private/replayed.json
+```
+
+- 首次导出按原岗位库校验语料、查询、意图、复核深度和完整候选。文档按原始编号升序换成行号，同分时可重现原排列。保留重复正文。对于原始职位、公司、技能、要求和职责五个字段，只取字段长度和固定查询词的各字段频次，另存完整词表算出的文档向量范数。
+- 数值文件含主题名、查询内容、按行号索引的判断和输入摘要。无原始岗位编号、岗位原文、来源链接、意图说明和来源职类。行号和倒排表内的索引从 0 开始，结果页为便于阅读从 1 开始。数值文件仍含个人标注，查询也可能含私人信息，请先保留在本机。
+- 复算时先对全部记录重新打分和排序，再按原深度检查候选并读取等级。即使评测的 k 更小，也检查整个候选并集。范围不符会停止。摘要可以发现文件变动，不能证明标注来源或判断质量。
+- 打开结果页展开一个主题，点任意名次的等级即可查看该行在另一种排序的位置、各词命中的字段和分数贡献。检索分数用来决定先后，0 至 2 分是人工等级。只比较同一算法内部的检索分数。
+
+`replay` 使用全字段和逐项判断，`study` 使用去重后的正文和来源职类。两项实验的输入、标注和检索范围不同，各自单独解读。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

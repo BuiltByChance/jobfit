@@ -77,6 +77,38 @@ def family_audit(jobs, checked: list[dict]) -> dict:
     return {"counts": total, "by_topic": rows}
 
 
+def score_row(name: str, query: str, values: list[int], rankings: dict[str, list[int]],
+              k: int, *, proxy: bool = False) -> dict:
+    """Score in the returned order. Ideal gains use the entire judged candidate pool."""
+    row = {"name": name, "query": query, "positives": sum(v > 0 for v in values)}
+    if not proxy:
+        row["ideal_grades"] = sorted(values, reverse=True)[:k]
+        row["ideal_dcg"] = dcg(row["ideal_grades"], k)
+        row["highly_relevant"] = values.count(2)
+    for model, ranked in rankings.items():
+        # A complete pool can legitimately have no positives. Keep it in the mean.
+        scores = (metrics(ranked, values, k) if row["positives"]
+                  else dict.fromkeys(METRICS, 0.0))
+        row[model] = {**scores, "rank_grades": ranked}
+        if not proxy:
+            row[model]["dcg"] = dcg(ranked, k)
+            row[model]["strict"] = _hits_at(ranked, k, 2)
+    return row
+
+
+def summarize(rows: list[dict], models=PAIRED_MODELS, *, proxy: bool = False) -> dict:
+    result = {"mean": {m: {key: mean(r[m][key] for r in rows) for key in METRICS}
+                       for m in models}}
+    if not proxy:
+        result["strict"] = {
+            "minimum_grade": 2,
+            "zero_topics": sum(row["highly_relevant"] == 0 for row in rows),
+            "mean": {m: {key: mean(r[m]["strict"][key] for r in rows)
+                         for key in ("precision", "mrr")} for m in models},
+        }
+    return result
+
+
 def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
               corpus_sha256: str = "", audit: bool = False) -> dict:
     if not 1 <= k <= 100:
@@ -113,36 +145,15 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
             grades = topic.get("grades")
         if not pooled:
             check_grades(grades, known)
-        row = {"name": name, "query": query, "positives": sum(v > 0 for v in grades.values())}
-        if not proxy:
-            row["ideal_grades"] = sorted(grades.values(), reverse=True)[:k]
-            row["ideal_dcg"] = dcg(row["ideal_grades"], k)
-            row["highly_relevant"] = sum(v == 2 for v in grades.values())
+        rankings = {}
         for model in PAIRED_MODELS:
-            result = index.search(query, model=model, limit=k, collapse=False)
-            ranked = [grades.get(hit.job.id, 0) for hit in result.hits]
-            # A fully reviewed pool can legitimately contain no relevant item.
-            # Keep the topic in the mean and report this convention explicitly.
-            scores = (metrics(ranked, list(grades.values()), k) if row["positives"]
-                      else dict.fromkeys(METRICS, 0.0))
-            row[model] = {**scores, "rank_grades": ranked}
-            if not proxy:
-                row[model]["dcg"] = dcg(ranked, k)
-                row[model]["strict"] = _hits_at(ranked, k, 2)
-        rows.append(row)
-    macro = {model: {key: mean(row[model][key] for row in rows)
-                     for key in METRICS} for model in PAIRED_MODELS}
-    if not proxy:
-        # A separate sensitivity check on the original ranking. Never change a judgment.
-        extra["strict"] = {
-            "minimum_grade": 2,
-            "zero_topics": sum(row["highly_relevant"] == 0 for row in rows),
-            "mean": {model: {key: mean(row[model]["strict"][key] for row in rows)
-                             for key in ("precision", "mrr")} for model in PAIRED_MODELS},
-        }
+            hits = index.search(query, model=model, limit=k, collapse=False).hits
+            rankings[model] = [grades[h.job.id] if pooled else grades.get(h.job.id, 0) for h in hits]
+        rows.append(score_row(name, query, list(grades.values()), rankings, k, proxy=proxy))
     mode = "pool" if pooled else "proxy" if proxy else "judgments"
     return {**extra, "mode": mode, "k": k, "source": source_count,
-            "documents": len(jobs), "conflicts": conflicts, "mean": macro, "topics": rows}
+            "documents": len(jobs), "conflicts": conflicts, "topics": rows,
+            **summarize(rows, proxy=proxy)}
 
 
 def evaluate(path: Path, topics: Path, *, proxy: bool, k: int, audit: bool = False) -> dict:

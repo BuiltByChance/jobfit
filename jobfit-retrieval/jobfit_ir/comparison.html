@@ -51,6 +51,13 @@
     .chip{display:inline-block;min-width:30px;text-align:center;padding:1px 7px;border-radius:5px;background:#e2e8f1;color:#536580;font-variant-numeric:tabular-nums}
     .hit{color:#055f56;background:#cdf1e8}
     .high{color:white;background:#006b58;font-weight:600}
+    button.chip{display:inline-block;min-height:32px;border:1px solid transparent}
+    button.chip:hover,button.chip[aria-pressed=true]{color:#103879;background:#fff;box-shadow:inset 0 0 0 2px #315fea}
+    .explain{background:white;border:1px solid #dbe3f0;border-radius:10px;margin:12px 0 3px;padding:12px;font-variant-numeric:tabular-nums}
+    .term{display:grid;grid-template-columns:minmax(70px,1fr) 2fr 82px;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
+    .term i{display:block;margin-top:4px;height:5px;border-radius:4px;background:#315fea}
+    .term b:last-child{text-align:right;color:#2149ae}
+    @media(max-width:570px){.term{grid-template-columns:minmax(0,1fr) 82px}.term span{grid-area:2/1/3/3}}
     .vacant{background:transparent;box-shadow:inset 0 0 0 1px #b7c4d7;color:#445c7b}
     .calculation{font-size:13px;margin-left:8px;color:#344865;font-variant-numeric:tabular-nums}
     .criteria{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
@@ -121,8 +128,9 @@
       <p>每个主题权重相同。两个算法使用相同分词、候选集和查询。指标只衡量这组查询的检索排序，不能推算简历匹配度或录用机会。</p>
       <details class="key">
         <summary>复核输入文件</summary>
-        <p>以下为 SHA-256 摘要。图中只保留汇总结果、查询词和各名次的等级。</p>
+        <p>以下为 SHA-256 摘要。此页未包含原始岗位编号、公司名称字段或岗位正文。</p>
         <span>语料</span><code id="corpus"></code><span>查询与标注</span><code id="topics"></code>
+        <div id="feature" hidden><span>复算数据</span><code></code></div>
       </details>
     </aside>
   </main>
@@ -166,6 +174,11 @@
     }
     byId("corpus").textContent = data.corpus_sha256
     byId("topics").textContent = data.topics_sha256
+    if (data.feature_sha256) {
+      byId("feature").hidden = false
+      byId("feature").querySelector("code").textContent = data.feature_sha256
+      byId("caveat").textContent += "本页由固定查询的五字段词频、长度和向量范数复算。文档行号仅用于同一份数据内对照。"
+    }
     function auditText(c) {
       const cross = c.other[1] + c.other[2]
       const unknown = c.unknown.reduce((a,b)=>a+b, 0)
@@ -203,16 +216,45 @@
       }
       byId("strict-empty").textContent = "标注中有 " + data.strict.zero_topics + " 个主题没有 2 分岗位。仅计 2 分时，这些主题按 0 纳入平均值。"
     }
-    function grades(parent, title, cls, values, note) {
+    const selected = new Map()
+    function explain(detail, t, model, rank) {
+      const i = models.indexOf(model)
+      const hit = t[model].hits[rank]
+      const other = t[models[1-i]].hits.findIndex(h => h.doc === hit.doc)
+      selected.set(t.name, [model, rank])
+      for (const b of detail.querySelectorAll("button.chip"))
+        b.setAttribute("aria-pressed", String(b.dataset.key === model + rank))
+      const panel = detail.querySelector(".explain")
+      panel.replaceChildren()
+      put(panel, "strong", names[i] + " 第 " + (rank + 1) + " 名 · 第 " + hit.doc + " 行 · 人工 " + t[model].rank_grades[rank] + " 分")
+      put(panel, "p", names[1-i] + (other < 0 ? " 未进前 " + k + " 名" : " 第 " + (other + 1) + " 名") +
+        "。以下各词贡献相加，得到本次检索得分 " + hit.score.toFixed(6) + "。")
+      for (const part of hit.evidence) {
+        const line = put(panel, "div", "", "term")
+        const term = put(line, "b", part.token)
+        put(term, "i").style.width = (100 * part.contribution / hit.score) + "%"
+        const fields = Object.entries(part.fields).map(([key,n]) => key + " × " + n).join("、")
+        put(line, "span", fields + "　·　全库 " + count(part.document_frequency) + " 条命中", "muted")
+        put(line, "b", part.contribution.toFixed(6))
+      }
+      put(panel, "p", "蓝条表示各词贡献占比。检索分数仅用于同一算法内排序，人工等级不参与打分。", "muted")
+    }
+    function grades(parent, title, cls, values, note, topic) {
       const ranking=put(parent, "div", "", "ranking")
       put(ranking, "b", title, cls)
       for (let r=0; r<k; r++) {
         const grade=values[r]
         const style = grade == null ? " vacant" : grade === 2 ? " high" : grade ? " hit" : ""
-        const badge = put(ranking, "span", grade ?? "–", "chip" + style)
+        const interactive = topic?.[cls]?.hits?.[r]
+        const badge = put(ranking, interactive ? "button" : "span", grade ?? "–", "chip" + style)
         const label = "第 " + (r+1) + " 名，" + (grade==null?(title==="理想排序"?"没有更多标注":"无结果"):grade+" 分")
         badge.title = label
         badge.setAttribute("aria-label",label)
+        if (interactive) {
+          badge.dataset.key = cls + r
+          badge.setAttribute("aria-label", label + "，查看检索得分")
+          badge.onclick = () => explain(parent, topic, cls, r)
+        }
       }
       if (note) put(ranking,"span",note,"calculation")
     }
@@ -255,6 +297,7 @@
           "。从左到右按名次排列。0 表示不相关，1 表示" + (mode?"相关。":"部分相关，2 表示高度相关。"))
         if (models.some(m=>t[m].rank_grades.length<k))
           put(detail,"p","短横线表示该名次没有返回岗位。计算 P@" + k + " 时仍除以 " + k + "。","muted")
+        if (t.cosine.hits) put(detail, "p", "点击各名次的等级，查看这条岗位因哪些词排在这里。", "muted")
         models.forEach((m,i) => {
           let note = ""
           if (data.strict) {
@@ -263,11 +306,15 @@
               "没有正例，按约定记为 0"
             else note = "1 或 2 分　" + fmt(t[m][key]) + "　仅 2 分　" + fmt(t[m].strict[key])
           }
-          grades(detail, names[i], m, t[m].rank_grades, note)
+          grades(detail, names[i], m, t[m].rank_grades, note, t)
         })
         if (data.strict && key === "ndcg") {
           grades(detail,"理想排序","muted",t.ideal_grades,"按已标注的等级降序排列")
           put(detail,"p","第 i 名的贡献为该等级的增益除以 log₂(i + 1)。前 " + k + " 项贡献相加得到折扣累计增益，展示值四舍五入。","muted")
+        }
+        if (t.cosine.hits) {
+          put(detail, "div", "", "explain").setAttribute("aria-live", "polite")
+          explain(detail, t, ...(selected.get(t.name) || [models[0], 0]))
         }
       }
     }

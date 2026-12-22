@@ -2,39 +2,19 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import re
-from array import array
 from dataclasses import asdict
 from pathlib import Path
 from statistics import mean
 
 from .corpus import load
 from .evaluate import METRICS, metrics, unique_bodies
+from .features import checksum, natural, query_terms, restore_index, vocabulary
 from .review import digest, read_json, topic_fields
 from .search import B, FLAT_B, K1, MODELS, WEIGHTS, Index, PostingIndex, postings
-from .tokens import tokens
 
 SCHEMA = "jobfit-body-counts-v1"
-
-
-def query_terms(query: str) -> tuple[str, ...]:
-    terms = tuple(dict.fromkeys(tokens(query)))
-    if not terms or len(query) > 500:
-        raise ValueError("查询须含有可检索的词，且不超过 500 个字符")
-    return terms
-
-
-def vocabulary(topics: list[dict]) -> list[str]:
-    return sorted({t for topic in topics for t in query_terms(topic["query"])})
-
-
-def checksum(data: dict) -> str:
-    raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-                     allow_nan=False)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def freeze(path: Path, topics: Path) -> dict:
@@ -55,10 +35,6 @@ def freeze(path: Path, topics: Path) -> dict:
             "corpus_sha256": digest(path), "topics_sha256": digest(topics),
             "topics": queries, "docs": docs, "postings": counts}
     return {**data, "feature_sha256": checksum(data)}
-
-
-def natural(value, maximum: int = 2**32 - 1) -> bool:
-    return type(value) is int and 0 <= value <= maximum
 
 
 def restore(data: dict) -> tuple[PostingIndex, list[int]]:
@@ -97,28 +73,7 @@ def restore(data: dict) -> tuple[PostingIndex, list[int]]:
         norms.append(norm)
     if not set(range(1, len(topics) + 1)) <= set(labels):
         raise ValueError("有主题找不到对应职类，请核对数据和主题名")
-    inverted = {}
-    used = [[0, 0] for _ in docs]
-    for t, rows in counts.items():
-        if not isinstance(rows, list):
-            raise ValueError("词频表应为数组")
-        entries = array("I")
-        previous = -1
-        for item in rows:
-            if not isinstance(item, list) or len(item) != 3:
-                raise ValueError("词频行应包含文档序号和两个字段的次数")
-            i, req, duty = item
-            if (not natural(i, len(docs) - 1) or i <= previous or not natural(req)
-                    or not natural(duty) or req + duty == 0):
-                raise ValueError("词频值无效或文档序号未严格递增")
-            previous = i
-            used[i][0] += req
-            used[i][1] += duty
-            if any(n > length for n, length in zip(used[i], lengths[i][-2:])):
-                raise ValueError("查询词的出现总数超过字段长度")
-            entries.extend((i, 0, 0, 0, req, duty))
-        inverted[t] = entries
-    return PostingIndex(inverted, lengths, norms), labels
+    return restore_index(counts, lengths, norms, width=2), labels
 
 
 def compare(index: PostingIndex, labels: list[int], target: int, topic: dict,
