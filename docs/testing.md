@@ -32,6 +32,7 @@
 | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
 | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
+| [comparison.spec.ts](../jobfit-frontend/tests/unit/comparison.spec.ts)、[compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | CompareAction、ComparisonBar、ComparisonSheet，覆盖同链接去重、三岗上限、切换简历与账号、技能来源、差异筛选、原文和进度入口 |
 | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab、JobSkills、RankComparison 的本机检索、分页、命中依据、跨模型定位、迟到响应、简历切换与账号隔离 |
 | [openings.spec.ts](../jobfit-frontend/tests/unit/openings.spec.ts) | JobOpenings 与 SearchLab 的组内翻页、失败重试、切换原文和投递记录、筛选条件变化、旧服务兼容性 |
 | [applicationChecks.spec.ts](../jobfit-frontend/tests/unit/applicationChecks.spec.ts)、[conditions-panel.spec.ts](../jobfit-frontend/tests/unit/conditions-panel.spec.ts) | ApplicationChecks 的原句提取、全角字符、经验与出勤要求、条件限定、长句展开、来源标记及换岗复位 |
@@ -39,7 +40,7 @@
 | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | TrackAction、ApplicationEditor、ApplicationDesk，覆盖登录后恢复、链接识别、提交字段、日期、版本冲突和删除确认 |
 | [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 18 个组件文件。上述用例直接或经跨框架挂载验证其中 17 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 23/24。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+`src/components` 中有 21 个组件文件。上述用例直接或经跨框架挂载验证其中 20 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 26/27。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
 
 ## 浏览器端到端测试
 
@@ -68,6 +69,7 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 8. 浏览器内读取 PDF、DOCX 和 TXT，验证遮盖、段落选择、提交范围、错误恢复以及离线资源加载。
 9. 在岗位详情触发登录，填写进度，按日期和状态查看，手机上结束并删除记录，确认收藏仍在。
 10. 两个窗口更新同一条进度，检查过期版本无法覆盖已保存的结果，未提交的备注仍可复制。
+11. 从收藏页和发现页选出三个岗位，第四个触发上限提示。仅给第二列记录进度，核对投递记录中的岗位，退出账号时清空对比。
 
 在[代理测试模式](../deploy/README.md#本地对照测试)下还会检查页面和接口是否来自同一个 HTTPS 地址，以及浏览器收到的会话 Cookie 属性。
 
@@ -78,6 +80,7 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 先构建完整 JAR。使用 Python 3.11+，在前端目录运行 `pnpm test:lab`。[浏览器用例](../jobfit-frontend/tests/lab/openings.spec.ts) 启动独立预览，使用 18082 端口的打包版、18765 端口的 Python 检索服务和 H2 内存库。测试不复用已经运行的预览，运行前请确认这两个端口空闲。
 
 - 固定使用仓库的 24 条虚构样本和在内存里生成的 3 条外地岗位，验证组内按需加载、跨城切换、独立排名和城市过滤，覆盖 1280 和 320 像素宽度。
+- 同时选择广州和深圳两条同组记录，再从发现页加入一个站内岗位。检查隐藏相同条件、深圳实习的原句、列宽、移除后的焦点，以及展开对比时没有额外网络请求。
 - 检查预览使用专用会话，发往检索服务的请求不带登录 Cookie。验证检索服务拒绝常规工作页面的来源，并检查三个模型都能显示分数明细。
 - 在检索模块目录运行 `python -m unittest discover -s tests`，可单独检查虚构样本的生成、数据库配置和预览来源隔离。
 
