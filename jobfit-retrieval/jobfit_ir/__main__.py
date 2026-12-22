@@ -10,6 +10,7 @@ from .evaluate import evaluate
 from .report import render
 from .review import create_pool, render_pool
 from .server import serve
+from .study import freeze, study
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"
 
@@ -36,6 +37,36 @@ def search(args):
                           f"贡献={term.contribution:.5f}  {term.fields}")
                 if j.url:
                     print(f"    最近观察 {j.seen}  {j.url}")
+
+
+def run_study(args):
+    if args.features and (args.topics or args.save_features):
+        raise ValueError("重算使用文件中的固定查询，无需 --topics 或 --save-features")
+    topics = args.topics or EXAMPLES.with_name("families.json")
+    paths = {p.resolve() for p in (args.file, args.features, topics) if p}
+    for output in (args.save_features, args.json):
+        if output is None:
+            continue
+        if output.suffix.lower() != ".json" or output.resolve() in paths:
+            raise ValueError("请为特征和结果分别指定独立的 .json 输出文件")
+        paths.add(output.resolve())
+    counts = (json.loads(args.features.read_text(encoding="utf-8-sig")) if args.features
+              else freeze(args.file, topics))
+    result = study(counts, args.k)
+    if args.save_features:
+        args.save_features.write_text(json.dumps(counts, ensure_ascii=False,
+                                                 separators=(",", ":")) + "\n",
+                                      encoding="utf-8", newline="\n")
+    if args.json:
+        args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8", newline="\n")
+    print(f"职类代理评测 · {result['documents']} 份去重正文 · {len(result['topics'])} 个查询")
+    print("截断位置    模型          P@k    nDCG@k    MRR@k")
+    for n, models in result["mean"].items():
+        for model, values in models.items():
+            print(f"{n:>5s}       {model:<8}  {values['precision']:.4f}   "
+                  f"{values['ndcg']:.4f}    {values['mrr']:.4f}")
+    print("固定查询特征摘要", result["feature_sha256"])
 
 
 def main():
@@ -71,6 +102,14 @@ def main():
     compare.add_argument("--k", type=int, default=5)
     compare.add_argument("--html", type=Path)
     compare.add_argument("--json", type=Path)
+    experiment = commands.add_parser("study", help="用固定查询比较余弦、BM25 和 BM25F")
+    inputs = experiment.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--file", type=Path, help="原始岗位 JSONL 文件")
+    inputs.add_argument("--features", type=Path, help="从已导出的数值特征重算")
+    experiment.add_argument("--topics", type=Path, help="查询主题，名称需对应职类")
+    experiment.add_argument("--save-features", type=Path, help="保存查询词频和长度等数值")
+    experiment.add_argument("--k", type=int, default=5, help="保留每种模型前 k 名的详细证据")
+    experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
     web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
     web.add_argument("--file", type=Path, default=EXAMPLES)
     args = parser.parse_args()
@@ -82,6 +121,8 @@ def main():
             search(args)
         elif args.command == "serve":
             serve(args.file, args.file.resolve() == EXAMPLES.resolve())
+        elif args.command == "study":
+            run_study(args)
         elif args.command == "review":
             if (args.out.suffix.lower() != ".html" or
                     args.out.resolve() in (args.file.resolve(), args.topics.resolve())):

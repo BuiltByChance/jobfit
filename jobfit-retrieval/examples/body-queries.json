@@ -1,0 +1,6 @@
+[
+  {"name": "前端开发", "query": "组件 前端 页面 TypeScript"},
+  {"name": "后端开发", "query": "Java 接口 Spring Boot Redis"},
+  {"name": "测试开发", "query": "自动化 测试 接口 Python"},
+  {"name": "数据分析", "query": "数据 SQL 分析 统计"}
+]

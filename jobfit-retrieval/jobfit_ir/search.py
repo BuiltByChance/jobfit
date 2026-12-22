@@ -72,28 +72,23 @@ def postings(flat: array):
     return zip(it, it, it, it, it, it, strict=True)
 
 
-class Index:
-    def __init__(self, jobs: Iterable[Job], *, body_only: bool = False):
-        self.jobs = tuple(jobs)
-        n = len(self.jobs)
-        if not n or len({job.id for job in self.jobs}) != n:
-            raise ValueError("索引需要至少一条记录，且岗位 ID 不能重复")
-        self.body_only = body_only
-        self.inverted = defaultdict(lambda: array("I"))
-        self.lengths = []
-        self.body_keys = []
-        self.title_tokens = []
-        for ordinal, job in enumerate(self.jobs):
-            counts = [Counter(tokens(f)) for f in text_fields(job, body_only)]
-            self.title_tokens.append(frozenset(counts[0]))
-            self.lengths.append(tuple(c.total() for c in counts))
-            self.body_keys.append(body_key(job, company=True)
-                                  if job.duties or job.requirements else job.id)
-            for token in dict.fromkeys(t for field in counts for t in field):
-                self.inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
-        self.average = tuple(sum(lengths) / n or 1.0 for lengths in zip(*self.lengths))
+class PostingIndex:
+    """Score posting lists without needing titles, document text or relevance labels."""
+
+    def __init__(self, inverted: dict[str, array], lengths: list[tuple[int, ...]],
+                 norms: list[float] | None = None):
+        n = len(lengths)
+        if not n or (norms is not None and len(norms) != n):
+            raise ValueError("文档长度与向量范数必须逐条对应")
+        self.inverted = inverted
+        self.lengths = lengths
+        self.average = tuple(sum(field) / n or 1.0 for field in zip(*lengths))
         # An unused field has fallback mean 1 above, but contributes zero tokens here.
         self.mean_length = sum(map(sum, self.lengths)) / n or 1.0
+        # A query-limited index must retain the full vocabulary's document norms.
+        if norms is not None:
+            self.norms = norms
+            return
         self.norms = [0.0] * n
         for token, flat in self.inverted.items():
             idf = cosine_idf(n, self.df(token))
@@ -123,6 +118,52 @@ class Index:
             freq = self.field_frequency(i, tf)
         return freq, idf * (K1 + 1) * freq / (K1 + freq)
 
+    def score(self, terms, model, candidates=None):
+        if model not in MODELS:
+            raise ValueError("不支持的检索模型")
+        idf_fn = cosine_idf if model == "cosine" else bm25_idf
+        idfs = {t: idf_fn(len(self.lengths), self.df(t)) for t in terms if self.df(t)}
+        q_norm = math.sqrt(sum(x * x for x in idfs.values()))
+        scores = defaultdict(float)
+        for token, idf in idfs.items():
+            for i, *tf in postings(self.inverted[token]):
+                if candidates is None or i in candidates:
+                    scores[i] += self._term_score(i, tf, model, idf, q_norm)[1]
+        return scores, idfs, q_norm
+
+    def explain(self, i, model, idfs, q_norm, frequencies):
+        evidence = []
+        for token, idf in idfs.items():
+            tf = frequencies.get(token)
+            if not tf or not any(tf):
+                continue
+            fields = {k: v for k, v in zip(LABELS, tf) if v}
+            freq, part = self._term_score(i, tf, model, idf, q_norm)
+            evidence.append(Term(token, self.df(token), idf, fields, freq, part))
+        return tuple(sorted(evidence, key=lambda e: -e.contribution))
+
+
+class Index(PostingIndex):
+    def __init__(self, jobs: Iterable[Job], *, body_only: bool = False):
+        self.jobs = tuple(jobs)
+        n = len(self.jobs)
+        if not n or len({job.id for job in self.jobs}) != n:
+            raise ValueError("索引需要至少一条记录，且岗位 ID 不能重复")
+        self.body_only = body_only
+        inverted = defaultdict(lambda: array("I"))
+        lengths = []
+        self.body_keys = []
+        self.title_tokens = []
+        for ordinal, job in enumerate(self.jobs):
+            counts = [Counter(tokens(f)) for f in text_fields(job, body_only)]
+            self.title_tokens.append(frozenset(counts[0]))
+            lengths.append(tuple(c.total() for c in counts))
+            self.body_keys.append(body_key(job, company=True)
+                                  if job.duties or job.requirements else job.id)
+            for token in dict.fromkeys(t for field in counts for t in field):
+                inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
+        super().__init__(inverted, lengths)
+
     def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
                city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
                offset: int = 0, title: str = "") -> Result:
@@ -137,20 +178,12 @@ class Index:
         if not terms:
             raise ValueError("请输入技术词、公司名或至少两个连续汉字")
         unknown = tuple(t for t in terms if not self.df(t))
-        idf_fn = cosine_idf if model == "cosine" else bm25_idf
-        idfs = {t: idf_fn(len(self.jobs), self.df(t)) for t in terms if self.df(t)}
-        q_norm = math.sqrt(sum(x * x for x in idfs.values()))
         candidates = {i for i, j in enumerate(self.jobs)
                       if (not city or city in j.cities)
                       and (not kind or kind == j.kind)
                       and (not degree or degree == j.degree)
                       and (not required or required <= self.title_tokens[i])}
-        scores = defaultdict(float)
-        for token, idf in idfs.items():
-            for i, *tf in postings(self.inverted[token]):
-                if i not in candidates:
-                    continue
-                scores[i] += self._term_score(i, tf, model, idf, q_norm)[1]
+        scores, idfs, q_norm = self.score(terms, model, candidates)
         if collapse:
             best = {}
             for i, score in scores.items():
@@ -169,12 +202,5 @@ class Index:
 
     def _explain(self, i, model, idfs, q_norm):
         counts = [Counter(tokens(field)) for field in text_fields(self.jobs[i], self.body_only)]
-        evidence = []
-        for token, idf in idfs.items():
-            tf = [c[token] for c in counts]
-            fields = {k: v for k, v in zip(LABELS, tf) if v}
-            if not fields:
-                continue
-            freq, part = self._term_score(i, tf, model, idf, q_norm)
-            evidence.append(Term(token, self.df(token), idf, fields, freq, part))
-        return tuple(sorted(evidence, key=lambda e: -e.contribution))
+        return self.explain(i, model, idfs, q_norm,
+                            {token: [c[token] for c in counts] for token in idfs})

@@ -59,6 +59,27 @@ python -m jobfit_ir evaluate --proxy --file ../data/private/tech.jsonl --html ..
 
 导出的 HTML 可以离线切换指标、展开查看各名次的等级。JSON 和 HTML 包含查询、统计结果、名次等级及输入文件摘要。不要把私人查询写入公开文件。
 
+## 固定查询下重算三种排序
+
+同一查询的结果为什么会换位？`study` 使用与 `evaluate --proxy` 相同的正文、去重策略和职类判断，并添加 BM25 对照。下列前两条命令使用仓库的虚构样本。第一条从原文计算，第二条从数值特征重算。最后一条是本机快照示例。
+
+```sh
+python -m jobfit_ir study --file examples/jobs.jsonl --topics examples/body-queries.json --save-features counts.json --json scores.json
+python -m jobfit_ir study --features counts.json --json replay.json
+python -m jobfit_ir study --file ../data/private/tech.jsonl --save-features ../data/private/counts.json --json ../data/private/study.json
+```
+
+默认比较前 1、3、5、10、20 名的 P、nDCG、MRR。用 `--k 7` 可以另加前 7 名，且为每种算法前 7 名的并集保留明细，默认保留前 5 名。每个主题中的 `details` 列出同一条记录在三种排序中的确切名次，包括跌到前 k 名之外的名次。用 `grade` 核对职类是否相同，用 `evidence` 核对词频、DF、IDF 和逐词贡献。只比较相同 k 下的结果，保留变差和没有变化的主题。
+
+### 验证文件保留什么
+
+- `topics` 只含固定的职类名称与查询。每个主题至少要有一条属于该职类的正文。职类只用于结果评判。相同查询的词频与排序均不读取职类。
+- `docs` 每行依次是职类序号、要求长度、职责长度及整个词表下的 TF-IDF 文档范数。职类从 1 开始，未列出的职类记为 0。行按原始岗位 ID 排序，打平时按行序确定名次。结果中的文档编号从 1 开始。
+- `postings` 只保留查询词。每项是从 0 开始的文档行号及该词在要求、职责中的次数。未命中任何文档的词也保留空数组。重算时从这些数值重建倒排表、DF、IDF 和全部名次，不读取预存的分数。
+- `feature_sha256` 用于检查数据损坏，另有原始语料与查询文件的摘要。导出不包含原始岗位 ID、公司、标题、职责、要求、联系方式字段或原文链接。查询和主题名本身会保留，避免输入私人内容。
+
+这一格式只验证既定查询的计算，不能新增检索词，也不能凭它重新核对原文、分词或完整词表范数。从头验证需要原始快照，也可以用仓库的虚构样本逐步检查。真实数据及其派生文件均保存在本机，不随代码推送。
+
 ## 独立复核候选岗位
 
 在 Windows 上双击项目根目录的 [Start-JobReview.cmd](../Start-JobReview.cmd)。脚本优先读取 `data/private/tech.jsonl` 并使用 12 个查询主题。缺少文件时改用 24 条虚构岗位。在浏览器里独立判断后下载 `jobfit-grades.json`，将该文件拖到启动脚本上即可生成评测图表。若已有真实数据，仍要体验虚构样本，可在仓库根目录运行 `Start-JobReview.cmd demo`，再运行 `Start-JobReview.cmd demo "标注文件的路径"`。
