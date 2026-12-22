@@ -155,6 +155,34 @@ test('不同深度的草稿不可串用，取消导入保留未保存的判断',
   await expect(page.locator('#result')).toHaveText('尚未判断')
 })
 
+test('相同岗位重复打分的文件无法覆盖已有进度', async ({ page }, info) => {
+  await openReview(page, info)
+  await page.keyboard.press('2')
+  const draft = await save(page, info, true)
+  const raw = readFileSync(draft, 'utf8')
+  const [key] = Object.keys(JSON.parse(raw).topics[0].grades)
+  const field = JSON.stringify(key) + ':'
+  const escaped = '"\\u' + key.charCodeAt(0).toString(16).padStart(4, '0') + field.slice(2)
+  const duplicate = raw.replace(field, field + '1,' + escaped)
+  expect(JSON.parse(duplicate)).toEqual(JSON.parse(raw))
+  const file = info.outputPath('synthetic-duplicate.json')
+  writeFileSync(file, duplicate)
+  await page.keyboard.press('0')
+  await page.locator('#file').setInputFiles(file)
+  await expect(page.locator('#status')).toContainText('重复字段')
+  await expect(page.locator('#result')).toHaveText('不相关')
+  // Punctuation inside JSON strings must not be counted as field separators.
+  const progress = JSON.parse(raw)
+  progress.note = '示例 "A:B" \\ : https://example.org'
+  writeFileSync(file, JSON.stringify(progress))
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.locator('#file').setInputFiles(file)
+  await expect(page.locator('#status')).toContainText('已恢复进度')
+  await expect(page.locator('#result')).toHaveText('尚未判断')
+  await page.locator('#back').click()
+  await expect(page.locator('#result')).toHaveText('高度相关')
+})
+
 test('单条查询结果与零分有区别，职类代理不显示人工等级对照', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const html = info.outputPath('示范.html')

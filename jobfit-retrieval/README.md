@@ -123,6 +123,8 @@ python -m jobfit_ir evaluate --file ../data/private/tech.jsonl --topics ../data/
 
 页面含有候选岗位的文字内容。导出文件保留查询、意图、岗位 ID 和判断。涉及真实数据时，把页面、标注和结果留在本机。用同一文件名重新生成会更新页面，请先保存未导出的进度。
 
+导入进度或在命令行评测时，如果同一 JSON 对象的字段名重复，例如同一查询对同一个岗位写了两次等级，程序会拒绝该文件。网页会保留当前判断。同一岗位出现在不同查询里可以分别打分。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

@@ -564,6 +564,19 @@
         dirty = false
         notice('已请求下载 ' + a.download + '，请在关闭页面前确认文件已保存。')
       }
+      function parseProgress(text) {
+        // A valid object has one colon outside strings for every surviving key.
+        // JSON.parse alone silently keeps the last of two equivalent keys.
+        let fields = 0
+        const data = JSON.parse(text, (_, value) => {
+          if (value && typeof value === 'object' && !Array.isArray(value))
+            fields += Object.keys(value).length
+          return value
+        })
+        const outside = text.replace(/"(?:[^"\\]|\\.)*"/g, '')
+        if (outside.split(':').length - 1 !== fields) throw Error()
+        return data
+      }
       function restore(data) {
         if (
           data?.schema !== schema ||
@@ -601,7 +614,7 @@
         if (!file) return
         const n = revision
         try {
-          const next = restore(JSON.parse(await file.text()))
+          const next = restore(parseProgress(await file.text()))
           if (revision !== n) {
             notice('读取文件时进度有变化，请重新导入。', true)
             return
@@ -614,7 +627,7 @@
           show(first < 0 ? 0 : first, false)
           notice('已恢复进度。可以继续复核或修改已有判断。')
         } catch {
-          notice('文件无效，或与这组候选不符。当前进度已保留。', true)
+          notice('文件无效、含重复字段或与这组候选不符。当前进度已保留。', true)
         }
       }
       topics.forEach((t) => create('option', el('topic'), t.name))

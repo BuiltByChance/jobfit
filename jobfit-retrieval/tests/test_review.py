@@ -154,6 +154,23 @@ class ReviewTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.score(export)
 
+    def test_duplicate_keys_never_replace_an_earlier_grade_or_query(self):
+        export = filled(self.pool, 2)
+        job = next(iter(export["topics"][0]["grades"]))
+        raw = json.dumps(export)
+        for key, fake in ((job, "0"), ("depth", "3"), ("query", '"other"')):
+            field = json.dumps(key) + ":"
+            # Escape the first character of the second key. Still a duplicate in JSON.
+            escaped = '"\\u%04x' % ord(key[0]) + field[2:]
+            text = raw.replace(field, field + fake + "," + escaped, 1)
+            self.assertEqual(json.loads(text), export)
+            self.results.write_text(text, encoding="utf-8-sig")
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "重复"):
+                evaluate(JOBS, self.results, k=5, proxy=False)
+        self.results.write_text('[{"name":"x","query":"Java","query":"Vue"}]', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "重复"):
+            create_pool(JOBS, self.results, 5, 42)
+
     def test_zero_matches_bad_queries_and_invalid_depth_do_not_create_an_empty_task(self):
         topic = {"name": "演示", "query": "zzzznonexistentword"}
         for items in (None, [], [topic, topic], [None], [{"name": "演示", "query": 5}]):

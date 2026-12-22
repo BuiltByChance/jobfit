@@ -13,7 +13,7 @@ from statistics import mean
 
 from .corpus import load
 from .evaluate import METRICS, metrics, unique_bodies
-from .review import digest, topic_fields
+from .review import digest, read_json, topic_fields
 from .search import B, FLAT_B, K1, MODELS, WEIGHTS, Index, PostingIndex, postings
 from .tokens import tokens
 
@@ -38,7 +38,7 @@ def checksum(data: dict) -> str:
 
 
 def freeze(path: Path, topics: Path) -> dict:
-    raw = json.loads(topics.read_text(encoding="utf-8-sig"))
+    raw = read_json(topics)
     queries = [{"name": t["name"], "query": t["query"]} for t in topic_fields(raw)]
     terms = vocabulary(queries)
     labels = {t["name"]: n for n, t in enumerate(queries, 1)}

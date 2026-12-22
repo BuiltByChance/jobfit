@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 from statistics import mean
 
 from .corpus import load
 from .prepare import body_key
-from .review import check_export, digest, topic_fields
+from .review import check_export, digest, read_json, topic_fields
 from .search import Index, PAIRED_MODELS
 
 METRICS = ("precision", "ndcg", "mrr")
@@ -148,7 +147,7 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
 
 def evaluate(path: Path, topics: Path, *, proxy: bool, k: int, audit: bool = False) -> dict:
     corpus = digest(path)
-    record = benchmark(list(load(path)), json.loads(topics.read_text(encoding="utf-8-sig")),
+    record = benchmark(list(load(path)), read_json(topics),
                        proxy=proxy, k=k, corpus_sha256=corpus, audit=audit)
     record["corpus_sha256"] = corpus
     record["topics_sha256"] = digest(topics)

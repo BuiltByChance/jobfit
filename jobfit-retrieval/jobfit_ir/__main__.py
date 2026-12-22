@@ -8,7 +8,7 @@ from .corpus import load
 from .search import Index, MODELS, PAIRED_MODELS
 from .evaluate import evaluate
 from .report import render
-from .review import create_pool, render_pool
+from .review import create_pool, read_json, render_pool
 from .server import serve
 from .study import freeze, study
 
@@ -50,8 +50,7 @@ def run_study(args):
         if output.suffix.lower() != suffix or output.resolve() in paths:
             raise ValueError(f"请指定独立的 {suffix} 输出文件")
         paths.add(output.resolve())
-    counts = (json.loads(args.features.read_text(encoding="utf-8-sig")) if args.features
-              else freeze(args.file, topics))
+    counts = read_json(args.features) if args.features else freeze(args.file, topics)
     result = study(counts, args.k)
     if args.save_features:
         args.save_features.write_text(json.dumps(counts, ensure_ascii=False,

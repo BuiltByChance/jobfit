@@ -13,6 +13,17 @@ from .search import Index, PAIRED_MODELS
 SCHEMA = "jobfit-pool-v1"
 
 
+def read_json(path: Path):
+    """Reject ambiguous input before the JSON decoder can discard a judgment."""
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("JSON 中的字段或同一查询下的岗位编号重复，请核对原文件")
+        return obj
+
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+
+
 def digest(path: Path) -> str:
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -56,7 +67,7 @@ def signature(corpus: str, depth: int, topics: list[dict], groups: list[dict]) -
 
 
 def create_pool(path: Path, topics: Path, depth: int, seed: int) -> dict:
-    queries = topic_fields(json.loads(topics.read_text(encoding="utf-8-sig")))
+    queries = topic_fields(read_json(topics))
     corpus = digest(path)
     index = Index(load(path))
     groups = [candidates(index, t, depth) for t in queries]
