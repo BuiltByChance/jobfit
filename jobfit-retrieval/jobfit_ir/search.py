@@ -42,6 +42,15 @@ class Hit:
 
 
 @dataclass(frozen=True, slots=True)
+class Standing:
+    model: str
+    rank: int | None
+    group_rank: int
+    score: float
+    evidence: tuple[Term, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Result:
     query: str
     model: str
@@ -147,7 +156,8 @@ class Index(PostingIndex):
     def __init__(self, jobs: Iterable[Job], *, body_only: bool = False):
         self.jobs = tuple(jobs)
         n = len(self.jobs)
-        if not n or len({job.id for job in self.jobs}) != n:
+        self.ordinals = {job.id: i for i, job in enumerate(self.jobs)}
+        if not n or len(self.ordinals) != n:
             raise ValueError("索引需要至少一条记录，且岗位 ID 不能重复")
         self.body_only = body_only
         inverted = defaultdict(lambda: array("I"))
@@ -164,11 +174,7 @@ class Index(PostingIndex):
                 inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
         super().__init__(inverted, lengths)
 
-    def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
-               city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
-               offset: int = 0, title: str = "") -> Result:
-        if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
-            raise ValueError("不支持的检索模型、条数或起始位置")
+    def _scope(self, query, title, city, kind, degree):
         if len(query) > 500 or len(title) > 80:
             raise ValueError("查询最多 500 个字符，职位名条件最多 80 个字符")
         required = set(tokens(title))
@@ -177,21 +183,54 @@ class Index(PostingIndex):
         terms = tuple(dict.fromkeys(tokens(query)))
         if not terms:
             raise ValueError("请输入技术词、公司名或至少两个连续汉字")
-        unknown = tuple(t for t in terms if not self.df(t))
         candidates = {i for i, j in enumerate(self.jobs)
                       if (not city or city in j.cities)
                       and (not kind or kind == j.kind)
                       and (not degree or degree == j.degree)
                       and (not required or required <= self.title_tokens[i])}
+        return terms, candidates
+
+    def _representatives(self, scores):
+        best = {}
+        for i, score in scores.items():
+            key = self.body_keys[i]
+            rank = (-score, self.jobs[i].id, i)
+            if key not in best or rank < best[key]:
+                best[key] = rank
+        return best
+
+    def standings(self, query: str, job_id: str, *, city: str = "", kind: str = "",
+                  degree: str = "", title: str = "") -> tuple[Standing, ...]:
+        """Locate one job in each complete filtered result, not just the current page."""
+        terms, candidates = self._scope(query, title, city, kind, degree)
+        i = self.ordinals.get(job_id)
+        if i is None or i not in candidates:
+            raise ValueError("岗位不在当前查询结果中")
+        results = []
+        for model in MODELS:
+            scores, idfs, q_norm = self.score(terms, model, candidates)
+            if i not in scores:
+                raise ValueError("岗位不在当前查询结果中")
+            best = self._representatives(scores)
+            # Different models can choose different copies of the same body.
+            # Never attribute a different copy's visible rank to this document.
+            representative = best[self.body_keys[i]]
+            position = 1 + sum(item < representative for item in best.values())
+            rank = position if representative[2] == i else None
+            results.append(Standing(model, rank, position, scores[i],
+                                    self._explain(i, model, idfs, q_norm)))
+        return tuple(results)
+
+    def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
+               city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
+               offset: int = 0, title: str = "") -> Result:
+        if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("不支持的检索模型、条数或起始位置")
+        terms, candidates = self._scope(query, title, city, kind, degree)
+        unknown = tuple(t for t in terms if not self.df(t))
         scores, idfs, q_norm = self.score(terms, model, candidates)
         if collapse:
-            best = {}
-            for i, score in scores.items():
-                key = self.body_keys[i]
-                rank = (-score, self.jobs[i].id, i)
-                if key not in best or rank < best[key]:
-                    best[key] = rank
-            scores = {i: -neg for neg, _, i in best.values()}
+            scores = {i: -neg for neg, _, i in self._representatives(scores).values()}
         top = heapq.nsmallest(
             offset + limit, scores, key=lambda i: (-scores[i], self.jobs[i].id)
         )[offset:]

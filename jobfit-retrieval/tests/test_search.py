@@ -102,6 +102,42 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(idx.search("Python", limit=1, offset=1).hits[0].job.id, "c")
         self.assertEqual(idx.search("Python", collapse=False).matches, 3)
 
+    def test_comparison_is_exact_beyond_the_first_page_and_respects_filters(self):
+        jobs = [job(f"{n:02}", "Java 后端", f"SQL task{n}", degree="本科")
+                for n in range(21)] + [
+            job("x", "Java 后端", "Java Java", cities=("深圳",), degree="本科"),
+            job("y", "Java 后端", "Java Java", degree="硕士"),
+            job("z", "Java 后端", "Java Java", kind="校招", degree="本科"),
+            job("w", "全栈", "Java Java", degree="本科"),
+            job("v", "后端", "Go", degree="本科"),
+        ]
+        idx = Index(jobs)
+        opts = dict(city="广州", title="后端", degree="本科", kind="实习")
+        rows = idx.standings("java", "18", **opts)
+        self.assertEqual([row.model for row in rows], list(MODELS))
+        for row in rows:
+            self.assertEqual((row.rank, row.group_rank), (19, 19))
+            hit = idx.search("java", model=row.model, offset=16, limit=8, **opts).hits[2]
+            self.assertEqual((hit.job.id, hit.score, hit.evidence),
+                             ("18", row.score, row.evidence))
+        for key in ("unknown", "x", "y", "z", "w", "v"):
+            with self.subTest(key), self.assertRaises(ValueError):
+                idx.standings("java", key, **opts)
+
+    def test_collapsed_job_never_inherits_a_different_jobs_rank(self):
+        idx = Index([job("a", "Java cloud services SQL Linux network", "Java"),
+                     job("b", "Go", "Java")])
+        rows = idx.standings("Java", "a")
+        self.assertEqual(rows[0].rank, None)
+        self.assertEqual(rows[-1].rank, 1)
+        for row in rows:
+            visible, = idx.search("Java", model=row.model).hits
+            full = idx.search("Java", model=row.model, collapse=False).hits
+            original = next(h for h in full if h.job.id == "a")
+            self.assertEqual(row.rank, 1 if visible.job.id == "a" else None)
+            self.assertEqual(row.group_rank, 1)
+            self.assertEqual((row.score, row.evidence), (original.score, original.evidence))
+
     def test_evidence_sums_to_score_and_repetitions_do_not_change_query(self):
         idx = Index([job("a", "Java", "MySQL 开发", "熟悉 SpringBoot，能用 Java 维护接口"),
                      job("b", "JS", "Vue 组件开发")])

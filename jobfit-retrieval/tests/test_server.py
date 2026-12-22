@@ -62,13 +62,35 @@ class LocalSearchTests(unittest.TestCase):
         for bad in ({"Origin": "https://example.org"}, {"Origin": "null"},
                     {"Origin": "http://localhost:8173"}, {"Host": "other.invalid"},
                     {"Origin": "http://127.0.0.1:5173.invalid"}):
-            for method, path in [("GET", "/meta"), ("OPTIONS", "/search"), ("POST", "/search")]:
+            for method, path in [("GET", "/meta"), ("OPTIONS", "/search"), ("POST", "/search"),
+                                 ("OPTIONS", "/compare"), ("POST", "/compare")]:
                 with self.subTest(method=method, params=bad):
                     body = "{}" if method == "POST" else None
                     code, headers, payload = self.call(method, path, body, **bad)
                     self.assertEqual(code, 403)
                     self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
                     self.assertIsNone(payload)
+
+    def test_compare_returns_only_the_requested_jobs_scores_and_positions(self):
+        self.assertTrue(self.call("GET", "/meta")[2]["comparison"])
+        self.assertEqual(self.call("OPTIONS", "/compare")[0], 204)
+        args = {"query": "Java", "city": "广州", "jobId": "example-24"}
+        status, _, result = self.call("POST", "/compare", json.dumps(args))
+        self.assertEqual(status, 200)
+        self.assertEqual(result.keys(), {"jobId", "standings"})
+        self.assertEqual(result["jobId"], "example-24")
+        self.assertEqual(len(result["standings"]), 3)
+        for item in result["standings"]:
+            self.assertEqual(item.keys(), {"model", "score", "rank", "group_rank", "evidence"})
+            query = {"query": "Java", "city": "广州", "model": item["model"]}
+            hit = respond(self.index, query)["hits"][item["rank"] - 1]
+            self.assertEqual(hit["job"]["id"], "example-24")
+            self.assertEqual(hit["score"], item["score"])
+        for diff in ({"jobId": ""}, {"jobId": "missing"}, {"jobId": False},
+                     {"city": "北京"}, {"model": "bm25"}, {"page": 3}, {"resume": "x"}):
+            self.assertEqual(self.call("POST", "/compare", json.dumps(args | diff))[0], 400)
+        self.assertEqual(self.call("POST", "/search", json.dumps(args))[0], 400)
+        self.assertEqual(self.call("GET", "/compare")[0], 404)
 
     def test_reject_non_queries_and_large_inputs(self):
         self.assertEqual(self.call("GET", "/search?q=hello")[0], 404)

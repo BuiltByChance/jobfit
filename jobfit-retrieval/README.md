@@ -42,7 +42,13 @@ BM25 与 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-con
 
 在项目根目录执行 `Start-JobSearch.cmd`，优先选取 `data/private/tech.jsonl`。传入 `demo` 或找不到该文件时使用演示样本。在本模块内运行 `python -m jobfit_ir serve` 也可启动演示，用 `--file` 指定自己的 JSONL。构建索引后仅监听 127.0.0.1 的 8765 端口，按 Ctrl+C 退出。
 
-接口只接受来自 HTTP 本机 JobFit 页面（127.0.0.1 或 localhost 的 5173、8080 端口）的浏览器请求。GET `/meta` 返回记录数、城市等筛选项，POST `/search` 接受 JSON 中的 query、title、city、kind、degree、model、page，每页 8 条。按来源检查只限制浏览器读取，无法隔离本机其他进程。请仅在可信电脑使用，不要将 8765 暴露到公网或反向代理。
+接口只接受来自 HTTP 本机 JobFit 页面（127.0.0.1 或 localhost 的 5173、8080 端口）的浏览器请求。按来源检查只限制浏览器读取，无法隔离本机其他进程。请仅在可信电脑使用，不要将 8765 暴露到公网或反向代理。
+
+- GET `/meta` 返回记录数、筛选项、可用模型和是否支持名次对照。
+- POST `/search` 接受 JSON 中的 query、title、city、kind、degree、model、page，每页 8 条。
+- POST `/compare` 接受相同的 query、title、city、kind、degree 和已选岗位的 jobId。返回三种排序在全部筛选结果中的名次及该岗位的得分明细，既不需要简历，也不返回其他岗位的正文。岗位没有命中或不符合条件时返回 400。
+
+同公司同正文的复本只展示排序最高的一条。如果另一算法保留的是不同复本，选中的岗位就没有独立名次。此时 `rank` 为 null，`group_rank` 表示这组复本的位置，得分和证据仍来自选中的原岗位。
 
 ## 比较并复核排序
 
