@@ -10,6 +10,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:review": "playwright test --config playwright.review.config.ts",
     "format": "prettier --write src tests"
   },
   "dependencies": {

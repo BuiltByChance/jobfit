@@ -71,6 +71,18 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 成功退出后临时服务由 Playwright 关闭。失败时可在前端的 `test-results/` 中检查截图和轨迹，文件只留在本机。
 
+## 离线复核的浏览器测试
+
+在 `jobfit-frontend` 目录运行 `pnpm test:review`。需要上面的浏览器环境与 Python 3.11+，也可用 `JOBFIT_PYTHON` 指定解释器路径。无需启动 Java、数据库或本机检索服务。
+
+[离线用例](../jobfit-frontend/tests/review/offline.spec.ts) 固定使用仓库的虚构岗位，由 Python 生成复核页。Playwright 在无网络连接的独立浏览器环境执行以下检查。
+
+1. 按键判断，下载草稿，重载页面后重新导入，清除与补评后导出完整标注，让 Python 验证结果并打开离线对照页。
+2. 在窄屏尝试不匹配的候选深度，再分别取消和确认导入兼容的草稿，核对页面当前判断与总进度。
+3. 检查不足五条的查询结果显示空位，并确认来源职类实验不展示人工分级对照。
+
+生成的草稿与标注使用 `synthetic-` 文件名前缀，放在忽略的 `test-results/review` 目录，不读取人工复核文件。
+
 ## 运行打包版的独立检查
 
 参见 [Selenium 与 JMeter 使用说明](../qa/README.md)。测试运行器为每次执行创建新的 H2 文件库，在回环地址上运行打包版，保存浏览器截图、JTL 原始数据和按场景汇总的性能指标。
