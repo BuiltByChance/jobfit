@@ -1,6 +1,12 @@
 @echo off
 setlocal
 pushd "%~dp0" || exit /b 1
+set "WEB_TARGET=web"
+set "WEB_PROFILES=web"
+if /i "%~1"=="tour" (
+  set "WEB_TARGET=tour"
+  set "WEB_PROFILES=web,tour"
+)
 rem Reuse optional project caches when present. A fresh clone uses normal package manager defaults.
 if exist "work\pnpm\" set "PNPM_HOME=%CD%\work\pnpm"
 if exist "work\store\" set "PNPM_CONFIG_STORE_DIR=%CD%\work\store"
@@ -16,13 +22,13 @@ if errorlevel 1 goto failed
 if not exist "dist\index.html" goto failed
 cd /d "..\jobfit-backend" || goto failed
 if defined MVN_LOCAL (
-  call mvn -B -ntp -Pweb clean package "%MVN_LOCAL%"
+  call mvn -B -ntp -P%WEB_PROFILES% clean package "%MVN_LOCAL%"
 ) else (
-  call mvn -B -ntp -Pweb clean package
+  call mvn -B -ntp -P%WEB_PROFILES% clean package
 )
 if errorlevel 1 goto failed
-if not exist "target\web\jobfit.jar" goto failed
-echo Built jobfit-backend\target\web\jobfit.jar
+if not exist "target\%WEB_TARGET%\jobfit.jar" goto failed
+echo Built jobfit-backend\target\%WEB_TARGET%\jobfit.jar
 popd
 exit /b 0
 :failed

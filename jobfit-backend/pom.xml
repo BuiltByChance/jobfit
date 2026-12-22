@@ -128,5 +128,12 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Activate after web to leave the JAR of a running preview untouched. -->
+        <profile>
+            <id>tour</id>
+            <build>
+                <directory>${project.basedir}/target/tour</directory>
+            </build>
+        </profile>
     </profiles>
 </project>

@@ -29,8 +29,11 @@
 | 在独立演示库里同时启动 Web 和本机岗位检索 | `.\Start-JobFitLab.cmd` |
 | 只用虚构样本预览多城市岗位 | `.\Start-JobFitLab.cmd demo` |
 | 更新源码后重新构建，先停止正在运行的打包版 | `.\Build-JobFit.cmd` |
+| 另建视频演示版，保持正在运行的普通 JAR 不变 | `.\Build-JobFit.cmd tour` |
 
 普通演示库保存在 `jobfit-backend/.jobfit/`。视频演示用独立的内存库，重启后恢复初始样例。在空目录中直接用 Java 运行打包版也可以体验，数据库会保存在启动目录的 `.jobfit/`。只运行已有的打包版时无需 Node.js 和 Maven。
+
+视频入口优先使用 `jobfit-backend/target/tour/jobfit.jar`，其次是普通的 `target/web/jobfit.jar`。两个包都不存在时会自动构建独立演示版。已有独立演示版时，更新它请先关闭 18084 的演示窗口，再运行 `.\Build-JobFit.cmd tour`。普通构建和演示构建共用前端构建目录，请依次执行。
 
 ### 其他系统或分开构建
 
