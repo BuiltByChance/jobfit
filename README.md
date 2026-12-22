@@ -4,6 +4,8 @@
 
 ![演示库中的虚构岗位与技能匹配结果](docs/sample-workspace.png)
 
+[两分钟功能演示](docs/jobfit-tour.mp4) · [跟着视频操作](demo/tour/) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt)
+
 第一次尝试可以搜索 `云帆 Java`，对比示例简历和副本的分数。[匹配演示](#试一次可复现的匹配) · [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [测试与复现](docs/testing.md)
 
 ## 第一次运行
@@ -18,12 +20,13 @@
 | --- | --- |
 | 启动，检测到 MySQL 配置时优先使用 MySQL | `.\Start-JobFit.cmd` |
 | 显式使用 H2 演示库 | `.\Start-JobFit.cmd demo` |
+| 复现视频中的三个岗位，关闭后清空演示库 | `.\Start-JobFitTour.cmd`，打开 [18084 演示页](http://127.0.0.1:18084/) |
 | 使用已配置的 MySQL 开发库 | `.\Start-JobFit.cmd mysql` |
 | 在独立演示库里同时启动 Web 和本机岗位检索 | `.\Start-JobFitLab.cmd` |
 | 只用虚构样本预览多城市岗位 | `.\Start-JobFitLab.cmd demo` |
 | 更新源码后重新构建，先停止正在运行的打包版 | `.\Build-JobFit.cmd` |
 
-演示库保存在 `jobfit-backend/.jobfit/`。在空目录中直接用 Java 运行打包版也可以体验，数据库会保存在启动目录的 `.jobfit/`。只运行已有的打包版时无需 Node.js 和 Maven。
+普通演示库保存在 `jobfit-backend/.jobfit/`。视频演示用独立的内存库，重启后恢复初始样例。在空目录中直接用 Java 运行打包版也可以体验，数据库会保存在启动目录的 `.jobfit/`。只运行已有的打包版时无需 Node.js 和 Maven。
 
 ### 其他系统或分开构建
 

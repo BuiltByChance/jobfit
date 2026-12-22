@@ -1,0 +1,8 @@
+演示用虚构经历
+
+课程项目 · 预约服务
+使用 Java、Spring Boot 和 MySQL 开发预约查询接口。
+负责 Docker 容器部署并编写启动说明。
+尚未使用 Kubernetes。
+
+本文件仅供 JobFit 本地解析和技能确认演示。
