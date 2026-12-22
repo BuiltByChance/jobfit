@@ -9,7 +9,7 @@ from .search import Index, MODELS, PAIRED_MODELS
 from .evaluate import evaluate
 from .report import render
 from .replay import freeze_pool, replay
-from .review import create_pool, read_json, render_pool
+from .review import create_pool, create_supplement, read_json, render_pool
 from .server import serve
 from .study import freeze, study
 
@@ -42,22 +42,26 @@ def search(args):
 
 def run_experiment(args):
     human = args.command == "replay"
-    if args.features and (args.topics or args.save_features):
-        raise ValueError("重算使用文件中的固定查询，无需 --topics 或 --save-features")
+    supplement = getattr(args, "supplement", None)
+    if args.features and (args.topics or args.save_features or supplement
+                          or getattr(args, "include_bm25", False)):
+        raise ValueError("重算只使用数值文件中已有的查询、标注和算法")
     if human and args.file and not args.topics:
         raise ValueError("导出人工复核特征需要 --topics 指向已完成的复核文件")
     topics = args.topics or EXAMPLES.with_name("families.json")
-    paths = {p.resolve() for p in (args.file, args.features, topics) if p}
+    paths = {p.resolve() for p in (args.file, args.features, topics, supplement) if p}
     for output, suffix in ((args.save_features, ".json"), (args.json, ".json"), (args.html, ".html")):
         if output is None:
             continue
-        if output.suffix.lower() != suffix or output.resolve() in paths:
+        if (output.suffix.lower() != suffix or output.resolve() in paths
+                or output.exists() and any(p.exists() and output.samefile(p) for p in paths)):
             raise ValueError(f"请指定独立的 {suffix} 输出文件")
         paths.add(output.resolve())
     if args.features:
         counts = read_json(args.features)
     elif human:
-        counts = freeze_pool(args.file, topics, sample=args.file.resolve() == EXAMPLES.resolve())
+        counts = freeze_pool(args.file, topics, sample=args.file.resolve() == EXAMPLES.resolve(),
+                             include_bm25=args.include_bm25, supplement=supplement)
     else:
         counts = freeze(args.file, topics)
     result = replay(counts, args.k) if human else study(counts, args.k)
@@ -110,6 +114,11 @@ def main():
     review.add_argument("--depth", type=int, default=5)
     review.add_argument("--seed", type=int, default=42)
     review.add_argument("--out", type=Path, required=True)
+    extra = commands.add_parser("supplement", help="只复核普通 BM25 新增的候选")
+    extra.add_argument("--file", type=Path, default=EXAMPLES)
+    extra.add_argument("--topics", type=Path, required=True, help="已完成的原始双模型复核导出")
+    extra.add_argument("--seed", type=int, default=42)
+    extra.add_argument("--out", type=Path, required=True, help="新的补充复核网页")
     compare = commands.add_parser("evaluate", help="对照两种排序的前 k 条结果")
     compare.add_argument("--file", type=Path, default=EXAMPLES)
     compare.add_argument("--topics", type=Path)
@@ -127,6 +136,10 @@ def main():
         inputs.add_argument("--file", type=Path, help="原始岗位 JSONL 文件")
         inputs.add_argument("--features", type=Path, help="从已导出的数值特征重算")
         experiment.add_argument("--topics", type=Path, help=hint)
+        if command == "replay":
+            experiment.add_argument("--include-bm25", action="store_true",
+                                    help="原复核已覆盖全部候选时加算普通 BM25")
+            experiment.add_argument("--supplement", type=Path, help="用完整补评文件加入普通 BM25")
         experiment.add_argument("--save-features", type=Path, help="保存查询词频和长度等数值")
         experiment.add_argument("--k", type=int, default=5, help="保留每种模型前 k 名的详细证据")
         experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
@@ -146,6 +159,19 @@ def main():
             serve(args.file, args.file.resolve() == EXAMPLES.resolve(), args.port)
         elif args.command in ("study", "replay"):
             run_experiment(args)
+        elif args.command == "supplement":
+            if args.out.suffix.lower() != ".html" or args.out.exists():
+                raise ValueError("请为补充复核指定新的 .html 文件，以免覆盖原页")
+            pool = create_supplement(args.file, args.topics, args.seed)
+            if pool is None:
+                print("全部候选均已复核，无需新页面。可用 replay --include-bm25 复算。")
+                return
+            pool["sample"] = args.file.resolve() == EXAMPLES.resolve()
+            with args.out.open("x", encoding="utf-8", newline="\n") as dest:
+                dest.write(render_pool(pool))
+            pairs = sum(len(t["ids"]) for t in pool["topics"])
+            print(f"新增 {len(pool['topics'])} 组，共 {pairs} 项。原有判断保留。")
+            print("补充页含岗位正文，请保留在本机。", args.out)
         elif args.command == "review":
             if (args.out.suffix.lower() != ".html" or
                     args.out.resolve() in (args.file.resolve(), args.topics.resolve())):

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 
 const cwd = resolve(process.cwd(), '../jobfit-retrieval')
 const python = process.env.JOBFIT_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
-function command(command: 'review' | 'evaluate' | 'replay', ...args: string[]) {
+function command(command: 'review' | 'evaluate' | 'replay' | 'supplement', ...args: string[]) {
   // Always use the repository's synthetic records, even when a private index exists.
   execFileSync(
     python,
@@ -45,11 +45,12 @@ async function openReview(page: Page, info: TestInfo, depth = 2) {
   expect(total).toBeLessThanOrEqual(depth * 4)
   return total
 }
-async function save(page: Page, info: TestInfo, draft: boolean) {
+async function save(page: Page, info: TestInfo, draft: boolean, extra = false) {
   const download = page.waitForEvent('download')
   await page.locator(draft ? '#save' : '#finish').click()
   const item = await download
-  expect(item.suggestedFilename()).toBe(draft ? 'jobfit-draft.json' : 'jobfit-grades.json')
+  const base = draft ? 'jobfit-draft' : 'jobfit-grades'
+  expect(item.suggestedFilename()).toBe(base + (extra ? '-extra.json' : '.json'))
   const file = info.outputPath('synthetic-' + item.suggestedFilename())
   await item.saveAs(file)
   return file
@@ -159,6 +160,48 @@ test('只用数值文件复算，在窄屏查看逐词贡献并保持当前名�
   await page.locator('#stats button').last().click()
   await expect(button).toHaveAttribute('aria-pressed', 'true')
   await expect(detail.locator('.explain')).toContainText(hit.evidence[0].token)
+  await checkWidth(page)
+})
+
+test('单独补评新增候选，复算三种排序并切换差值基准', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const primary = info.outputPath('虚构复核.html')
+  const supplement = info.outputPath('新增候选.html')
+  const result = info.outputPath('三种排序.html')
+  command('review', '--seed', '39', '--out', primary)
+  await page.goto(pathToFileURL(primary).href)
+  const total = Number((await page.locator('#count').innerText()).match(/\/ (\d+)/)?.[1])
+  for (let i = 0; i < total; i++) {
+    await page.keyboard.press('1')
+    if (i + 1 < total) await page.keyboard.press('ArrowRight')
+  }
+  const original = await save(page, info, false)
+  command('supplement', '--topics', original, '--out', supplement)
+  await page.goto(pathToFileURL(supplement).href)
+  await expect(page.locator('h1')).toHaveText('补充复核 · 2 项')
+  await expect(page.locator('body')).not.toContainText(/BM25|TF-IDF/)
+  await page.locator('#file').setInputFiles(original)
+  await expect(page.locator('#status')).toContainText('当前进度已保留')
+  await page.keyboard.press('2')
+  const draft = await save(page, info, true, true)
+  await page.reload()
+  await page.locator('#file').setInputFiles(draft)
+  await expect(page.locator('#count')).toHaveText('1 / 2 已评')
+  await page.keyboard.press('0')
+  const extra = await save(page, info, false, true)
+  expect(JSON.parse(readFileSync(extra, 'utf8')).schema).toBe('jobfit-supplement-v1')
+  command('replay', '--topics', original, '--supplement', extra, '--html', result)
+  await page.goto(pathToFileURL(result).href)
+  await expect(page.locator('#caveat')).toContainText('沿用原有 ' + total + ' 项判断，新增 2 项')
+  await expect(page.locator('#criteria table').first().locator('tbody tr')).toHaveCount(3)
+  const topic = page.locator('#rows details').first()
+  await topic.locator('summary').click()
+  await topic.locator('[data-key="bm251"]').click()
+  await expect(topic.locator('.explain')).toContainText('BM25 第 2 名')
+  await page.locator('#basis').selectOption('bm25,bm25f')
+  await expect(page.locator('#difference')).toContainText('BM25F 减去 BM25')
+  await expect(topic.locator('[data-key="bm251"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(topic.locator('.ranking')).toHaveCount(4)
   await checkWidth(page)
 })
 

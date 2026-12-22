@@ -10,20 +10,28 @@ from pathlib import Path
 from .corpus import load
 from .evaluate import score_row, summarize
 from .features import checksum, natural, query_terms, restore_index, vocabulary
-from .review import check_export, digest, read_json, topic_fields
-from .search import FIELDS, PAIRED_MODELS, Index, PostingIndex, postings
+from .review import check_export, digest, merge_supplement, read_json, topic_fields
+from .search import FIELDS, MODELS, PAIRED_MODELS, Index, PostingIndex, postings
 
 SCHEMA = "jobfit-pool-counts-v1"
+EXPANDED = "jobfit-expanded-counts-v1"
 DIGESTS = ("corpus_sha256", "topics_sha256", "pool_sha256")
 
 
-def freeze_pool(path: Path, answers: Path, *, sample: bool = False) -> dict:
+def freeze_pool(path: Path, answers: Path, *, sample: bool = False,
+                include_bm25: bool = False, supplement: Path | None = None) -> dict:
     payload = read_json(answers)
     if not isinstance(payload, dict):
         raise ValueError("需要完整的复核导出文件")
     corpus = digest(path)
     index = Index(load(path))
     checked = check_export(payload, index, corpus, 1)
+    expanded = include_bm25 or supplement is not None
+    if expanded:
+        extra = read_json(supplement) if supplement else None
+        if supplement and not isinstance(extra, dict):
+            raise ValueError("补充复核文件格式无效")
+        checked, added = merge_supplement(index, payload, checked, extra)
     # Build norms in original input order, then renumber by ascending ID. This
     # preserves both floating-point sums and the original tie-breaker.
     order = sorted(range(len(index.jobs)), key=lambda i: index.jobs[i].id)
@@ -39,18 +47,28 @@ def freeze_pool(path: Path, answers: Path, *, sample: bool = False) -> dict:
             "corpus_sha256": corpus, "topics_sha256": digest(answers),
             "pool_sha256": payload["pool_sha256"], "docs": docs, "topics": topics,
             "postings": counts}
+    if expanded:
+        data.update(schema=EXPANDED, added=added,
+                    supplement_sha256=digest(supplement) if supplement else None)
     return {**data, "feature_sha256": checksum(data)}
 
 
 def restore_pool(data: dict) -> PostingIndex:
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+    if not isinstance(data, dict) or data.get("schema") not in (SCHEMA, EXPANDED):
         raise ValueError("需要基于人工复核的全字段数值文件")
     content = {k: v for k, v in data.items() if k != "feature_sha256"}
     keys = {"schema", "sample", "source", "depth", *DIGESTS, "docs", "topics", "postings"}
+    if data["schema"] == EXPANDED:
+        keys.update(("added", "supplement_sha256"))
     if content.keys() != keys or data.get("feature_sha256") != checksum(content):
         raise ValueError("特征文件不完整或摘要不符")
     if not all(isinstance(data[k], str) and re.fullmatch("[0-9a-f]{64}", data[k]) for k in DIGESTS):
         raise ValueError("输入摘要格式不正确")
+    if data["schema"] == EXPANDED:
+        added, sha = data["added"], data["supplement_sha256"]
+        if (not natural(added) or (added == 0 and sha is not None)
+                or (added and (not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{64}", sha)))):
+            raise ValueError("补评数量或输入摘要无效")
     docs = data["docs"]
     if (type(data["sample"]) is not bool or not natural(data["depth"], 100) or not data["depth"]
             or not isinstance(docs, list) or not docs or not natural(data["source"])
@@ -89,14 +107,16 @@ def checked_grades(rows: list, expected: set[int]) -> dict[int, int]:
     return grades
 
 
-def replay_topic(index: PostingIndex, topic: dict, depth: int, k: int) -> dict:
+def replay_topic(index: PostingIndex, topic: dict, depth: int, k: int, models: tuple) -> dict:
     terms = query_terms(topic["query"])
     # Score the complete index first. The grades play no part in selecting hits.
-    scores = {m: index.score(terms, m) for m in PAIRED_MODELS}
+    scores = {m: index.score(terms, m) for m in models}
     orders = {m: sorted(s, key=lambda i: (-s[i], i))[:depth] for m, (s, _, _) in scores.items()}
     grades = checked_grades(topic["grades"], set().union(*orders.values()))
     ranked = {m: [grades[i] for i in ids[:k]] for m, ids in orders.items()}
     row = score_row(topic["name"], topic["query"], list(grades.values()), ranked, k)
+    if "bm25" in models:
+        row["added"] = len(set(orders["bm25"]).difference(*(orders[m] for m in PAIRED_MODELS)))
     selected = {i: {} for order in orders.values() for i in order[:k]}
     for term in terms:
         for i, *tf in postings(index.inverted[term]):
@@ -117,9 +137,14 @@ def replay(data: dict, k: int = 5) -> dict:
     index = restore_pool(data)
     if not natural(k, data["depth"]) or not k:
         raise ValueError("k 必须为正整数且不能超过复核深度")
-    rows = [replay_topic(index, t, data["depth"], k) for t in data["topics"]]
+    models = MODELS if data["schema"] == EXPANDED else PAIRED_MODELS
+    rows = [replay_topic(index, t, data["depth"], k, models) for t in data["topics"]]
     metadata = {key: data[key] for key in (*DIGESTS, "feature_sha256", "depth", "source", "sample")}
+    if "bm25" in models:
+        if data["added"] != sum(row["added"] for row in rows):
+            raise ValueError("补评数量与重排后的新增候选数量不一致")
+        metadata.update(added=data["added"], supplement_sha256=data["supplement_sha256"])
     return {**metadata, "mode": "pool", "k": k, "documents": data["source"], "conflicts": 0,
             "assessed": sum(len(t["grades"]) for t in data["topics"]),
             "zero_topics": sum(row["positives"] == 0 for row in rows),
-            "topics": rows, **summarize(rows)}
+            "topics": rows, **summarize(rows, models)}

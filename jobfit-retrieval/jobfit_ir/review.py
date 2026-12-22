@@ -11,6 +11,7 @@ from .corpus import load
 from .search import Index, PAIRED_MODELS
 
 SCHEMA = "jobfit-pool-v1"
+EXTRA_SCHEMA = "jobfit-supplement-v1"
 
 
 def read_json(path: Path):
@@ -71,6 +72,11 @@ def create_pool(path: Path, topics: Path, depth: int, seed: int) -> dict:
     corpus = digest(path)
     index = Index(load(path))
     groups = [candidates(index, t, depth) for t in queries]
+    return make_page(SCHEMA, corpus, depth, queries, groups, seed,
+                     signature(corpus, depth, queries, groups))
+
+
+def make_page(schema, corpus, depth, queries, groups, seed, pool_digest):
     rng = random.Random(seed)
     records, prepared = {}, []
     for t, group in zip(queries, groups, strict=True):
@@ -83,13 +89,14 @@ def create_pool(path: Path, topics: Path, depth: int, seed: int) -> dict:
                 records[key] = {name: getattr(j, name) for name in (
                     "title", "company", "cities", "kind", "degree", "skills", "duties", "requirements"
                 )}
-    return {"schema": SCHEMA, "depth": depth, "corpus_sha256": corpus,
-            "pool_sha256": signature(corpus, depth, queries, groups),
+    return {"schema": schema, "depth": depth, "corpus_sha256": corpus,
+            "pool_sha256": pool_digest,
             "topics": prepared, "records": records}
 
 
 def check_export(payload: dict, index: Index, corpus: str, k: int) -> list[dict]:
-    if payload.get("schema") != SCHEMA or payload.get("state") != "complete":
+    if (not isinstance(payload, dict) or payload.get("schema") != SCHEMA
+            or payload.get("state") != "complete"):
         raise ValueError("请导入已完成的复核结果，草稿不能用于评测")
     if payload.get("corpus_sha256") != corpus:
         raise ValueError("复核结果和岗位文件不属于同一份语料")
@@ -100,8 +107,12 @@ def check_export(payload: dict, index: Index, corpus: str, k: int) -> list[dict]
     groups = [candidates(index, t, depth) for t in queries]
     if signature(corpus, depth, queries, groups) != payload.get("pool_sha256"):
         raise ValueError("主题、意图或候选集合有变，请重新生成复核页")
+    return validate_grades(queries, payload["topics"], groups)
+
+
+def validate_grades(queries, items, groups):
     checked = []
-    for t, item, group in zip(queries, payload["topics"], groups, strict=True):
+    for t, item, group in zip(queries, items, groups, strict=True):
         grades = item.get("grades")
         if not isinstance(grades, dict) or grades.keys() != group.keys():
             raise ValueError(f"主题「{t['name']}」存在漏评或额外的岗位")
@@ -109,6 +120,60 @@ def check_export(payload: dict, index: Index, corpus: str, k: int) -> list[dict]
             raise ValueError("相关性等级只能是整数 0、1、2")
         checked.append({**t, "grades": grades})
     return checked
+
+
+def additional_candidates(index: Index, checked: list[dict], depth: int):
+    """Set difference per query, never by title, body, or other topics' grades."""
+    queries, groups = [], []
+    for topic in checked:
+        hits = index.search(topic["query"], model="bm25", limit=depth, collapse=False).hits
+        new = {h.job.id: h.job for h in hits if h.job.id not in topic["grades"]}
+        if new:
+            queries.append({key: topic[key] for key in ("name", "query", "intent")})
+            groups.append(new)
+    return queries, groups
+
+
+def extra_signature(parent, queries, groups):
+    # Tie the extra tasks to the initial pool. A later correction to an original
+    # grade does not change which extra candidates need review.
+    subset = signature(parent["corpus_sha256"], parent["depth"], queries, groups)
+    binding = f"{EXTRA_SCHEMA}/{parent['pool_sha256']}/{subset}"
+    return hashlib.sha256(binding.encode("ascii")).hexdigest()
+
+
+def create_supplement(path: Path, answers: Path, seed: int) -> dict | None:
+    parent = read_json(answers)
+    corpus = digest(path)
+    index = Index(load(path))
+    checked = check_export(parent, index, corpus, 1)
+    queries, groups = additional_candidates(index, checked, parent["depth"])
+    if not groups:
+        return None
+    return make_page(EXTRA_SCHEMA, corpus, parent["depth"], queries, groups, seed,
+                     extra_signature(parent, queries, groups))
+
+
+def merge_supplement(index: Index, parent: dict, checked: list[dict], extra: dict | None):
+    """Keep the original answers intact. A complete, disjoint supplement is required."""
+    queries, groups = additional_candidates(index, checked, parent["depth"])
+    count = sum(map(len, groups))
+    if not groups:
+        if extra is not None:
+            raise ValueError("原有复核已覆盖全部候选，请移除额外标注")
+        return checked, 0
+    if extra is None:
+        raise ValueError(f"还有 {count} 项未评，请先用 supplement 生成补充复核页")
+    if (not isinstance(extra, dict) or extra.get("schema") != EXTRA_SCHEMA
+            or extra.get("state") != "complete" or type(extra.get("depth")) is not int
+            or extra["depth"] != parent["depth"] or extra.get("corpus_sha256") != parent["corpus_sha256"]
+            or extra.get("pool_sha256") != extra_signature(parent, queries, groups)
+            or topic_fields(extra.get("topics")) != queries):
+        raise ValueError("需要与原候选、查询和深度一致的完整补充复核文件")
+    additional = validate_grades(queries, extra["topics"], groups)
+    by_name = {t["name"]: t["grades"] for t in additional}
+    merged = [{**t, "grades": {**t["grades"], **by_name.get(t["name"], {})}} for t in checked]
+    return merged, count
 
 
 def render_pool(pool: dict) -> str:

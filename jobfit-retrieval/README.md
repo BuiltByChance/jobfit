@@ -141,6 +141,25 @@ python -m jobfit_ir replay --features ../data/private/review-counts.json --k 5 -
 
 `replay` 使用全字段和逐项判断，`study` 使用去重后的正文和来源职类。两项实验的输入、标注和检索范围不同，各自单独解读。
 
+### 可选补评与普通 BM25
+
+要在同一批人工判断上比较三种排序，可以沿用双模型实验。先把原始完整导出和岗位文件放在本机。以下命令默认在 `jobfit-retrieval` 下运行。
+
+```sh
+python -m jobfit_ir supplement --file ../data/private/tech.jsonl --topics ../data/private/jobfit-grades.json --out ../data/private/extra.html
+```
+
+程序首先验证原始复核文件。对每个查询，它按原深度取普通 BM25 的结果，剔除该查询在 TF-IDF 余弦和 BM25F 中已评过的编号。新页面仅有剩余候选，不显示算法、原判断或排名。即使两份正文相同也按各自的岗位编号处理。已有页面不会被覆盖。
+
+如果程序提示无需补评，直接用下一条命令，将 `--supplement` 及其文件路径换成 `--include-bm25`。否则打开新页面，沿用原判断标准，保存完整的 `jobfit-grades-extra.json` 到本机。补充草稿 `jobfit-draft-extra.json` 只能在对应补充页恢复。
+
+```sh
+python -m jobfit_ir replay --file ../data/private/tech.jsonl --topics ../data/private/jobfit-grades.json --supplement ../data/private/jobfit-grades-extra.json --save-features ../data/private/three-counts.json --html ../data/private/three.html --json ../data/private/three.json
+python -m jobfit_ir replay --features ../data/private/three-counts.json --k 3
+```
+
+工具检查补充页是否来自相同语料、查询、意图、原候选范围及深度。原判断不变，任何缺失、重复或额外标注都会阻止评测。保留原两种算法的名次及检索分数。三种算法共用扩展候选中的理想排序，新增高等级岗位可能改变 nDCG 的分母。结果页可切换差值基准。若补评前已看过第一轮评测，分析时应说明这一点。
+
 ## 用自己的快照做实验
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。

@@ -434,6 +434,7 @@
       const el = (id) => document.getElementById(id)
       const pool = JSON.parse(el('pool').textContent)
       const { schema, depth, corpus_sha256, pool_sha256, topics, records } = pool
+      const supplement = schema === 'jobfit-supplement-v1'
       const labels = ['不相关', '部分相关', '高度相关']
       const buttons = Array.from(document.querySelectorAll('.ratings button'))
       const items = topics.flatMap((t, i) => t.ids.map((id, j) => ({ i, j, id })))
@@ -556,7 +557,8 @@
         )
         const a = document.createElement('a')
         a.href = url
-        a.download = state === 'complete' ? 'jobfit-grades.json' : 'jobfit-draft.json'
+        const name = state === 'complete' ? 'jobfit-grades' : 'jobfit-draft'
+        a.download = name + (supplement ? '-extra.json' : '.json')
         document.body.append(a)
         a.click()
         a.remove()
@@ -664,6 +666,14 @@
       })
       if (matchMedia('(max-width:850px)').matches) document.querySelector('details').open = false
       if (pool.sample) el('tag').textContent = '虚构样本 · 离线复核'
+      if (supplement) {
+        const heading = document.querySelector('h1')
+        document.title = 'JobFit · 补充复核'
+        heading.textContent = '补充复核 · ' + items.length + ' 项'
+        heading.nextElementSibling.textContent =
+          '这里只列出原复核范围以外的查询与岗位组合。沿用原来的判断标准，单独保存补充结果。原有分数不会变动。'
+        el('finish').textContent = '导出补评'
+      }
       show(0, false)
     </script>
   </body>

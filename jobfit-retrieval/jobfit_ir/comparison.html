@@ -26,7 +26,16 @@
     button:hover{border-color:var(--blue)}
     button strong{font-size:16px}
     .value{font-size:23px;line-height:1.5;font-variant-numeric:tabular-nums;font-weight:700;margin:6px 0 0;justify-content:flex-start;gap:18px}
-    .cosine{color:var(--blue)}.bm25f{color:var(--green)}
+    .cosine{color:var(--blue)}.bm25f{color:var(--green)}.bm25{color:#8c4f02}
+    #basis{font:inherit;color:inherit;background:#fff;border:1px solid #b8c4da;border-radius:6px;padding:4px;max-width:100%}
+    #comparison{font-size:14px;margin:12px 0}
+    .three .value{font-size:19px;gap:10px;flex-wrap:wrap}
+    .three .stats button{padding:14px}
+    .three .legend{gap:14px;flex-wrap:wrap}
+    @media(max-width:900px){.three .stats{grid-template-columns:minmax(0,1fr);gap:8px}
+      .three .stats button{display:flex;align-items:center;justify-content:space-between;padding:10px;flex-wrap:wrap}
+      .three .value{font-size:17px;margin:0}.three .stats small{display:none}}
+    @media(max-width:430px){.three .value{font-size:15px;gap:7px}.three .value span::before{margin-right:3px;width:7px;height:7px}}
     .value span::before,.legend span::before{content:"";display:inline-block;vertical-align:middle;margin-right:7px;width:9px;height:9px;background:currentColor;border-radius:2px}
     section,aside{padding:22px 26px;margin-top:16px}
     .heading{flex-wrap:wrap}
@@ -86,6 +95,7 @@
       .bar{gap:3px;font-size:12px}.diff{font-size:12px}.bar span{min-width:34px}
       .badge{font-size:12px}.heading{gap:5px}
     }
+    @media(max-width:380px){.ranking b{flex-basis:100%}.ranking .chip{min-width:35px}.detail{padding:10px}.explain{padding:10px}}
     @media print{body{background:white} main{width:100%;padding:0} .stats{grid-template-columns:repeat(3,1fr)}section,aside{padding:14px}
       .row{padding:5px 0} .bar i b{print-color-adjust:exact}details{break-inside:avoid}}
   </style>
@@ -99,11 +109,18 @@
     <section>
       <div class="heading">
         <h2 id="active"></h2>
-        <div class="legend"><span class="cosine">TF-IDF 余弦</span><span class="bm25f">BM25F</span></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div id="comparison" hidden>
+        <label for="basis">右侧差值　</label><select id="basis">
+          <option value="cosine,bm25f">BM25F 减去 TF-IDF 余弦</option>
+          <option value="bm25,bm25f">BM25F 减去 BM25</option>
+          <option value="cosine,bm25">BM25 减去 TF-IDF 余弦</option>
+        </select>
       </div>
       <p id="guide" aria-live="polite"></p>
       <div id="rows"></div>
-      <p class="muted key">差值按 BM25F 减去 TF-IDF 余弦计算。展开主题可核对查询词和各个名次的相关性。</p>
+      <p class="muted key"><span id="difference"></span>展开主题可核对查询词和各个名次的相关性。</p>
     </section>
     <section id="threshold" hidden>
       <h2>如果只把 2 分算作相关，会有什么变化？</h2>
@@ -125,12 +142,13 @@
     <aside>
       <h2>怎么看这次对照</h2>
       <p id="caveat"></p>
-      <p>每个主题权重相同。两个算法使用相同分词、候选集和查询。指标只衡量这组查询的检索排序，不能推算简历匹配度或录用机会。</p>
+      <p>每个主题权重相同。各算法使用相同分词、候选集和查询。指标只衡量这组查询的检索排序，不能推算简历匹配度或录用机会。</p>
       <details class="key">
         <summary>复核输入文件</summary>
         <p>以下为 SHA-256 摘要。此页未包含原始岗位编号、公司名称字段或岗位正文。</p>
         <span>语料</span><code id="corpus"></code><span>查询与标注</span><code id="topics"></code>
         <div id="feature" hidden><span>复算数据</span><code></code></div>
+        <div id="supplement" hidden><span>补充标注</span><code></code></div>
       </details>
     </aside>
   </main>
@@ -140,8 +158,10 @@
     const data = JSON.parse(byId("data").textContent)
     const mode = data.mode === "proxy"
     const k = data.k
-    const models = ["cosine", "bm25f"]
-    const names = ["TF-IDF", "BM25F"]
+    const extended = Boolean(data.mean.bm25)
+    const models = extended ? ["cosine", "bm25", "bm25f"] : ["cosine", "bm25f"]
+    const names = extended ? ["TF-IDF", "BM25", "BM25F"] : ["TF-IDF", "BM25F"]
+    const labels = names.map(n => n === "TF-IDF" ? "TF-IDF 余弦" : n)
     const metrics = {
       precision: ["P@" + k, "前 " + k + " 条中，相关岗位所占的比例。缺少的名次按不相关处理。"],
       ndcg: ["nDCG@" + k, "越相关的岗位越靠前，得分越高。1 表示达到这组标注下的理想排序。"],
@@ -156,6 +176,15 @@
       parent.append(el)
       return el
     }
+    models.forEach((m, i) => put(byId("legend"), "span", labels[i], m))
+    if (extended) {
+      document.body.classList.add("three")
+      byId("comparison").hidden = false
+      if (data.supplement_sha256) {
+        byId("supplement").hidden = false
+        byId("supplement").querySelector("code").textContent = data.supplement_sha256
+      }
+    }
     byId("mode").textContent = mode ? "来源职类 · 代理评测" : "指定标注 · 离线评测"
     byId("scope").textContent = count(data.source) + " 条输入记录，" + count(data.documents) +
       " 条进入对照。共 " + data.topics.length + " 个查询主题，每组取前 " + k + " 条。"
@@ -165,9 +194,13 @@
       "使用指定的分级标注，未列出的岗位按 0 处理。仓库自带的虚构样本和示范标注仅用于验证流程。"
     if (data.mode === "pool") {
       byId("mode").textContent = "候选复核 · 离线评测"
-      byId("caveat").textContent = "每个查询合并两种排序的前 " + data.depth +
+      byId("caveat").textContent = "每个查询合并 " + models.length + " 种排序的前 " + data.depth +
         " 条结果，共复核 " + data.assessed + " 个查询与岗位组合。池外的相关性未知，理想排序仅参考已复核的记录。" +
         "其中 " + data.zero_topics + " 组没有相关岗位，这些组的三项指标均按 0 纳入平均值。"
+      if (extended) {
+        byId("caveat").textContent += "沿用原有 " + (data.assessed-data.added) + " 项判断，新增 " +
+          data.added + " 项。三种排序共用扩展后的理想排序，nDCG 可能与原双模型实验不同。"
+      }
     }
     if (data.sample) {
       byId("mode").textContent = "虚构样本 · " + (mode ? "职类代理" : data.mode === "pool" ? "候选复核" : "指定标注")
@@ -220,14 +253,19 @@
     function explain(detail, t, model, rank) {
       const i = models.indexOf(model)
       const hit = t[model].hits[rank]
-      const other = t[models[1-i]].hits.findIndex(h => h.doc === hit.doc)
+      const others = models.flatMap((m,j) => {
+        if (i === j) return []
+        const r = t[m].hits.findIndex(h => h.doc === hit.doc)
+        return [names[j] + (r < 0 ? " 未进前 " + k + " 名" : " 第 " + (r + 1) + " 名")]
+      })
       selected.set(t.name, [model, rank])
       for (const b of detail.querySelectorAll("button.chip"))
         b.setAttribute("aria-pressed", String(b.dataset.key === model + rank))
       const panel = detail.querySelector(".explain")
       panel.replaceChildren()
-      put(panel, "strong", names[i] + " 第 " + (rank + 1) + " 名 · 第 " + hit.doc + " 行 · 人工 " + t[model].rank_grades[rank] + " 分")
-      put(panel, "p", names[1-i] + (other < 0 ? " 未进前 " + k + " 名" : " 第 " + (other + 1) + " 名") +
+      put(panel, "strong", names[i] + " 第 " + (rank + 1) + " 名 · 第 " + hit.doc + " 行 · " +
+        (data.sample ? "示例 " : "人工 ") + t[model].rank_grades[rank] + " 分")
+      put(panel, "p", others.join("，") +
         "。以下各词贡献相加，得到本次检索得分 " + hit.score.toFixed(6) + "。")
       for (const part of hit.evidence) {
         const line = put(panel, "div", "", "term")
@@ -264,11 +302,14 @@
       put(button,"strong",label)
       const values = put(button, "div", "", "value")
       models.forEach(m => put(values, "span", fmt(data.mean[m][key]), m))
-      put(button, "small", "TF-IDF 余弦　 /　 BM25F")
-      button.setAttribute("aria-label", label + "，余弦 " + fmt(data.mean.cosine[key]) + "，BM25F " + fmt(data.mean.bm25f[key]))
+      put(button, "small", labels.join("　/　"))
+      button.setAttribute("aria-label", label + "，" + models.map((m,i)=>labels[i] + " " + fmt(data.mean[m][key])).join("，"))
       button.onclick = () => show(key)
     }
     function show(key) {
+      const [before, after] = byId("basis").value.split(",")
+      byId("difference").textContent = "差值按 " + byId("basis").selectedOptions[0].textContent + " 计算。"
+      byId("basis").onchange = () => show(key)
       Object.entries(buttons).forEach(([k, b]) => b.setAttribute("aria-pressed", k === key))
       const [label, explanation] = metrics[key]
       byId("active").textContent = "按主题比较 " + label
@@ -288,10 +329,11 @@
           put(put(bar,"i"),"b").style.width = (100*t[m][key])+"%"
           put(bar,"span",fmt(t[m][key]))
         }
-        const diff = t.bm25f[key]-t.cosine[key]
+        const diff = t[after][key]-t[before][key]
         put(head,"div",(diff>0?"+":"")+fmt(diff), "diff " + (diff<0?"negative":diff>0?"bm25f":"muted"))
         const detail = put(d,"div","","detail")
         put(detail,"strong",t.query)
+        if (extended) put(detail, "p", "本组新增 " + t.added + " 项判断。")
         if (data.family_audit) put(detail,"p",auditText(data.family_audit.by_topic[index]))
         put(detail,"p","相关记录共 " + count(t.positives) + " 条" + (data.strict?"，其中 " + count(t.highly_relevant) + " 条为 2 分":"") +
           "。从左到右按名次排列。0 表示不相关，1 表示" + (mode?"相关。":"部分相关，2 表示高度相关。"))
