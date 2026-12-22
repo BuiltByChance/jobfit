@@ -7,11 +7,15 @@ import java.util.Set;
 
 record JobSearch(
         @Size(max = 80) String q, @Size(max = 24) String city, @Size(max = 32) String category,
-        @Pattern(regexp = "校招|实习|") String type,
-        @Pattern(regexp = "public|sample|custom|all") String source,
-        @Pattern(regexp = "MONTH|DAY|NEGOTIABLE|UNKNOWN") String unit,
-        @Min(0) @Max(200000) Integer minSalary, @Min(0) @Max(200000) Integer maxSalary,
-        @Min(0) Long resumeId, Boolean saved, @Pattern(regexp = "match|newest|salary|relevance") String sort,
+        @Pattern(regexp = "校招|实习|", message = "招聘类型请选择校招或实习") String type,
+        @Pattern(regexp = "public|sample|custom|all", message = "请选择有效的岗位来源") String source,
+        @Pattern(regexp = "MONTH|DAY|NEGOTIABLE|UNKNOWN", message = "计薪单位请选择月薪、日薪、面议或未披露") String unit,
+        @Min(value = 0, message = "最低薪资不能低于 {value} 元")
+        @Max(value = 200000, message = "最低薪资不能超过 {value} 元") Integer minSalary,
+        @Min(value = 0, message = "最高薪资不能低于 {value} 元")
+        @Max(value = 200000, message = "最高薪资不能超过 {value} 元") Integer maxSalary,
+        @Min(0) Long resumeId, Boolean saved,
+        @Pattern(regexp = "match|newest|salary|relevance", message = "请选择有效的排序方式") String sort,
         @Min(1) @Max(1000000) Integer page, @Min(1) @Max(50) Integer size) {
 
     private static final Set<String> PRICED = Set.of("MONTH", "DAY");

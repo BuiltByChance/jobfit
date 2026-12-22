@@ -21,8 +21,15 @@ public class ApiErrors {
     @ExceptionHandler(BindException.class)
     ResponseEntity<?> validation(BindException error) {
         var field = error.getBindingResult().getFieldError();
-        return ResponseEntity.badRequest().body(Map.of("message",
-                field == null ? "请检查输入内容" : String.valueOf(field.getDefaultMessage())));
+        if (field == null) return badInput();
+        if (field.isBindingFailure()) {
+            if ("minSalary".equals(field.getField()) || "maxSalary".equals(field.getField())) {
+                return ResponseEntity.badRequest().body(Map.of("message", "薪资请输入 0 到 200000 之间的整数"));
+            }
+            return badInput();
+        }
+        String message = field.getDefaultMessage();
+        return ResponseEntity.badRequest().body(Map.of("message", message != null ? message : "请检查输入内容"));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})

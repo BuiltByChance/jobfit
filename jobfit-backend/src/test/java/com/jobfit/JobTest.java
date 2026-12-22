@@ -38,6 +38,34 @@ class JobTest extends ApiTest {
         mvc.perform(get("/api/jobs").param("saved","true")).andExpect(status().isUnauthorized());
     }
 
+    @Test void badSearchFormatsHaveActionableMessages() throws Exception {
+        for (String badNumber : new String[] {"1.5", "一万", "2147483648"}) {
+            for (String param : new String[] {"minSalary", "maxSalary"}) {
+                mvc.perform(get("/api/jobs").param(param, badNumber))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("薪资请输入 0 到 200000 之间的整数"));
+            }
+        }
+        mvc.perform(get("/api/jobs").param("page", "第一页"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("请检查请求格式或参数类型"));
+    }
+
+    @Test void invalidFiltersDescribeTheirAllowedValues() throws Exception {
+        for (String[] field : new String[][] {
+                {"minSalary", "-1", "最低薪资不能低于 0 元"},
+                {"maxSalary", "200001", "最高薪资不能超过 200000 元"},
+                {"unit", "HOUR", "计薪单位请选择月薪、日薪、面议或未披露"},
+                {"type", "社招", "招聘类型请选择校招或实习"},
+                {"source", "other", "请选择有效的岗位来源"},
+                {"sort", "highest", "请选择有效的排序方式"}
+        }) {
+            mvc.perform(get("/api/jobs").param(field[0], field[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(field[2]));
+        }
+    }
+
     @Test void privateRankingAndFavoritesStayWithOwner() throws Exception {
         var owner = newUser();
         var other = newUser();
