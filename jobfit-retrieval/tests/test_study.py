@@ -10,6 +10,7 @@ from unittest.mock import patch
 from jobfit_ir.__main__ import main
 from jobfit_ir.corpus import Job, load, save
 from jobfit_ir.evaluate import evaluate, unique_bodies
+from jobfit_ir.report import render
 from jobfit_ir.search import Index, MODELS, PAIRED_MODELS
 from jobfit_ir.study import checksum, freeze, restore, study
 
@@ -140,8 +141,11 @@ class StudyTest(unittest.TestCase):
                 main()
 
         run("--file", JOBS, "--topics", TOPICS, "--save-features", counts, "--json", scores)
-        run("--features", counts, "--json", replay)
+        page = self.tmp / "report.html"
+        run("--features", counts, "--json", replay, "--html", page)
         self.assertEqual(scores.read_bytes(), replay.read_bytes())
+        self.assertEqual(page.read_text(encoding="utf-8"),
+                         render(json.loads(scores.read_text(encoding="utf-8")), study=True))
         original = counts.read_bytes()
         for args in (("--features", counts, "--json", counts),
                      ("--features", counts, "--topics", TOPICS),
@@ -150,3 +154,14 @@ class StudyTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 run(*args)
         self.assertEqual(counts.read_bytes(), original)
+
+    def test_pasted_topics_are_text_and_interactive_data_is_numeric(self):
+        result = study(self.data)
+        result["topics"][0]["query"] = "</script><script>alert(1)</script>"
+        html = render(result, study=True)
+        self.assertNotIn("<script>alert", html)
+        self.assertNotIn(".innerHTML", html)
+        self.assertNotIn("云帆科技", html)
+        self.assertNotIn("example-24", html)
+        payload = html.partition('id="data">')[2].partition("</script>")[0]
+        self.assertEqual(json.loads(payload), result)

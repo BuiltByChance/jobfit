@@ -44,11 +44,11 @@ def run_study(args):
         raise ValueError("重算使用文件中的固定查询，无需 --topics 或 --save-features")
     topics = args.topics or EXAMPLES.with_name("families.json")
     paths = {p.resolve() for p in (args.file, args.features, topics) if p}
-    for output in (args.save_features, args.json):
+    for output, suffix in ((args.save_features, ".json"), (args.json, ".json"), (args.html, ".html")):
         if output is None:
             continue
-        if output.suffix.lower() != ".json" or output.resolve() in paths:
-            raise ValueError("请为特征和结果分别指定独立的 .json 输出文件")
+        if output.suffix.lower() != suffix or output.resolve() in paths:
+            raise ValueError(f"请指定独立的 {suffix} 输出文件")
         paths.add(output.resolve())
     counts = (json.loads(args.features.read_text(encoding="utf-8-sig")) if args.features
               else freeze(args.file, topics))
@@ -60,6 +60,8 @@ def run_study(args):
     if args.json:
         args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                              encoding="utf-8", newline="\n")
+    if args.html:
+        args.html.write_text(render(result, study=True), encoding="utf-8", newline="\n")
     print(f"职类代理评测 · {result['documents']} 份去重正文 · {len(result['topics'])} 个查询")
     print("截断位置    模型          P@k    nDCG@k    MRR@k")
     for n, models in result["mean"].items():
@@ -110,6 +112,7 @@ def main():
     experiment.add_argument("--save-features", type=Path, help="保存查询词频和长度等数值")
     experiment.add_argument("--k", type=int, default=5, help="保留每种模型前 k 名的详细证据")
     experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
+    experiment.add_argument("--html", type=Path, help="生成可离线查看的排名对照和逐词得分页")
     web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
     web.add_argument("--file", type=Path, default=EXAMPLES)
     args = parser.parse_args()

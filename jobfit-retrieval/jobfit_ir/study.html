@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>JobFit · 三种检索排序的对照实验</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink:#142749; --body:#304363; --muted:#596c86; --edge:#dce4f0;
+      --cos:#7350b6; --bm:#2562d8; --field:#007765; --warn:#a23f12;
+    }
+    * {box-sizing:border-box}
+    body {margin:0; background:#f4f7fc; color:var(--body); font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums}
+    main {width:min(1190px,94%); margin:0 auto; padding:22px 0 54px}
+    h1,h2,h3,p {margin:0}
+    h1,h2,h3,strong {color:var(--ink)}
+    h1 {font-size:clamp(25px,3.1vw,38px); line-height:1.4; letter-spacing:-.7px; margin:28px 0 7px}
+    h2 {font-size:20px; line-height:1.5}
+    h3 {font-size:16px}
+    header,.row,.switch,.keys,.pick,.summary {display:flex; align-items:center; flex-wrap:wrap; gap:10px}
+    header,.split {justify-content:space-between}
+    header {border-bottom:1px solid #d4deed; padding-bottom:14px}
+    .brand {font-size:24px; font-weight:800; color:var(--ink); letter-spacing:-1px}
+    .brand b {color:var(--bm)}
+    .divider {height:16px; width:1px; background:#b3c2d6; margin:0 4px}
+    .note,small {font-size:13px; color:var(--muted)}
+    .note {margin-top:5px; line-height:1.65}
+    .stamp {color:#175e59; background:#e1f4ee; border-radius:5px; padding:4px 10px; font-weight:600; font-size:13px}
+    button,select,summary {font:inherit; cursor:pointer; color:inherit}
+    button {background:none; border:0; padding:0}
+    button:hover {color:var(--bm)}
+    :focus-visible {outline:3px solid #779eff; outline-offset:2px}
+    .panel {background:#fff; padding:23px 26px; border:1px solid var(--edge); border-radius:16px; min-width:0}
+    .overview {margin:22px 0 17px}
+    .switch {display:inline-flex; gap:3px; padding:3px; border-radius:9px; background:#eef3fc}
+    .switch button {min-width:40px; font-size:14px; font-weight:600; padding:5px 14px; border-radius:7px}
+    .switch button[aria-pressed=true] {background:#fff; box-shadow:0 1px 4px #192d5121; color:#1650b6}
+    .overview-grid {display:grid; grid-template-columns:minmax(0,1.68fr) minmax(285px,1fr); gap:30px; margin-top:16px}
+    .keys {gap:18px; font-size:13px; font-weight:600; padding:4px 0}
+    .cosine {color:var(--cos)}
+    .bm25 {color:var(--bm)}
+    .bm25f,.pos {color:var(--field)}
+    .neg {color:var(--warn)}
+    .keys b::before {content:""; display:inline-block; width:9px; height:9px; margin-right:6px; background:currentColor; vertical-align:1px; border-radius:3px}
+    #chart {display:block; width:100%; height:178px; overflow:visible}
+    #chart text {font:12px "Segoe UI","Microsoft YaHei",sans-serif; fill:var(--muted)}
+    #chart .axis {stroke:#e4ebf4; stroke-width:1}
+    #chart .tick {cursor:pointer}
+    #chart .tick:hover {fill:#3265cc0d}
+    #chart .active {fill:#194995; font-weight:700}
+    .readout {padding:6px 0 0 26px; border-left:1px solid var(--edge); min-width:0}
+    .reading {display:grid; grid-template-columns:105px minmax(26px,1fr) 62px; gap:12px; align-items:center; margin:11px 0; font-weight:600; font-size:14px}
+    .reading i {height:9px; background:#eff3f8; border-radius:8px}
+    .reading i b {display:block; background:currentColor; height:100%; border-radius:8px}
+    .reading output {text-align:right; font-size:17px}
+    .summary {border-top:1px solid var(--edge); padding-top:12px; margin-top:14px; gap:6px; font-size:13px}
+    .summary b {font-size:18px; margin-left:auto}
+    .workspace {display:grid; grid-template-columns:minmax(390px,0.86fr) minmax(0,1.38fr); gap:17px; align-items:start}
+    .workspace .panel {padding:22px 21px}
+    .matrix {margin:17px -7px 0}
+    .line {width:100%; display:grid; align-items:center; gap:5px; padding:12px 8px; text-align:right; grid-template-columns:minmax(76px,1.35fr) repeat(4,1fr);
+      font-size:13px; line-height:1.55; border-bottom:1px solid #edf1f7}
+    .line strong,.line span:first-child {text-align:left; font-size:14px; overflow-wrap:anywhere}
+    .line:first-child {color:var(--muted); font-size:12px; padding-block:4px 8px}
+    .line:first-child span:first-child {font-size:12px}
+    .line:hover:is(button) {background:#f3f7ff}
+    .line[aria-pressed=true] {background:#eaf2ff; border-radius:6px; box-shadow:inset 3px 0 var(--bm)}
+    .line[aria-pressed=true] strong {color:#154bab}
+    .line span:last-child {font-weight:600}
+    .under {margin-top:14px}
+    #inspect {scroll-margin-top:15px; overflow-wrap:anywhere}
+    .query {padding:9px 0; color:var(--body); font-size:14px}
+    #topic-select {padding:6px 9px; border:1px solid #bccde3; font-size:14px; color:#163d80; border-radius:7px; max-width:60%; background:white}
+    #orders {margin:12px 0 9px; overflow:auto; padding:3px 3px 7px; scrollbar-width:thin}
+    .order {display:grid; align-items:center; grid-template-columns:69px repeat(var(--n),minmax(69px,1fr)); gap:5px; width:max-content; min-width:100%; margin-top:5px}
+    .order b {font-size:12px; background:white; position:sticky; left:0; height:100%; display:flex; align-items:center}
+    .order button,.blank {border-radius:6px; padding:6px; font-size:12px; border:1px solid transparent; background:#eef1f6; color:#4a5b72; white-space:nowrap}
+    .order button[data-grade="1"] {color:#006656; background:#dbf4ec}
+    .order button:hover,.order button[aria-pressed=true] {border:1px solid #245eca; box-shadow:inset 0 0 0 1px #245eca}
+    .blank {text-align:center; color:#586780}
+    .ord-head {font-size:12px; color:var(--muted); text-align:center}
+    .ord-head b {font-weight:400}
+    .pick {gap:13px; font-size:13px; color:var(--muted)}
+    .pick i {color:#006656; font-style:normal; font-weight:700}
+    .audit {margin-top:17px; padding-top:15px; border-top:1px solid var(--edge)}
+    .audit h3 {font-size:17px}
+    .ranks {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0}
+    .ranks div {border-left:3px solid; padding:0 0 0 12px}
+    .ranks span,.ranks small {display:block; font-size:12px}
+    .ranks b {font-size:20px; font-weight:650}
+    .overflow {overflow:auto}
+    table {width:100%; border-collapse:collapse; text-align:right; font-size:13px; white-space:nowrap}
+    th,td {padding:7px 6px; border-bottom:1px solid #ebeff6}
+    thead th {font-size:12px; font-weight:600; color:#415877; background:#f2f6fc}
+    td:first-child,th:first-child {text-align:left}
+    tbody th {font-weight:600; color:var(--body)}
+    tbody tr:hover {background:#f7faff}
+    tfoot {font-weight:700}
+    details {margin-top:10px; font-size:13px}
+    summary {color:#214fa7; font-weight:600; padding:6px 0}
+    details p {margin:6px 0 10px}
+    .method {margin-top:16px}
+    .method code {font-size:12px; display:block; color:var(--muted); overflow-wrap:anywhere}
+    .mobile {display:none}
+    .back {color:#205dc2; font-size:13px; margin-top:10px}
+    @media(max-width:1040px){
+      .workspace {grid-template-columns:1fr}
+      .line {padding-block:9px; font-size:14px}
+      .mobile {display:inline}
+      .overview-grid {gap:16px}
+      .readout {padding-left:16px}
+    }
+    @media(max-width:760px){
+      main {width:min(94%,580px); padding-top:14px}
+      .overview-grid {grid-template-columns:minmax(0,1fr); margin-top:9px}
+      .readout {padding:0; border:0}
+      .panel,.workspace .panel {padding:16px 14px; border-radius:12px}
+      .workspace {gap:12px}
+      .switch button {padding:5px 10px; min-width:32px; font-size:13px}
+      .switch {gap:0}
+      .stamp {font-size:12px}
+      .keys {gap:12px; font-size:12px}
+      h1 {margin-top:20px}
+      h2 {font-size:18px}
+      .line {padding:9px 6px; font-size:12px; grid-template-columns:minmax(66px,1.2fr) repeat(4,1fr); gap:3px}
+      .line strong,.line span:first-child {font-size:13px}
+      .line:first-child {font-size:11px}
+      .line:first-child span:first-child {font-size:11px}
+      .ranks {gap:4px}
+      .ranks div {padding-left:6px}
+      .ranks b {font-size:16px}
+      .ranks small {font-size:11px}
+      .ranks span {font-size:11px}
+      .order {grid-template-columns:52px repeat(var(--n),minmax(52px,1fr)); gap:3px}
+      .order button,.blank {padding:7px 2px; font-size:11px}
+      .reading {margin:6px 0}
+      #chart {height:145px}
+      header .row span,.divider {display:none}
+      .summary b {font-size:16px}
+      .overview {margin:16px 0 12px}
+    }
+    @media print {
+      body {background:white; font-size:12px}
+      main {width:100%; padding:0}
+      .panel {padding:12px 4px; border:0}
+      button,.line,.reading,svg * {-webkit-print-color-adjust:exact; print-color-adjust:exact}
+      .workspace {display:block}
+      .line {padding-block:4px}
+      #inspect {break-before:page}
+      #orders,.overflow {overflow:visible}
+      .order {grid-template-columns:64px repeat(var(--n),1fr); width:100%}
+      .order button,.blank {padding:2px; font-size:10px}
+      .mobile {display:none}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="row"><div class="brand">Job<b>Fit</b></div><div class="divider"></div><span>岗位检索实验</span></div>
+    <span class="stamp">基于来源职类的代理评测</span>
+  </header>
+  <h1>职责和要求分开计分后，排名怎么变？</h1>
+  <p id="scope"></p>
+  <section class="panel overview">
+    <div class="row split">
+      <div id="metric" class="switch" role="group" aria-label="选择评价指标">
+        <button data-key="precision">P@k</button>
+        <button data-key="ndcg">nDCG@k</button>
+        <button data-key="mrr">MRR@k</button>
+      </div>
+      <div class="row"><span class="note">查看前几名</span><div class="switch" id="limit" role="group" aria-label="选择截断位置"></div></div>
+    </div>
+    <p id="rule" class="note"></p>
+    <div class="overview-grid">
+      <div>
+        <div class="keys"><b class="cosine">TF-IDF 余弦</b><b class="bm25">BM25 合并</b><b class="bm25f">BM25F 分字段</b></div>
+        <svg id="chart" aria-label="不同截断位置的指标折线图" role="img"></svg>
+      </div>
+      <div class="readout" aria-live="polite">
+        <h2 id="read-title"></h2>
+        <div id="readings"></div>
+        <div class="summary"><span>BM25F 相对 BM25 的差值</span><b id="delta"></b></div>
+        <p id="balance" class="note"></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <section id="topics" class="panel">
+      <h2 id="metric-title">分主题对照</h2>
+      <p class="note">点选一行查看岗位名次。末列为 BM25F 减去 BM25。</p>
+      <div class="matrix" id="matrix" role="group" aria-label="查询主题"></div>
+      <p class="note under">职类相同记 1，否则记 0。同一技术可以服务于不同职类，跨职类命中仍可能对求职者有用。</p>
+    </section>
+
+    <section class="panel" id="inspect" tabindex="-1">
+      <div class="row split"><h2>核对同一份正文</h2><select id="topic-select" aria-label="查看主题"></select></div>
+      <p class="query" id="query"></p>
+      <p id="coverage" class="note"></p>
+      <div id="orders" role="group" aria-label="按排名选择正文"></div>
+      <div class="pick"><span><i>✓</i> 同职类</span><span>· 其他职类</span><span>点选编号查看得分</span><span id="scroll-tip" hidden>左右滑动查看完整名次</span></div>
+      <div class="audit">
+        <h3 id="doc" aria-live="polite"></h3>
+        <p class="note" id="lengths"></p>
+        <div class="ranks" id="ranks"></div>
+        <h3>每个词贡献了多少分？</h3>
+        <p class="note">次数按要求、职责的顺序列出。分数仅在同一算法内比较。</p>
+        <div class="overflow" id="contributions"></div>
+        <details id="math"><summary>展开词频调整、IDF 和计算步骤</summary>
+          <div class="overflow" id="weights"></div>
+          <div id="arithmetic"></div>
+        </details>
+      </div>
+      <button class="mobile back" id="back">↑ 返回主题列表</button>
+    </section>
+  </div>
+
+  <aside class="panel method">
+    <h2>怎样复核这次实验？</h2>
+    <p class="note" id="method"></p>
+    <p class="note">文档编号仅在这份数据内有效。编号相同表示同一份正文。三种排序共用倒排表，职类只在排序完成后用于评价。所有查询等权，表格按未舍入数值计算。结果不能推算简历匹配率或录用概率。</p>
+    <details><summary>展开各项指标的完整数值与文件摘要</summary>
+      <div id="all-values" class="overflow"></div>
+      <p>原始岗位文件</p><code id="corpus-hash"></code>
+      <p>查询主题文件</p><code id="topics-hash"></code>
+      <p>固定查询数值特征</p><code id="feature-hash"></code>
+    </details>
+  </aside>
+</main>
+<script type="application/json" id="data"><!--AGGREGATES--></script>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const data = JSON.parse(el('data').textContent)
+const fmt = (n,d=4) => n.toFixed(d)
+const count = n => n.toLocaleString('zh-CN')
+const models = ['cosine','bm25','bm25f']
+const names = ['TF-IDF 余弦','BM25','BM25F']
+const keys = ['precision','ndcg','mrr']
+const labels = {precision:'P', ndcg:'nDCG', mrr:'MRR'}
+const description = {
+  precision:'前 k 名中，同职类结果所占的比例。结果不足 k 条时，空位记为 0。',
+  ndcg:'同职类结果越靠前，得分越高。理想排序得 1 分。',
+  mrr:'首个同职类结果的名次取倒数，再按查询求平均。前 k 名都未命中时记 0。'
+}
+const limits = Object.keys(data.mean).map(Number).sort((a,b)=>a-b)
+const colors = ['#7350b6','#2562d8','#007765']
+const sign = n => (n > 0 ? '+' : '') + fmt(n,3)
+const tone = n => n>0 ? 'pos' : n<0 ? 'neg' : ''
+let k = Math.min(5,data.k)
+let metric = 'precision'
+let topic = 0
+let selected = null
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag)
+  node.textContent=text
+  if(cls) node.className=cls
+  parent.append(node)
+  return node
+}
+function label(node,value){ node.setAttribute('aria-label',value) }
+function pressed(node,value){ node.setAttribute('aria-pressed',value?'true':'false') }
+function table(id,headers,items,totals){
+  const box=el(id)
+  box.replaceChildren()
+  const t=add(box,'table')
+  const header=add(add(t,'thead'),'tr')
+  for(const text of headers) add(header,'th',text).scope='col'
+  function append(parent,row){
+    const tr=add(parent,'tr')
+    for(const [i,value] of row.entries()){
+      const cell=add(tr,i?'td':'th',value)
+      if(!i) cell.scope='row'
+    }
+  }
+  const body=add(t,'tbody')
+  items.forEach(r=>append(body,r))
+  if(totals) append(add(t,'tfoot'),totals)
+}
+function plot(){
+  const svg=el('chart')
+  const w=svg.clientWidth,h=svg.clientHeight
+  if(!w || !h) return
+  svg.replaceChildren()
+  const x=j=>36+j*(w-55)/(limits.length-1)
+  const low=Math.min(...limits.flatMap(n=>models.map(m=>data.mean[n][m][metric])))
+  const floor=Math.max(0,Math.floor((low-.05)*5)/5)
+  const y=v=>12+(h-41)*(1-v)/(1-floor)
+  function draw(tag,attr,text=''){
+    const s=document.createElementNS('http://www.w3.org/2000/svg',tag)
+    for(const [name,value] of Object.entries(attr)) s.setAttribute(name,value)
+    if(text) s.textContent=text
+    svg.append(s)
+    return s
+  }
+  const step=x(1)-x(0)
+  draw('rect',{x:x(limits.indexOf(k))-Math.min(step*.37,18),y:0,width:Math.min(step*.74,36),height:h-3,rx:7,fill:'#eef4ff'})
+  for(const step of [0,.25,.5,.75,1]){
+    const val=floor+step*(1-floor)
+    draw('line',{x1:34,x2:w-8,y1:y(val),y2:y(val),class:'axis'})
+    draw('text',{x:26,y:y(val)+4,'text-anchor':'end'},fmt(val,2))
+  }
+  models.forEach((m,i)=>{
+    const points=limits.map((n,j)=>[x(j),y(data.mean[n][m][metric])])
+    draw('polyline',{points:points.map(p=>p.join(',')).join(' '),stroke:colors[i],
+      'stroke-width':2.3,'stroke-dasharray':['3 3','7 3','none'][i],fill:'none'})
+    for(const [j,[cx,cy]] of points.entries()){
+      draw('circle',{cx,cy,r:[5,3.7,2.5][i]+(limits[j]===k?1:0),fill:colors[i],stroke:'white','stroke-width':.7})
+    }
+  })
+  limits.forEach((n,j)=>{
+    draw('text',{x:x(j),y:h-8,'text-anchor':'middle',class:n===k?'active':''},String(n))
+    const left=Math.max(30,x(j)-step/2)
+    const rect=draw('rect',{x:left,y:0,width:Math.min(x(j)+step/2,w)-left,height:h,fill:'transparent',class:'tick'})
+    const title=document.createElementNS('http://www.w3.org/2000/svg','title')
+    title.textContent=names.map((name,i)=>name+' '+fmt(data.mean[n][models[i]][metric])).join('　')
+    rect.append(title)
+    rect.onclick=()=>{k=n;update()}
+  })
+}
+function matrixScore(t,m){return t[m].metrics[k][metric]}
+function update(){
+  const title=labels[metric]+'@'+k
+  for(const b of el('metric').children) pressed(b,b.dataset.key===metric)
+  for(const b of el('limit').children) pressed(b,Number(b.dataset.k)===k)
+  el('rule').textContent=description[metric]
+  el('read-title').textContent=title+' 的平均值'
+  el('metric-title').textContent='各主题的 '+title
+  const avg=data.mean[k]
+  el('readings').replaceChildren()
+  models.forEach((m,i)=>{
+    const line=add(el('readings'),'div','','reading '+m)
+    add(line,'span',names[i])
+    add(add(line,'i'),'b').style.width=(100*avg[m][metric])+'%'
+    add(line,'output',fmt(avg[m][metric]))
+  })
+  const delta=avg.bm25f[metric]-avg.bm25[metric]
+  el('delta').textContent=(delta>0?'+':'')+fmt(delta)
+  el('delta').className=tone(delta)
+  const changes=data.topics.map(t=>matrixScore(t,'bm25f')-matrixScore(t,'bm25'))
+  const wins=changes.filter(n=>n>0).length,losses=changes.filter(n=>n<0).length
+  el('balance').textContent=wins+' 个主题上升，'+(changes.length-wins-losses)+' 个持平，'+losses+' 个下降。'
+  const box=el('matrix')
+  box.replaceChildren()
+  const head=add(box,'div','','line')
+  for(const name of ['主题','余弦','BM25','BM25F','差值']) add(head,'span',name)
+  data.topics.forEach((t,i)=>{
+    const row=add(box,'button','','line')
+    label(row,t.name+'，'+names.map((n,j)=>n+' '+fmt(matrixScore(t,models[j]))).join('，'))
+    add(row,'strong',t.name)
+    for(const m of models) add(row,'span',fmt(matrixScore(t,m),3),m)
+    add(row,'span',sign(changes[i]),tone(changes[i]))
+    row.onclick=()=>{
+      selectTopic(i)
+      if(matchMedia('(max-width:1040px)').matches) el('inspect').focus()
+    }
+  })
+  plot()
+  selectTopic(topic,selected)
+}
+function selectTopic(index,preferred=null){
+  topic=index
+  const t=data.topics[index]
+  el('topic-select').value=String(index)
+  el('matrix').querySelectorAll('button').forEach((b,i)=>pressed(b,i===index))
+  el('query').textContent='检索词　'+t.query
+  const depth=Math.min(k,data.k)
+  const total=Math.max(1,Math.min(depth,t.matches))
+  let scope='共命中 '+count(t.matches)+' 份正文，语料中属于“'+t.name+'”的有 '+count(t.positives)+' 份。'
+  if(t.unknown.length) scope+=' 未收录 '+t.unknown.join('、')+'。'
+  if(depth<k) scope+=' 本页只保留前 '+depth+' 名明细。'
+  if(t.matches<depth) scope+=' 仅显示实际命中的名次。'
+  el('coverage').textContent=scope
+  const box=el('orders')
+  box.replaceChildren()
+  box.style.setProperty('--n',total)
+  const head=add(box,'div','','order ord-head')
+  add(head,'b','名次')
+  for(let r=1;r<=total;r++) add(head,'span',r)
+  const available=new Set()
+  const byDoc=new Map(t.details.map(d=>[d.doc,d]))
+  for(const [i,m] of models.entries()){
+    const line=add(box,'div','','order')
+    add(line,'b',i?names[i]:'余弦',m)
+    for(let r=0;r<total;r++){
+      const doc=t[m].top[r]
+      if(!doc){add(line,'span','—','blank');continue}
+      available.add(doc)
+      const d=byDoc.get(doc)
+      const b=add(line,'button',(d.grade?'✓ ':'· ')+doc)
+      b.dataset.doc=doc
+      b.dataset.grade=d.grade
+      label(b,names[i]+' 第 '+(r+1)+' 名，正文 '+doc+(d.grade?'，同职类':'，其他职类'))
+      b.onclick=()=>explain(d)
+    }
+  }
+  const options=t.details.filter(item=>available.has(item.doc))
+  // Start with a record that crossed the cutoff, prioritising a change in grade.
+  const entered=options.filter(d=>d.bm25f.rank<=depth && d.bm25.rank>depth)
+  const lost=options.filter(d=>d.bm25f.rank>depth && d.bm25.rank<=depth)
+  const gain=matrixScore(t,'bm25f')>=matrixScore(t,'bm25')
+  const first=entered.filter(d=>d.grade===Number(gain)).sort((a,b)=>a.bm25f.rank-b.bm25f.rank)[0]
+  const choice=available.has(preferred)? byDoc.get(preferred) :
+    first || lost[0] || byDoc.get(t.bm25f.top[0])
+  box.scrollLeft=0
+  explain(choice)
+}
+function explain(d){
+  selected=d?.doc??null
+  el('orders').querySelectorAll('button').forEach(b=>pressed(b,Number(b.dataset.doc)===selected))
+  document.querySelector('.audit').hidden=!d
+  if(!d)return
+  const p=data.parameters
+  const family=d.label?data.topics[d.label-1].name:'未列出的其他职类'
+  el('doc').textContent='正文 '+d.doc+'　'+family+' · '+(d.grade?'同职类':'其他职类')
+  el('lengths').textContent='任职要求 '+count(d.lengths[0])+' 词，岗位职责 '+count(d.lengths[1])+' 词。按分词后的出现次数计。'
+  el('ranks').replaceChildren()
+  models.forEach((m,i)=>{
+    const c=add(el('ranks'),'div','',m)
+    add(c,'span',names[i])
+    add(c,'b','第 '+count(d[m].rank)+' 名')
+    add(c,'small','得分 '+fmt(d[m].score))
+  })
+  const fields=Object.fromEntries(models.map(m=>[m,new Map(d[m].evidence.map(e=>[e.token,e]))]))
+  const parts=[],steps=[]
+  for(const e of d.bm25f.evidence){
+    const term=e.token
+    const f=e.fields
+    const hits=(f['要求']||0)+' / '+(f['职责']||0)
+    const values=models.map(m=>fields[m].get(term))
+    parts.push([term,hits,count(e.document_frequency),...values.map(v=>fmt(v.contribution))])
+    steps.push([term,...values.map(v=>fmt(v.adjusted_tf)),fmt(values[0].idf),fmt(e.idf)])
+  }
+  table('contributions',['词','次数','DF','余弦','BM25','BM25F'],parts,
+        ['合计','','',...models.map(m=>fmt(d[m].score))])
+  table('weights',['词','余弦 TF','合并 F','分字段 F','余弦 IDF','BM 系列 IDF'],steps)
+  const text=el('arithmetic')
+  text.replaceChildren()
+  const sample=d.bm25f.evidence[0],bm=fields.bm25.get(sample.token)
+  const req=sample.fields['要求']||0,duty=sample.fields['职责']||0
+  const adjusted=(j,f)=>p.weights[j]+' × '+f+' / ('+fmt(1-p.field_b[j],2)+' + '+
+    p.field_b[j]+' × '+d.lengths[j]+' / '+fmt(p.mean_fields[j]||1,2)+')'
+  add(text,'p','DF 为包含该词的正文数。IDF 反映稀有程度。余弦将词频 f 转为 1 + ln(f)，词项贡献是对应权重的乘积除以两个向量的长度。这份正文的完整向量长度为 '+fmt(d.norm)+'。')
+  add(text,'p','以“'+sample.token+'”为例，BM25 把两处次数合并，再按总长度校正。')
+  add(text,'p','F = '+(req+duty)+' / ('+fmt(1-p.flat_b,2)+' + '+p.flat_b+' × '+(d.lengths[0]+d.lengths[1])+
+     ' / '+fmt(p.mean_length,2)+') ≈ '+fmt(bm.adjusted_tf))
+  add(text,'p','BM25F 分别按两个字段的平均长度校正，再按要求和职责的权重相加。空字段贡献为零。')
+  add(text,'p','F = '+adjusted(0,req)+' + '+adjusted(1,duty)+' ≈ '+fmt(sample.adjusted_tf))
+  add(text,'p','两种 BM 排序的每词贡献都按 IDF × '+fmt(1+p.k1,1)+'F / ('+p.k1+' + F) 计算。上式的中间量及表中数值均已四舍五入。')
+}
+el('scope').textContent=count(data.source)+' 条岗位记录中有 '+count(data.documents)+' 份正文进入实验。'+data.topics.length+
+  ' 组查询都使用相同的正文，按结果是否属于目标职类计分。'
+el('method').textContent='检索只使用岗位职责和任职要求。先过滤缺职类或正文的记录，再合并相同正文并排除 '+count(data.conflicts)+
+  ' 组职类冲突的正文。BM25 对合并的字段做长度校正。BM25F 分别校正两个字段，任职要求权重为 '+
+  data.parameters.weights[0]+'，职责权重为 '+data.parameters.weights[1]+'。'
+el('corpus-hash').textContent=data.corpus_sha256
+el('topics-hash').textContent=data.topics_sha256
+el('feature-hash').textContent=data.feature_sha256
+table('all-values',['k','排序','P@k','nDCG@k','MRR@k'],limits.flatMap(n=>models.map((m,i)=>
+  [n,names[i],...keys.map(key=>fmt(data.mean[n][m][key],6))])))
+for(const n of limits){
+  const b=add(el('limit'),'button',n)
+  b.dataset.k=n
+  label(b,'前 '+n+' 名')
+  b.onclick=()=>{k=n;update()}
+}
+for(const b of el('metric').children) b.onclick=()=>{metric=b.dataset.key;update()}
+data.topics.forEach((t,i)=>{add(el('topic-select'),'option',t.name).value=i})
+el('topic-select').onchange=e=>selectTopic(Number(e.target.value))
+el('back').onclick=()=>el('matrix').querySelector('[aria-pressed=true]')?.focus()
+const deltas=data.topics.map(t=>matrixScore(t,'bm25f')-matrixScore(t,'bm25'))
+const best=Math.max(...deltas)
+topic=deltas.findIndex(d=>Math.abs(d-best)<1e-10)
+update()
+new ResizeObserver(plot).observe(el('chart'))
+function scrollHint(){
+  const orders=el('orders')
+  el('scroll-tip').hidden=orders.scrollWidth<=orders.clientWidth+1
+}
+new ResizeObserver(scrollHint).observe(el('orders'))
+new MutationObserver(scrollHint).observe(el('orders'),{childList:true})
+</script>
+</body>
+</html>

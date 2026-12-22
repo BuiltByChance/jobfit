@@ -65,11 +65,13 @@ python -m jobfit_ir evaluate --proxy --file ../data/private/tech.jsonl --html ..
 
 ```sh
 python -m jobfit_ir study --file examples/jobs.jsonl --topics examples/body-queries.json --save-features counts.json --json scores.json
-python -m jobfit_ir study --features counts.json --json replay.json
+python -m jobfit_ir study --features counts.json --json replay.json --html study.html
 python -m jobfit_ir study --file ../data/private/tech.jsonl --save-features ../data/private/counts.json --json ../data/private/study.json
 ```
 
 默认比较前 1、3、5、10、20 名的 P、nDCG、MRR。用 `--k 7` 可以另加前 7 名，且为每种算法前 7 名的并集保留明细，默认保留前 5 名。每个主题中的 `details` 列出同一条记录在三种排序中的确切名次，包括跌到前 k 名之外的名次。用 `grade` 核对职类是否相同，用 `evidence` 核对词频、DF、IDF 和逐词贡献。只比较相同 k 下的结果，保留变差和没有变化的主题。
+
+用浏览器打开 `study.html`，在 P、nDCG、MRR 三个指标之间切换，选择查看前几名。点任意主题和正文编号，就能看到同一份正文在三种算法下的名次、词频和逐词贡献。展开计算步骤可核查合并和分开归一化的差别。若要查看全部五个截断位置的逐条明细，生成 HTML 时加 `--k 20`。
 
 ### 验证文件保留什么
 
