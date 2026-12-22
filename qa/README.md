@@ -1,6 +1,56 @@
 # 在隔离环境中验证 JobFit
 
-先在项目根目录执行 `Build-JobFit.cmd` 生成带前端的 JAR。以下命令均在项目根目录运行，使用 Java 21 或更高版本和 Python 3.11+。
+以下命令均在项目根目录运行，使用 Java 21 或更高版本和 Python 3.11+。浏览器和接口测试需先执行 `Build-JobFit.cmd` 生成带前端的 JAR。
+
+## 计薪单位的逻辑覆盖与基本路径
+
+运行 `python qa/salary_coverage.py`，需要 Maven，无需启动 Web 服务。可以用 `--maven-repo work/m2` 指定本地依赖缓存。每组单独运行 [SalaryUnitTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SalaryUnitTest.java) 的相应用例，每次重新采集 JaCoCo 数据。不要同时运行另一个写入同一 Maven 目录的测试。
+
+测试对象是 [JobSearch.effectiveUnit()](../jobfit-backend/src/main/java/com/jobfit/jobs/JobSearch.java)。若有最低薪资 A、最高薪资 B 或薪资排序 C，就需要可比较的单位。D 表示单位缺省，E 表示已指定的单位不在月薪和日薪中。流程如下。
+
+```mermaid
+flowchart TD
+    S([开始]) --> P{A 或 B 或 C}
+    P -- 否 --> R[保留原单位]
+    P -- 是 --> D{单位缺省}
+    D -- 是 --> M[默认月薪]
+    D -- 否 --> E{既非月薪也非日薪}
+    E -- 是 --> X[抛出参数异常 400]
+    E -- 否 --> R
+    R --> Z([结束])
+    M --> Z
+    X --> Z
+```
+
+用例名后三位表示 A、B、C 的输入值，1 为真。Java 的短路求值使某些条件不被执行。例如 `u111` 中 A 为真便跳转到 D，B 和 C 的输入均为真，实际均跳过。展开复合判定后的控制流图有 10 个节点、14 条边。三处退出共享终点，环路复杂度为 14 − 10 + 2 = 6。
+
+```mermaid
+flowchart LR
+    S([S]) --> A{A}
+    A -- 真 --> D{D}
+    A -- 假 --> B{B}
+    B -- 真 --> D
+    B -- 假 --> C{C}
+    C -- 真 --> D
+    C -- 假 --> R[R]
+    D -- 真 --> M[M]
+    D -- 假 --> E{E}
+    E -- 真 --> X[X]
+    E -- 假 --> R
+    M --> Z([Z])
+    R --> Z
+    X --> Z
+```
+
+| 设计目标 | 用例 | 检查方式 |
+| --- | --- | --- |
+| 语句 | 100、101、110 | 三个 if 均求值，两处 return 与一处 throw 均执行 |
+| 判定 | 上一组加 000 | 三个源代码判定各出现真、假两种结果 |
+| 条件 | 000、001、010、100、110 | A 至 E 各实际求值为真和假，跳过的条件不计 |
+| 条件组合 | 000 至 111 | 首个判定的 8 种输入组合，另覆盖 D 和 E 的两种取值 |
+| 基本路径 | 100、101、110、010、001、000 | 按此顺序每条路径都增加至少一条新边，最终经过所有边 |
+
+在 `work/qa/salary-<时间>/` 查看 `coverage.json` 与五份方法级 XML。JUnit 输出提供真实输入、预期和返回值，`jacoco` 保存实测指令、分支、行和复杂度计数。`path`、`conditions`、`decisions` 和 `model` 按源码及输入推导，跳过的条件为 `null`。脚本交叉检查分支总数、覆盖数和复杂度。JaCoCo 的行覆盖不能直接当作语句覆盖，分支覆盖也不能说明所有输入组合都已验证。
 
 ## Selenium 浏览器流程
 
