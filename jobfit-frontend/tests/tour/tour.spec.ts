@@ -18,6 +18,7 @@ test('用视频的三个岗位核对技能、出勤条件和一条投递计划',
 
   await test.step('先确认演示库和独立会话，再注册临时账号', async () => {
     await page.goto('/')
+    await expect(page.locator('.preview-note')).toContainText('停止演示服务后')
     await expect(score).toHaveText('90%')
     const cookies = await page.context().cookies()
     expect(cookies.map((c) => c.name)).toContain('JOBFIT_TOUR_TEST_SESSION')
@@ -25,6 +26,7 @@ test('用视频的三个岗位核对技能、出勤条件和一条投递计划',
     const options = await page.request.get('/api/jobs/options')
     expect((await options.json()).publicCount).toBe(0)
     await page.locator('.signin').click()
+    await expect(page.locator('.account-form')).toContainText('虚构账号和临时密码')
     await button('立即注册').click()
     await field('账号').fill('tour_' + randomUUID().slice(0, 8))
     await field('昵称').fill('小夏')
@@ -124,6 +126,11 @@ test('用视频的三个岗位核对技能、出勤条件和一条投递计划',
     for (const value of ['后端开发实习生', '后端项目版', '2027-01-05', '2027-01-15'])
       await expect(card).toContainText(value)
     await expect(page.locator('.compare-bar')).toHaveCount(0)
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).filter((key) => key.startsWith('jobfit:resume:')),
+      ),
+    ).toEqual([])
   })
   expect(otherOrigins).toEqual([])
 })

@@ -2,6 +2,7 @@ import { test, it, expect, vi } from 'vitest'
 import { ApiError, api, query, salary, months, session, messageOf } from '../../src/api'
 import {
   syncSession,
+  guidedDemo,
   selected,
   options,
   selectResume,
@@ -68,10 +69,10 @@ test('会话更新后，表单和 JSON 都携带最新 CSRF，GET 不传写入�
     .mockResolvedValueOnce(response({ user: profile, csrfToken: 'after' }))
     .mockResolvedValueOnce(response({ ok: true }))
   vi.stubGlobal('fetch', fetch)
-  expect(await session()).toBeNull()
+  expect(await session()).toEqual({ user: null, guidedDemo: false })
   const form = new URLSearchParams({ username: 'test' })
   await api('/auth/login', 'POST', form)
-  expect(await session()).toEqual(profile)
+  expect(await session()).toEqual({ user: profile, guidedDemo: false })
   expect(await api('/account', 'PUT', { displayName: '新昵称' })).toEqual({ ok: true })
   expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('X-CSRF-TOKEN')
   expect(fetch.mock.calls[1][1].body).toBe(form)
@@ -116,4 +117,25 @@ test('上次简历偏好按账号隔离，过期会话清空私人简历和收�
   expect(resumes.value).toHaveLength(0)
   expect(savedCount.value).toBe(0)
   expect(dialog.value).toBe('login')
+})
+test('演示服务重启可能复用账号编号，不沿用或改写上一次的简历偏好', async () => {
+  const key = 'jobfit:resume:' + profile.id
+  localStorage.setItem(key, '17')
+  const latest = { ...candidate, id: 26, title: '当前项目版' }
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(response({ user: profile, csrfToken: 'test', guidedDemo: true }))
+      .mockResolvedValueOnce(response([latest, { ...candidate, id: 17 }]))
+      .mockResolvedValueOnce(response({ savedCount: 0 }))
+      .mockResolvedValueOnce(response({ user: null, csrfToken: 'next' })),
+  )
+  await syncSession()
+  expect(guidedDemo.value).toBe(true)
+  expect(selected.value).toEqual(latest)
+  selectResume(0)
+  expect(localStorage.getItem(key)).toBe('17')
+  await syncSession()
+  expect(guidedDemo.value).toBe(false)
 })

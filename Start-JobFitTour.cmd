@@ -26,6 +26,7 @@ echo Open http://127.0.0.1:%TOUR_PORT%/ after startup. Use fictional details onl
 echo Closing this window clears all demo accounts and data. Press Ctrl+C to stop.
 java -jar "%TOUR_JAR%" ^
   --spring.config.location=classpath:/ --spring.profiles.active=demo ^
+  --jobfit.guided-demo=true ^
   --server.address=127.0.0.1 --server.port=%TOUR_PORT% ^
   --server.servlet.session.cookie.name=%TOUR_COOKIE% ^
   "--spring.datasource.url=jdbc:h2:mem:jobfit_tour;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH" ^

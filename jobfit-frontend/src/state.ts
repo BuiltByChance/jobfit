@@ -3,6 +3,7 @@ import { api, messageOf, session } from './api'
 import type { User, Options, Resume, Results } from './types'
 
 export const user = ref<User | null>(null)
+export const guidedDemo = ref(false)
 export const options = ref<Options>()
 export const resumes = ref<Resume[]>([])
 export const selection = ref(0)
@@ -27,7 +28,7 @@ export function notify(text: string) {
 
 export function selectResume(id: number) {
   selection.value = id
-  if (user.value) {
+  if (user.value && !guidedDemo.value) {
     try {
       localStorage.setItem(selectionKey(), String(id))
     } catch {
@@ -43,7 +44,8 @@ export async function reloadResumes() {
   resumes.value = latest
   let preferred: number | undefined
   try {
-    const local = localStorage.getItem(selectionKey())
+    // Disposable demo accounts can reuse IDs after the server restarts.
+    const local = id && !guidedDemo.value ? localStorage.getItem(selectionKey()) : null
     if (local !== null) preferred = Number(local)
   } catch {
     /* storage may be unavailable */
@@ -60,11 +62,12 @@ export async function syncSession() {
   const revision = ++loading
   const current = await session()
   if (revision !== loading) return
-  user.value = current
+  guidedDemo.value = current.guidedDemo
+  user.value = current.user
   resumes.value = []
   selection.value = 0
   savedCount.value = 0
-  if (current) {
+  if (current.user) {
     const [, saved] = await Promise.all([reloadResumes(), api<Results>('/jobs?saved=true&size=1')])
     if (revision !== loading) return
     savedCount.value = saved.savedCount

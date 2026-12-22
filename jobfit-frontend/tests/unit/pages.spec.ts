@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick } from 'vue'
-import { options, user, dialog, resumes, selection } from '../../src/state'
+import { options, user, dialog, resumes, selection, guidedDemo } from '../../src/state'
 import AccountDialog from '../../src/components/AccountDialog.vue'
 import Explore from '../../src/views/Explore.vue'
 import ResumeDesk from '../../src/views/ResumeDesk.vue'
@@ -11,6 +11,7 @@ import App from '../../src/App.vue'
 import { profile, response, optionsData, pageData, candidate, intern } from './fixtures'
 beforeEach(() => {
   options.value = optionsData
+  guidedDemo.value = false
   user.value = null
   dialog.value = null
   resumes.value = []
@@ -47,10 +48,28 @@ it('App 遇到启动错误可重试，访客能阅读评分规则', async () => 
   await w.get('[role=alert] button').trigger('click')
   await flushPromises()
   expect(w.get('main').text()).toContain('发现')
+  expect(w.find('.preview-note').exists()).toBe(false)
   await w.get('.help').trigger('click')
   expect(w.get('.rules').text()).toContain('可比较')
   await w.get('.rules .primary').trigger('click')
   expect(w.find('.rules').exists()).toBe(false)
+})
+it('演示环境在切换登录与注册时继续提示数据会被清空', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) =>
+      response(
+        path.endsWith('/session') ? { user: null, csrfToken: 'test', guidedDemo: true } : optionsData,
+      ),
+    ),
+  )
+  const w = mount(App, { global: await routing() })
+  await flushPromises()
+  expect(w.get('.preview-note').text()).toContain('临时演示')
+  await w.get('.signin').trigger('click')
+  expect(w.get('.account-form').text()).toContain('临时密码')
+  await w.get('.account-form .link').trigger('click')
+  expect(w.get('.account-form').text()).toContain('清空')
 })
 it('AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误', async () => {
   const fetch = vi.fn().mockResolvedValue(response({ message: '账号已被占用' }, 409))

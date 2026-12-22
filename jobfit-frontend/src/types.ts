@@ -58,7 +58,7 @@ export type Options = Facets & {
   publicCount: number
   bySource: Record<Exclude<Filters['source'], 'all'>, Facets>
 }
-export type Session = { user: User | null; csrfToken: string }
+export type Session = { user: User | null; csrfToken: string; guidedDemo?: boolean }
 export type Filters = {
   q: string
   city: string

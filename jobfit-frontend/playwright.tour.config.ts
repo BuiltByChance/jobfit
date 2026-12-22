@@ -19,6 +19,7 @@ const command =
     : [
         'java -jar ' + jar,
         '--spring.config.location=classpath:/ --spring.profiles.active=demo',
+        '--jobfit.guided-demo=true',
         '--server.address=127.0.0.1 --server.port=' + port,
         '--server.servlet.session.cookie.name=JOBFIT_TOUR_TEST_SESSION',
         '"--spring.datasource.url=jdbc:h2:mem:jobfit_tour;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH"',

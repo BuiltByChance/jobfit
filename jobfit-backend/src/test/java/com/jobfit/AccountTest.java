@@ -16,6 +16,7 @@ class AccountTest extends ApiTest {
         var name = username();
         var password = UUID.randomUUID().toString();
         var first = mvc.perform(get("/api/session")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.guidedDemo").value(false))
                 .andExpect(jsonPath("$.user").value(nullValue())).andReturn();
         var session = (MockHttpSession) first.getRequest().getSession(false);
         var token = json.readTree(first.getResponse().getContentAsString()).get("csrfToken").asText();

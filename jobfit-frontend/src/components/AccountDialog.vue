@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import Modal from './Modal.vue'
 import { api, ApiError, messageOf } from '../api'
-import { user, dialog, syncSession, notify } from '../state'
+import { user, dialog, guidedDemo, syncSession, notify } from '../state'
 import type { User } from '../types'
 
 const username = ref('')
@@ -63,7 +63,10 @@ async function submit() {
 <template>
   <Modal :title="title" @close="!busy && (dialog = null)">
     <form class="stack account-form" @submit.prevent="submit">
-      <p v-if="!editing" class="hint">登录后可以保存自己的简历，收藏感兴趣的岗位。</p>
+      <p v-if="!editing && guidedDemo" class="hint">
+        请使用虚构账号和临时密码。停止演示服务后，账号和记录都会清空。
+      </p>
+      <p v-else-if="!editing" class="hint">登录后可以保存自己的简历，收藏感兴趣的岗位。</p>
       <div v-else class="hint">当前账号　{{ user?.username }}</div>
       <label v-if="!editing"
         >账号<input
