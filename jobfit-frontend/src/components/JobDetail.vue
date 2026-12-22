@@ -54,7 +54,7 @@ const past = computed(() => {
         <span><MapPin />{{ job.city }}</span>
         <span><BriefcaseBusiness />{{ job.jobType }}</span>
         <span><GraduationCap />{{ job.education === '不限' ? '学历不限' : job.education }}</span>
-        <span v-if="job.experienceMonths !== null"><Clock3 />{{ months(job.experienceMonths) }}</span>
+        <span><Clock3 />{{ months(job.experienceMonths) }}</span>
       </div>
       <div class="row wrap detail-actions">
         <CompareAction :entry="catalogChoice(job)" />
@@ -103,27 +103,30 @@ const past = computed(() => {
     <ApplicationChecks :job="job" />
     <div class="section-title"><h3>岗位描述</h3></div>
     <p class="description">{{ job.description }}</p>
-    <div v-if="job.sourceUrl" class="source-info">
+    <div class="source-info">
       <div>
-        <div class="row">
+        <div v-if="job.sourceUrl" class="row">
           <span>来源于 {{ job.sourceName }}</span
           ><span v-if="job.checkedOn">{{ job.checkedOn }} 核对</span>
         </div>
+        <span v-else class="hint">{{
+          job.sample
+            ? '此岗位为虚构示例，用于体验和测试，无投递入口。'
+            : '此岗位由本站管理员录入，信息未经外部来源核对。'
+        }}</span>
         <p v-if="job.deadline" class="row" :class="{ past }">
           <CalendarDays :size="14" />{{ past ? '已过标注截止日' : '标注截止日' }} {{ job.deadline }}
         </p>
-        <p v-else>招聘状态请以原页面为准</p>
+        <p v-else-if="job.sourceUrl">招聘状态请以原页面为准</p>
       </div>
-      <a class="primary" :href="job.sourceUrl" target="_blank" rel="noopener noreferrer"
+      <a
+        v-if="job.sourceUrl"
+        class="primary"
+        :href="job.sourceUrl"
+        target="_blank"
+        rel="noopener noreferrer"
         >查看原岗位<ArrowUpRight :size="17"
       /></a>
     </div>
-    <p v-else class="source-info hint">
-      {{
-        job.sample
-          ? '此岗位为虚构示例，用于体验和测试，无投递入口。'
-          : '此岗位由本站管理员录入，信息未经外部来源核对。'
-      }}
-    </p>
   </article>
 </template>

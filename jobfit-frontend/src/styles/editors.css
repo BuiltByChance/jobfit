@@ -105,6 +105,7 @@ dialog::backdrop {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 18px;
 }
+.job-criteria,
 .job-pay {
   grid-column: 1 / -1;
   display: grid;
@@ -115,6 +116,15 @@ dialog::backdrop {
 .job-pay .hint {
   grid-column: span 2;
   padding-bottom: 8px;
+}
+.job-criteria .hint {
+  grid-column: 1 / -1;
+  margin-top: -7px;
+}
+@media (max-width: 620px) {
+  .job-criteria {
+    grid-template-columns: 1fr;
+  }
 }
 .counter {
   font-size: 12px;

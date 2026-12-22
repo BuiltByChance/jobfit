@@ -95,3 +95,23 @@ it('未披露的自建岗位能重新填写日薪，取消编辑后新建表单�
   expect(w.get<HTMLSelectElement>('.job-pay select').element.value).toBe('MONTH')
   expect(amounts().map((el) => el.element.value)).toEqual(['', ''])
 })
+
+it('可清空已有的经验和截止日，保留 0 个月的明确含义', async () => {
+  const { w, submit, writes } = await editor({ experienceMonths: 6, deadline: '2028-02-29' })
+  const experience = w.get<HTMLInputElement>('input[max="600"]')
+  const deadline = w.get<HTMLInputElement>('input[type=date]')
+  expect(experience.element.value).toBe('6')
+  expect(deadline.element.value).toBe('2028-02-29')
+  await experience.setValue('')
+  await deadline.setValue('')
+  await submit()
+  expect(writes[0]).toMatchObject({ experienceMonths: null, deadline: null })
+
+  const blank = await editor({ experienceMonths: null })
+  const months = blank.w.get<HTMLInputElement>('input[max="600"]')
+  expect(months.element.value).toBe('')
+  await months.setValue('0')
+  await blank.w.get('input[type=date]').setValue('2028-03-01')
+  await blank.submit()
+  expect(blank.writes[0]).toMatchObject({ experienceMonths: 0, deadline: '2028-03-01' })
+})

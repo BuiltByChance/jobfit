@@ -99,7 +99,8 @@ function open(j?: Job) {
         salaryUnit: j.salaryUnit,
         salaryMin: j.salaryMin,
         salaryMax: j.salaryMax,
-        experienceMonths: j.experienceMonths ?? 0,
+        experienceMonths: j.experienceMonths,
+        deadline: j.deadline,
         skills: [...j.skills],
         description: j.description,
       }
@@ -114,7 +115,8 @@ function open(j?: Job) {
         salaryUnit: 'MONTH',
         salaryMin: null,
         salaryMax: null,
-        experienceMonths: 0,
+        experienceMonths: null,
+        deadline: null,
         skills: [],
         description: '',
       }
@@ -128,6 +130,10 @@ function changeUnit(event: Event) {
   job.salaryMin = null
   job.salaryMax = null
   error.value = ''
+}
+function changeExperience(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (editing.value) editing.value.experienceMonths = input.value === '' ? null : input.valueAsNumber
 }
 function close() {
   if (busy.value) return
@@ -325,20 +331,37 @@ async function apply() {
             保存后不保留金额。
           </p>
         </div>
-        <label
-          >最低学历<select v-model="editing.education">
-            <option>不限</option>
-            <option v-for="degree in degrees" :key="degree">{{ degree }}</option>
-          </select></label
-        >
-        <label
-          >相关经验（月）<input
-            v-model.number="editing.experienceMonths"
-            type="number"
-            min="0"
-            max="600"
-            required
-        /></label>
+        <div class="job-criteria">
+          <label
+            >最低学历<select v-model="editing.education">
+              <option>不限</option>
+              <option v-for="degree in degrees" :key="degree">{{ degree }}</option>
+            </select></label
+          >
+          <label
+            >相关经验（月）<input
+              :value="editing.experienceMonths"
+              @input="changeExperience"
+              type="number"
+              min="0"
+              max="600"
+              placeholder="未注明可留空"
+              aria-describedby="experience-help"
+          /></label>
+          <label>
+            投递截止日（选填）
+            <input
+              type="date"
+              min="1000-01-01"
+              max="9999-12-31"
+              :value="editing.deadline"
+              @input="editing.deadline = ($event.target as HTMLInputElement).value || null"
+            />
+          </label>
+          <p id="experience-help" class="hint">
+            经验要求没写明时留空，明确不限经验时填 0。实习时长可写在岗位描述里。
+          </p>
+        </div>
       </div>
       <SkillField ref="skillField" v-model="editing.skills" />
       <label

@@ -23,18 +23,17 @@ export interface JobInput {
   salaryMin: number | null
   salaryMax: number | null
   education: string
-  experienceMonths: number
+  experienceMonths: number | null
+  deadline: string | null
   skills: string[]
   description: string
 }
 export type PayUnit = 'DAY' | 'MONTH' | 'UNKNOWN' | 'NEGOTIABLE'
-export interface Job extends Omit<JobInput, 'experienceMonths'> {
+export interface Job extends JobInput {
   id: number
   sample: boolean
-  experienceMonths: number | null
   sourceName: string | null
   sourceUrl: string | null
-  deadline: string | null
   checkedOn: string | null
 }
 export interface Match {
