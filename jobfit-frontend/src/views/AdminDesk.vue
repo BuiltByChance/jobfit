@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { Plus, Search, ExternalLink, Trash2, Pencil } from 'lucide-vue-next'
 import { api, messageOf, query, salary, ApiError } from '../api'
 import { user, options, loadOptions, savedCount, notify, recoverSession } from '../state'
-import { degrees, type JobInput, type Job, type Results, type Filters } from '../types'
+import { degrees, type JobInput, type Job, type Results, type Filters, type PayUnit } from '../types'
 import Modal from '../components/Modal.vue'
 import SkillField from '../components/SkillField.vue'
 import Pager from '../components/Pager.vue'
@@ -14,6 +14,10 @@ const source = ref<Filters['source']>('custom')
 const page = ref(1),
   size = 10
 const editing = ref<JobInput>()
+const priced = computed(
+  () => editing.value?.salaryUnit === 'DAY' || editing.value?.salaryUnit === 'MONTH',
+)
+const payLabel = computed(() => (editing.value?.salaryUnit === 'DAY' ? '日薪' : '月薪'))
 const editingId = ref(0)
 const deleting = ref<Job>()
 const busy = ref(false),
@@ -92,8 +96,9 @@ function open(j?: Job) {
         education: j.education,
         jobType: j.jobType,
         industry: j.industry,
-        salaryMin: j.salaryMin ?? 1,
-        salaryMax: j.salaryMax ?? 1,
+        salaryUnit: j.salaryUnit,
+        salaryMin: j.salaryMin,
+        salaryMax: j.salaryMax,
         experienceMonths: j.experienceMonths ?? 0,
         skills: [...j.skills],
         description: j.description,
@@ -106,12 +111,23 @@ function open(j?: Job) {
         jobType: '校招',
         category: '',
         education: '本科',
-        salaryMin: 8000,
-        salaryMax: 12000,
+        salaryUnit: 'MONTH',
+        salaryMin: null,
+        salaryMax: null,
         experienceMonths: 0,
         skills: [],
         description: '',
       }
+}
+function changeUnit(event: Event) {
+  const job = editing.value
+  const unit = (event.target as HTMLSelectElement).value as PayUnit
+  if (!job || unit === job.salaryUnit) return
+  job.salaryUnit = unit
+  // Never carry an amount across units or submit hidden amounts.
+  job.salaryMin = null
+  job.salaryMax = null
+  error.value = ''
 }
 function close() {
   if (busy.value) return
@@ -127,9 +143,20 @@ async function apply() {
       error.value = '请至少填写一组技能'
       return
     }
-    if (editing.value.salaryMin > editing.value.salaryMax) {
-      error.value = '薪资下限不能高于上限'
-      return
+    if (priced.value) {
+      const { salaryMin, salaryMax } = editing.value
+      if (
+        salaryMin === null ||
+        salaryMax === null ||
+        [salaryMin, salaryMax].some((n) => !Number.isInteger(n) || n < 1 || n > 200000)
+      ) {
+        error.value = '请填写薪资上下限，金额为 1 到 200000 之间的整数'
+        return
+      }
+      if (salaryMin > salaryMax) {
+        error.value = '薪资下限不能高于上限'
+        return
+      }
     }
   }
   busy.value = true
@@ -168,7 +195,7 @@ async function apply() {
     <div class="desk-heading row between">
       <div>
         <h1>岗位管理</h1>
-        <p class="hint">自建岗位按月薪录入，外部招聘信息通过来源文件更新。</p>
+        <p class="hint">自建岗位可选月薪、日薪、面议或未披露。外部招聘信息通过来源文件更新。</p>
       </div>
       <button class="primary" @click="open()"><Plus :size="16" />新增岗位</button>
     </div>
@@ -265,22 +292,39 @@ async function apply() {
             <option>实习</option>
           </select></label
         >
-        <label
-          >月薪下限（元）<input
-            v-model.number="editing.salaryMin"
-            type="number"
-            min="1"
-            max="200000"
-            required
-        /></label>
-        <label
-          >月薪上限（元）<input
-            v-model.number="editing.salaryMax"
-            type="number"
-            min="1"
-            max="200000"
-            required
-        /></label>
+        <div class="job-pay">
+          <label>
+            计薪方式
+            <select :value="editing.salaryUnit" @change="changeUnit">
+              <option value="MONTH">月薪</option>
+              <option value="DAY">日薪</option>
+              <option value="NEGOTIABLE">面议</option>
+              <option value="UNKNOWN">未披露</option>
+            </select>
+          </label>
+          <template v-if="priced">
+            <label
+              >{{ payLabel }}下限（元）<input
+                v-model.number="editing.salaryMin"
+                type="number"
+                min="1"
+                max="200000"
+                required
+            /></label>
+            <label
+              >{{ payLabel }}上限（元）<input
+                v-model.number="editing.salaryMax"
+                type="number"
+                min="1"
+                max="200000"
+                required
+            /></label>
+          </template>
+          <p v-else class="hint">
+            {{ editing.salaryUnit === 'NEGOTIABLE' ? '招聘方明确表示薪资面议。' : '未提供薪资信息。' }}
+            保存后不保留金额。
+          </p>
+        </div>
         <label
           >最低学历<select v-model="editing.education">
             <option>不限</option>

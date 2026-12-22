@@ -105,6 +105,17 @@ dialog::backdrop {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 18px;
 }
+.job-pay {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: inherit;
+  align-items: end;
+}
+.job-pay .hint {
+  grid-column: span 2;
+  padding-bottom: 8px;
+}
 .counter {
   font-size: 12px;
   font-weight: 400;
@@ -350,5 +361,11 @@ td b {
 @media (max-width: 520px) {
   .form-grid {
     grid-template-columns: 1fr;
+  }
+  .job-pay {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .job-pay > label:first-child {
+    grid-column: 1 / -1;
   }
 }

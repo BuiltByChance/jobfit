@@ -19,21 +19,19 @@ export interface JobInput {
   category: string
   city: string
   jobType: string
-  salaryMin: number
-  salaryMax: number
+  salaryUnit: PayUnit
+  salaryMin: number | null
+  salaryMax: number | null
   education: string
   experienceMonths: number
   skills: string[]
   description: string
 }
 export type PayUnit = 'DAY' | 'MONTH' | 'UNKNOWN' | 'NEGOTIABLE'
-export interface Job extends Omit<JobInput, 'salaryMin' | 'salaryMax' | 'experienceMonths'> {
+export interface Job extends Omit<JobInput, 'experienceMonths'> {
   id: number
   sample: boolean
-  salaryMin: number | null
-  salaryMax: number | null
   experienceMonths: number | null
-  salaryUnit: PayUnit
   sourceName: string | null
   sourceUrl: string | null
   deadline: string | null
