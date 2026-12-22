@@ -1,4 +1,4 @@
-"""One tokenization policy shared by the baseline and the field-aware model."""
+"""Shared tokenization for all ranking models."""
 
 import re
 import unicodedata

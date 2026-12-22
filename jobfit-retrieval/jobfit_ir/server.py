@@ -22,7 +22,7 @@ def metadata(index: Index, sample: bool) -> dict:
     seen = [observation(job.seen) for job in index.jobs if job.seen]
     return {
         "version": 1, "total": len(index.jobs),
-        "sample": sample, "cities": [c for c, _ in cities.most_common()],
+        "models": list(MODELS), "sample": sample, "cities": [c for c, _ in cities.most_common()],
         "degrees": sorted({job.degree for job in index.jobs if job.degree}),
         "latest": max(seen).isoformat() if seen else None, "pageSize": PAGE_SIZE,
         "interns": sum(job.kind == "实习" for job in index.jobs),

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .prepare import prepare
 from .corpus import load
-from .search import Index, MODELS
+from .search import Index, MODELS, PAIRED_MODELS
 from .evaluate import evaluate
 from .report import render
 from .review import create_pool, render_pool
@@ -16,7 +16,8 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples/jobs.jsonl"
 
 def search(args):
     index = Index(load(args.file))
-    for model in (MODELS if args.model == "both" else (args.model,)):
+    choices = {"both": PAIRED_MODELS, "all": MODELS}
+    for model in choices.get(args.model, (args.model,)):
         result = index.search(args.query, model=model, limit=args.limit, city=args.city,
                               kind=args.kind, degree=args.degree, title=args.title,
                               collapse=not args.all_copies)
@@ -48,7 +49,8 @@ def main():
     query = commands.add_parser("search", help="检索并查看每项得分依据")
     query.add_argument("query")
     query.add_argument("--file", type=Path, default=EXAMPLES)
-    query.add_argument("--model", choices=(*MODELS, "both"), default="both")
+    query.add_argument("--model", choices=(*MODELS, "both", "all"), default="both",
+                       help="both 对比余弦和 BM25F，all 额外计算不分字段的 BM25")
     query.add_argument("--city", default="")
     query.add_argument("--kind", choices=("校招", "实习"), default="")
     query.add_argument("--degree", default="")

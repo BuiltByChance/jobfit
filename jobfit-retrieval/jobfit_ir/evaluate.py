@@ -10,7 +10,7 @@ from statistics import mean
 from .corpus import load
 from .prepare import body_key
 from .review import check_export, digest, topic_fields
-from .search import Index, MODELS
+from .search import Index, PAIRED_MODELS
 
 METRICS = ("precision", "ndcg", "mrr")
 
@@ -88,7 +88,7 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
         if not pooled:
             check_grades(grades, known)
         row = {"name": name, "query": query, "positives": sum(v > 0 for v in grades.values())}
-        for model in MODELS:
+        for model in PAIRED_MODELS:
             result = index.search(query, model=model, limit=k, collapse=False)
             ranked = [grades.get(hit.job.id, 0) for hit in result.hits]
             # A fully reviewed pool can legitimately contain no relevant item.
@@ -98,7 +98,7 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
             row[model] = {**scores, "rank_grades": ranked}
         rows.append(row)
     macro = {model: {key: mean(row[model][key] for row in rows)
-                     for key in METRICS} for model in MODELS}
+                     for key in METRICS} for model in PAIRED_MODELS}
     mode = "pool" if pooled else "proxy" if proxy else "judgments"
     return {**extra, "mode": mode, "k": k, "source": source_count,
             "documents": len(jobs), "conflicts": conflicts, "mean": macro, "topics": rows}

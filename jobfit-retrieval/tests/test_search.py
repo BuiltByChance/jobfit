@@ -37,6 +37,36 @@ class RetrievalTests(unittest.TestCase):
         self.assertAlmostEqual(idx.search("Java", model="cosine").hits[0].score,
                                idx.search("SQL", model="cosine").hits[0].score)
 
+    def test_flat_bm25_uses_all_and_only_indexed_tokens_for_length(self):
+        idx = Index([job("a", "ignore", "Java SQL", "java"),
+                     job("b", "Java hidden", "SQL")], body_only=True)
+        hit, = idx.search("java", model="bm25").hits
+        # Body lengths 3 and 1. Empty or hidden fields cannot inflate the mean.
+        freq = 2 / (0.35 + 0.65 * 3 / 2)
+        term, = hit.evidence
+        self.assertEqual(term.fields, {"要求": 1, "职责": 1})
+        self.assertAlmostEqual(term.adjusted_tf, freq)
+        self.assertAlmostEqual(hit.score, math.log(2) * 2.2 * freq / (1.2 + freq))
+
+    def test_only_bm25f_distinguishes_a_requirement_from_a_duty(self):
+        idx = Index([job("b", "开发", "SQL", "Java"),
+                     job("a", "开发", "Java", "SQL")], body_only=True)
+        for model in ("cosine", "bm25"):
+            a, b = idx.search("Java", model=model).hits
+            self.assertEqual((a.job.id, b.job.id), ("a", "b"))
+            self.assertEqual(a.score, b.score)
+        b, a = idx.search("Java", model="bm25f").hits
+        self.assertEqual(b.job.id, "b")
+        self.assertGreater(b.score, a.score)
+
+    def test_bm25_matches_bm25f_with_only_duties_and_handles_empty_index_terms(self):
+        idx = Index([job("a", "x", "SQL SQL"), job("b", "y", "Java SQL Go"),
+                     job("c", "z", "")], body_only=True)
+        self.assertEqual(idx.search("SQL", model="bm25").hits,
+                         idx.search("SQL", model="bm25f").hits)
+        empty = Index([job("a", "Java")], body_only=True)
+        self.assertEqual(empty.search("java", model="bm25").hits, ())
+
     def test_filtered_queries_and_unknown_tokens(self):
         idx = Index([job("a", "Java", cities=("北京",)), job("b", "JavaScript"),
                      job("c", "Go", "Java", cities=("广州", "深圳"), degree="本科"),

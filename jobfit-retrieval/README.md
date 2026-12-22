@@ -8,14 +8,15 @@ python -m unittest discover -s tests -v
 
 [公开样本](examples/jobs.jsonl) 是 JobFit 演示库中的 24 条虚构岗位，只用于跑通流程和回归测试。每行一条 JSON，字段见 [Job](jobfit_ir/corpus.py)。其中 duties 是职责，requirements 是要求，cities 是可选城市列表。family 是来源给出的职类，适合单独留作分析。
 
-## 对照两种排序
+## 对照三种排序
 
 ```sh
 python -m jobfit_ir search "Java 后端 Spring Boot" --explain --limit 3
+python -m jobfit_ir search "Java 后端 Spring Boot" --model all --explain --limit 3
 python -m jobfit_ir search "React TypeScript" --city 广州 --kind 实习 --title 前端 --file ../data/private/tech.jsonl
 ```
 
-第一条命令直接使用仓库样本，第二条需要先按下一节准备私有文件。加 `--model cosine` 或 `--model bm25f` 只运行一种模型。两种得分量纲不同，只在各自列表内部排序。岗位检索分和 Web 应用的简历匹配百分比也有不同含义。
+前两条命令直接使用仓库样本，最后一条需要先准备私有文件。默认的 `--model both` 保留 TF-IDF 余弦和 BM25F 两种结果。`--model all` 加入合并字段的 BM25，也可以分别指定 `cosine`、`bm25` 或 `bm25f`。不同模型的分数只在各自列表内部排序。岗位检索分和 Web 应用的简历匹配百分比也有不同含义。
 
 - 查询和文档先统一全半角及大小写，英文以完整技术词为单位，保留 C++、C#、.NET 等。JS 与 JavaScript、K8s 与 Kubernetes 等归并，Java 与 JavaScript 分开。连续中文取相邻两字，单个汉字和纯数字忽略。查询词去重后按任一命中召回，未收录词会列出。
 - 城市、招聘类型和最低学历支持精确筛选。用 `--title` 要求职位名命中给出的全部分词。默认将同公司同正文的结果折叠为得分最高的一条，使用 `--all-copies` 保留原始记录。相同得分按岗位 ID 排序。
@@ -25,7 +26,12 @@ python -m jobfit_ir search "React TypeScript" --city 广州 --kind 实习 --titl
 
 基线是 [向量空间模型](https://nlp.stanford.edu/IR-book/pdf/irbookonlinereading.pdf#page=165)。合并各字段的次数 f，非零词的权重为 `(1 + ln f) × (1 + ln((N+1)/(DF+1)))`。查询只计每个已知词一次。用查询向量和文档向量的点积除以两者的欧氏长度。
 
-第二种方法参考 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/sp0237-svore.pdf)。先累加各字段的 `w × f / (1 − b + b × 字段长度 / 平均字段长度)` 得到 F。每个命中词贡献 `ln(1 + (N − DF + 0.5)/(DF + 0.5)) × 2.2F/(1.2+F)`。字段权重为一组待验证的初值，没有通过测试集调参。
+BM25 与 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/sp0237-svore.pdf) 共用 IDF 和饱和函数。每个命中词贡献 `ln(1 + (N − DF + 0.5)/(DF + 0.5)) × 2.2F/(1.2+F)`。两者的区别在于如何得到调整词频 F。
+
+- **BM25** 将参与检索的字段合并计数，`F = f / (0.35 + 0.65 × 总长度 / 平均总长度)`。把一次 Java 从职责移到等长的要求字段，其他条件不变时得分相同。
+- **BM25F** 将各字段的 `w × f / (1 − b + b × 字段长度 / 平均字段长度)` 相加。字段权重为一组待验证的初值，没有通过测试集调参。
+
+在相同数据与查询上比较 BM25 与 BM25F，可以考察分字段归一化和加权的合并影响。单独比较余弦和 BM25F 无法区分这些影响和换用不同检索公式的影响。已有的两模型复核页仍按原来的两种排名生成，避免额外候选影响已保存的进度。
 
 | 字段 | 职位名 | 公司 | 技能列表 | 任职要求 | 岗位职责 |
 | --- | ---: | ---: | ---: | ---: | ---: |

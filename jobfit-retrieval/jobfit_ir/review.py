@@ -8,7 +8,7 @@ import random
 from pathlib import Path
 
 from .corpus import load
-from .search import Index, MODELS
+from .search import Index, PAIRED_MODELS
 
 SCHEMA = "jobfit-pool-v1"
 
@@ -39,7 +39,7 @@ def candidates(index: Index, topic: dict, depth: int):
     if type(depth) is not int or not 1 <= depth <= 100:
         raise ValueError("候选深度须为 1 至 100 之间的整数")
     jobs = {}
-    for model in MODELS:
+    for model in PAIRED_MODELS:
         result = index.search(topic["query"], model=model, limit=depth, collapse=False)
         for hit in result.hits:
             jobs[hit.job.id] = hit.job

@@ -1,4 +1,4 @@
-"""Inverted index, cosine TF-IDF and field-aware BM25F with auditable scores."""
+"""Inverted index with auditable cosine TF-IDF, BM25 and BM25F scores."""
 
 from __future__ import annotations
 
@@ -13,12 +13,15 @@ from .corpus import Job
 from .prepare import body_key
 from .tokens import tokens
 
-MODELS = ("cosine", "bm25f")
+MODELS = ("cosine", "bm25", "bm25f")
+# Existing two-way comparisons and candidate pools must stay reproducible.
+PAIRED_MODELS = ("cosine", "bm25f")
 FIELDS = ("title", "company", "skills", "requirements", "duties")
 LABELS = ("职位", "公司", "技能", "要求", "职责")
 WEIGHTS = (3.0, 1.5, 2.5, 1.8, 1.0)
 B = (0.30, 0.10, 0.35, 0.65, 0.65)
 K1 = 1.2
+FLAT_B = 0.65
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +92,8 @@ class Index:
             for token in dict.fromkeys(t for field in counts for t in field):
                 self.inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
         self.average = tuple(sum(lengths) / n or 1.0 for lengths in zip(*self.lengths))
+        # An unused field has fallback mean 1 above, but contributes zero tokens here.
+        self.mean_length = sum(map(sum, self.lengths)) / n or 1.0
         self.norms = [0.0] * n
         for token, flat in self.inverted.items():
             idf = cosine_idf(n, self.df(token))
@@ -111,7 +116,11 @@ class Index:
         if model == "cosine":
             freq = 1.0 + math.log(sum(tf))
             return freq, freq * idf * idf / (self.norms[i] * q_norm)
-        freq = self.field_frequency(i, tf)
+        if model == "bm25":
+            length = sum(self.lengths[i])
+            freq = sum(tf) / (1.0 - FLAT_B + FLAT_B * length / self.mean_length)
+        else:
+            freq = self.field_frequency(i, tf)
         return freq, idf * (K1 + 1) * freq / (K1 + freq)
 
     def search(self, query: str, *, model: str = "bm25f", limit: int = 5,

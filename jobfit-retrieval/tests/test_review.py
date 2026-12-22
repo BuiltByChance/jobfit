@@ -7,7 +7,7 @@ from jobfit_ir.corpus import load
 from jobfit_ir.evaluate import evaluate
 from jobfit_ir.report import render
 from jobfit_ir.review import create_pool, render_pool, topic_fields
-from jobfit_ir.search import Index, MODELS
+from jobfit_ir.search import Index, PAIRED_MODELS
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 JOBS = EXAMPLES / "jobs.jsonl"
@@ -41,10 +41,11 @@ class ReviewTest(unittest.TestCase):
         return evaluate(source, save_json(self.results, data), k=k, proxy=proxy)
 
     def test_both_rankings_are_covered_and_no_labels_are_supplied(self):
+        self.assertEqual(PAIRED_MODELS, ("cosine", "bm25f"))
         index = Index(load(JOBS))
         combined = set()
         for topic in self.pool["topics"]:
-            expected = {hit.job.id for model in MODELS for hit in
+            expected = {hit.job.id for model in PAIRED_MODELS for hit in
                         index.search(topic["query"], model=model, limit=5, collapse=False).hits}
             self.assertCountEqual(topic["ids"], expected)
             self.assertNotIn("grades", topic)
@@ -66,7 +67,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["depth"], 5)
         self.assertEqual(result["assessed"], sum(len(t["ids"]) for t in self.pool["topics"]))
         self.assertEqual(result["zero_topics"], 0)
-        for model in MODELS:
+        for model in PAIRED_MODELS:
             self.assertEqual(result["mean"][model], {"precision": 1, "ndcg": 1, "mrr": 1})
         html = render(result)
         self.assertNotIn("云帆科技", html)
@@ -77,7 +78,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["zero_topics"], len(self.pool["topics"]))
         self.assertTrue(all(all(g == 0 for g in row["bm25f"]["rank_grades"])
                             for row in result["topics"]))
-        for model in MODELS:
+        for model in PAIRED_MODELS:
             self.assertEqual(result["mean"][model], {"precision": 0, "ndcg": 0, "mrr": 0})
 
     def test_draft_foreign_file_and_unreviewed_depth_are_rejected(self):

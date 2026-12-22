@@ -35,6 +35,7 @@ class LocalSearchTests(unittest.TestCase):
         code, headers, data = self.call("GET", "/meta")
         self.assertEqual(code, 200)
         self.assertEqual(data["total"], 24)
+        self.assertEqual(data["models"], ["cosine", "bm25", "bm25f"])
         self.assertTrue(data["sample"])
         self.assertIn("广州", data["cities"])
         self.assertEqual(headers["Cache-Control"], "no-store")
@@ -46,6 +47,16 @@ class LocalSearchTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertGreater(data["matches"], 0)
         self.assertEqual(data["hits"][0]["evidence"][0]["token"], "java")
+
+    def test_flat_bm25_endpoint_keeps_the_same_filters(self):
+        args = {"query": "Java JavaScript", "model": "bm25", "city": "广州"}
+        code, _, data = self.call("POST", "/search", json.dumps(args))
+        self.assertEqual(code, 200)
+        self.assertEqual(data["model"], "bm25")
+        self.assertTrue(data["hits"])
+        for hit in data["hits"]:
+            self.assertIn("广州", hit["job"]["cities"])
+            self.assertAlmostEqual(sum(t["contribution"] for t in hit["evidence"]), hit["score"])
 
     def test_foreign_sites_and_unknown_hosts_cannot_query(self):
         for bad in ({"Origin": "https://example.org"}, {"Origin": "null"},
