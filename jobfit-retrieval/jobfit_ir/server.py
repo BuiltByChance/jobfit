@@ -15,6 +15,7 @@ from .search import Index, MODELS
 ORIGINS = {f"http://{host}:{port}" for port in (5173, 8080) for host in ("127.0.0.1", "localhost")}
 PAGE_SIZE = 8
 MAX_REQUEST = 8192
+SEARCH_ROUTES = ("/search", "/compare", "/openings")
 
 
 def metadata(index: Index, sample: bool) -> dict:
@@ -22,7 +23,7 @@ def metadata(index: Index, sample: bool) -> dict:
     seen = [observation(job.seen) for job in index.jobs if job.seen]
     return {
         "version": 1, "total": len(index.jobs),
-        "models": list(MODELS), "comparison": True,
+        "models": list(MODELS), "comparison": True, "openings": True,
         "sample": sample, "cities": [c for c, _ in cities.most_common()],
         "degrees": sorted({job.degree for job in index.jobs if job.degree}),
         "latest": max(seen).isoformat() if seen else None, "pageSize": PAGE_SIZE,
@@ -30,9 +31,14 @@ def metadata(index: Index, sample: bool) -> dict:
     }
 
 
-def respond(index: Index, params: dict, *, compare: bool = False) -> dict:
+def respond(index: Index, params: dict, *, route: str = "/search") -> dict:
+    if route not in SEARCH_ROUTES:
+        raise ValueError("未知检索接口")
     allowed = {"query", "title", "kind", "city", "degree"}
-    allowed.update({"jobId"} if compare else {"model", "page"})
+    if route != "/compare":
+        allowed.update({"model", "page"})
+    if route != "/search":
+        allowed.add("jobId")
     if not isinstance(params, dict) or set(params) - allowed:
         raise ValueError("查询参数有误")
     page = params.get("page", 1)
@@ -43,17 +49,22 @@ def respond(index: Index, params: dict, *, compare: bool = False) -> dict:
         raise ValueError("查询条件格式有误")
     if not kwargs.get("query", "").strip() or kwargs.get("kind", "") not in ("", "实习", "校招"):
         raise ValueError("请输入有效的查询词和招聘类型")
-    if compare:
+    if route != "/search":
         job_id = kwargs.pop("jobId", "")
         if not job_id.strip():
             raise ValueError("请指定岗位")
-        results = index.standings(job_id=job_id, **kwargs)
-        return {"jobId": job_id, "standings": [asdict(row) for row in results]}
+        if route == "/compare":
+            results = index.standings(job_id=job_id, **kwargs)
+            return {"jobId": job_id, "standings": [asdict(row) for row in results]}
+        kwargs["group_id"] = job_id
     if kwargs.get("model", "bm25f") not in MODELS:
         raise ValueError("检索模型无效")
     result = index.search(**kwargs, limit=PAGE_SIZE, offset=(page - 1) * PAGE_SIZE)
     if page > 1 and not result.hits:
         raise ValueError("当前搜索没有这一页")
+    if route == "/openings":
+        return {"jobId": job_id, "model": result.model, "page": page, "total": result.matches,
+                "hits": [asdict(hit) for hit in result.hits]}
     return {**asdict(result), "page": page}
 
 
@@ -94,7 +105,7 @@ class LabHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
 
     def do_OPTIONS(self):
-        self.reply(204 if self.authorized() and self.path in ("/meta", "/search", "/compare") else 403)
+        self.reply(204 if self.authorized() and self.path in ("/meta", *SEARCH_ROUTES) else 403)
 
     def do_GET(self):
         if not self.authorized():
@@ -113,7 +124,7 @@ class LabHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(size))
         if not self.authorized():
             return self.reply(403)
-        if self.path not in ("/search", "/compare"):
+        if self.path not in SEARCH_ROUTES:
             return self.reply(404)
         if self.headers.get_content_type() != "application/json":
             return self.reply(415)
@@ -124,10 +135,10 @@ class LabHandler(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             return self.reply(400, {"message": "无法读取查询参数"})
         try:
-            data = respond(self.server.index, params, compare=self.path == "/compare")
+            data = respond(self.server.index, params, route=self.path)
             self.reply(200, data)
         except ValueError:
-            message = "请重新搜索并选择岗位" if self.path == "/compare" else "请检查关键词、职位名和页码"
+            message = "请检查关键词、职位名和页码" if self.path == "/search" else "请重新搜索并选择岗位"
             self.reply(400, {"message": message})
 
 

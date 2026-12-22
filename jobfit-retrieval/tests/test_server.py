@@ -72,7 +72,8 @@ class LocalSearchTests(unittest.TestCase):
                     {"Origin": "http://localhost:8173"}, {"Host": "other.invalid"},
                     {"Origin": "http://127.0.0.1:5173.invalid"}):
             for method, path in [("GET", "/meta"), ("OPTIONS", "/search"), ("POST", "/search"),
-                                 ("OPTIONS", "/compare"), ("POST", "/compare")]:
+                                 ("OPTIONS", "/compare"), ("POST", "/compare"),
+                                 ("OPTIONS", "/openings"), ("POST", "/openings")]:
                 with self.subTest(method=method, params=bad):
                     body = "{}" if method == "POST" else None
                     code, headers, payload = self.call(method, path, body, **bad)
@@ -100,6 +101,23 @@ class LocalSearchTests(unittest.TestCase):
             self.assertEqual(self.call("POST", "/compare", json.dumps(args | diff))[0], 400)
         self.assertEqual(self.call("POST", "/search", json.dumps(args))[0], 400)
         self.assertEqual(self.call("GET", "/compare")[0], 404)
+
+    def test_openings_http_contract_and_rejected_requests(self):
+        self.assertTrue(self.call("GET", "/meta")[2]["openings"])
+        self.assertEqual(self.call("OPTIONS", "/openings")[0], 204)
+        self.assertEqual(self.call("GET", "/openings")[0], 404)
+        args = {"query": "Java", "city": "广州", "model": "bm25f", "jobId": "example-24"}
+        code, headers, group = self.call("POST", "/openings", json.dumps(args))
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(group.keys(), {"jobId", "model", "total", "hits", "page"})
+        self.assertEqual(group["total"], 1)
+        self.assertEqual(group["hits"][0]["job"]["id"], args["jobId"])
+        for diff in ({"jobId": ""}, {"jobId": False}, {"jobId": "missing"},
+                     {"city": "北京"}, {"model": "other"}, {"page": False}, {"page": 2},
+                     {"query": " "}, {"resume": {}}, {"group_id": args["jobId"]}):
+            self.assertEqual(self.call("POST", "/openings", json.dumps(args | diff))[0], 400)
+        self.assertEqual(self.call("POST", "/openings", '{"query":"Java"}')[0], 400)
 
     def test_reject_non_queries_and_large_inputs(self):
         self.assertEqual(self.call("GET", "/search?q=hello")[0], 404)

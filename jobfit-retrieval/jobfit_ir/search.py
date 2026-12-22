@@ -39,6 +39,7 @@ class Hit:
     job: Job
     score: float
     evidence: tuple[Term, ...]
+    group_size: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +60,7 @@ class Result:
     candidates: int
     matches: int
     hits: tuple[Hit, ...]
+    matched_records: int
 
 
 def text_fields(job: Job, body_only: bool):
@@ -223,21 +225,36 @@ class Index(PostingIndex):
 
     def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
                city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
-               offset: int = 0, title: str = "") -> Result:
+               offset: int = 0, title: str = "", group_id: str | None = None) -> Result:
         if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
             raise ValueError("不支持的检索模型、条数或起始位置")
         terms, candidates = self._scope(query, title, city, kind, degree)
+        if group_id is not None:
+            anchor = self.ordinals.get(group_id)
+            if not collapse or anchor not in candidates:
+                raise ValueError("请从当前搜索结果选择一组岗位")
+            # Intersect with the original filters before scoring. Keep global IDF,
+            # field averages and norms, so every score matches an uncollapsed search.
+            key = self.body_keys[anchor]
+            candidates = {i for i in candidates if self.body_keys[i] == key}
         unknown = tuple(t for t in terms if not self.df(t))
         scores, idfs, q_norm = self.score(terms, model, candidates)
-        if collapse:
+        matched_records = len(scores)
+        sizes = Counter(self.body_keys[i] for i in scores) if collapse else {}
+        if group_id is not None:
+            if anchor not in scores or self._representatives(scores)[key][2] != anchor:
+                raise ValueError("岗位已不是当前分组的首条结果，请重新搜索")
+        elif collapse:
             scores = {i: -neg for neg, _, i in self._representatives(scores).values()}
         top = heapq.nsmallest(
             offset + limit, scores, key=lambda i: (-scores[i], self.jobs[i].id)
         )[offset:]
         hits = tuple(
-            Hit(self.jobs[i], scores[i], self._explain(i, model, idfs, q_norm)) for i in top
+            Hit(self.jobs[i], scores[i], self._explain(i, model, idfs, q_norm),
+                sizes.get(self.body_keys[i], 1)) for i in top
         )
-        return Result(query, model, terms, unknown, len(candidates), len(scores), hits)
+        return Result(query, model, terms, unknown, len(candidates), len(scores), hits,
+                      matched_records)
 
     def _explain(self, i, model, idfs, q_norm):
         counts = [Counter(tokens(field)) for field in text_fields(self.jobs[i], self.body_only)]
