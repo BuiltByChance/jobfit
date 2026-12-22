@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>薪资筛选测试记录 · JobFit</title>
+<style>
+:root{color-scheme:light;--ink:#142f38;--muted:#52666d;--accent:#006854;--tint:#e3f4ec;--border:#d6dfdf;--paper:#fff;--bg:#f5f7f6;--blue:#33599c;--lightblue:#e8effa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.6vw,41px);line-height:1.28;letter-spacing:-.03em}
+h2{font-size:20px;line-height:1.4}h3{font-size:16px}
+small,.note{font-size:13px;color:var(--muted)}
+code,.mono{font:14px/1.5 Consolas,monospace;overflow-wrap:anywhere}
+button{color:inherit;font:inherit;background:none;border:0;cursor:pointer;line-height:1.4}
+button,input{accent-color:var(--accent)}
+button:hover,summary:hover{color:var(--accent);background:#edf5f1}
+:focus-visible{outline:3px solid #2472c6;outline-offset:2px}
+[hidden]{display:none!important}
+main,header div,footer{width:min(1140px,93%);margin:auto}
+header{background:var(--paper);border-bottom:1px solid var(--border)}
+header div,.row,.split,.switch,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header div{padding:14px 0;gap:10px}
+header strong{font-size:21px;letter-spacing:-1px}
+header span{border-left:1px solid var(--border);padding-left:12px;margin-left:6px}
+header small{margin-left:auto}
+.kicker{font-weight:650;letter-spacing:.1em;color:var(--accent);font-size:12px}
+.intro{margin:28px 0 18px}
+.intro p{font-size:16px;color:var(--muted);margin-top:8px}
+nav{display:flex;gap:25px;border-bottom:1px solid #c9d5d3;margin-bottom:21px}
+nav button{font-size:16px;padding:11px 1px 13px;border-bottom:3px solid transparent;font-weight:600;color:var(--muted)}
+nav button[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent)}
+nav span{margin-right:.5em;font:13px Consolas,monospace}
+.grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:20px}
+.box{background:var(--paper);border:1px solid var(--border);border-radius:17px;padding:clamp(14px,2.2vw,26px);min-width:0}
+.split{justify-content:space-between;gap:8px}
+.vspace{margin-top:17px}
+.tag{font-size:12px;font-weight:600;color:var(--accent);background:var(--tint);padding:3px 10px;border-radius:6px}
+.chartrow{display:grid;grid-template-columns:1.2fr .95fr 1fr .75fr;align-items:center;gap:12px;text-align:left;width:100%;padding:10px 12px}
+.chartrow small{margin-left:7px}
+.chartrow.hd{color:var(--muted);padding-block:6px;font-size:13px}
+button.chartrow{border:1px solid transparent;border-radius:10px;font-size:14px;min-height:50px}
+button.chartrow[aria-pressed=true],button.pill[aria-pressed=true],button.rule[aria-pressed=true]{background:var(--tint);border-color:#69b299;color:#005440;font-weight:600}
+.bar{display:grid;grid-template-columns:5ch 1fr;align-items:center;gap:7px;white-space:nowrap;font-family:Consolas,monospace}
+.chartrow .bar.line{grid-template-columns:3ch 1fr}
+.bar i,.bar b{display:block;height:7px;border-radius:6px}
+.bar i{flex:1;background:#dce6e3;min-width:16px}
+.bar b{background:#07866f}
+.bar.line b{background:#5e80b6}
+.explain{background:#f1f6f5;border-left:3px solid var(--accent);padding:12px 14px;line-height:1.7;font-size:14px;margin-top:12px}
+.divider{border-top:1px solid var(--border);padding-top:18px;margin-top:19px}
+.actions{gap:7px;margin:12px 0}
+button.pill{border-radius:9px;padding:8px 13px;border:1px solid var(--border);font-size:14px}
+button.pill.mono{font-family:Consolas,monospace;font-size:15px}
+.info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.info span{display:block;color:var(--muted);font-size:13px;margin-bottom:3px}
+.info b{font-size:16px}
+.result{margin-top:15px;font-size:14px}
+.result strong{color:var(--accent);margin-right:8px}
+.switch{gap:2px;background:var(--bg);padding:3px;border-radius:10px}
+.switch button{padding:7px 10px;font-size:14px;border:1px solid transparent;border-radius:8px}
+.switch button[aria-pressed=true]{background:var(--paper);color:var(--accent);border-color:var(--border);font-weight:600}
+#chart{max-width:490px;margin:6px auto 0}
+#chart svg{display:block;width:100%}
+#chart .edge{fill:none;stroke:#aabbb9;stroke-width:1.4}
+#chart .hit{stroke:#00745e;stroke-width:3}
+#chart text{text-anchor:middle;font-size:14px;fill:#466068}
+#chart .edgeText{font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:4px}
+#chart .selected text{fill:white;font-weight:600}
+.legend{display:flex;gap:18px;justify-content:center;align-items:center;font-size:13px}
+.legend i{display:inline-block;width:19px;margin-right:6px;vertical-align:middle;border-bottom:3px solid var(--accent)}
+.legend i.dim{border-color:#aabbb9}
+#trail,.trail{font-size:15px;color:var(--accent);font-weight:600;overflow-wrap:anywhere;margin:8px 0}
+#basis{font-size:14px;line-height:1.65;margin-top:10px}
+#bounds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#bounds .pill{padding:11px 4px;font-size:17px}
+#bounds span{display:block;font-size:13px;font-weight:400}
+.params{background:#f4f7f7;overflow-wrap:anywhere;padding:10px 12px;border-radius:8px;color:#274851;font-size:13px;margin-top:8px}
+.detailsTitle,summary{display:grid;grid-template-columns:56px 1fr 112px;gap:9px;align-items:center;padding:11px}
+.detailsTitle{color:var(--muted);font-size:13px}
+summary{cursor:pointer;border-top:1px solid var(--border)}
+summary::-webkit-details-marker{display:none}
+summary span:last-child{text-align:right;font-weight:550}
+summary span:last-child::after{content:'＋';display:inline-block;width:19px}
+details[open] summary span:last-child::after{content:'−'}
+details[open] summary{color:var(--accent);background:var(--tint)}
+details .body{padding:13px;font-size:14px}
+details .body p{margin:4px 0}
+.rule{display:grid;grid-template-columns:1fr 1fr 1fr 1fr .8fr;align-items:center;text-align:center;gap:6px;padding:10px 6px;width:100%}
+.rule.hd{font-size:13px;color:var(--muted)}
+button.rule{border:1px solid transparent;border-radius:8px;min-height:46px}
+.cause{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;padding:11px 0}
+.cause .actions{margin:0}
+.cause .pill{min-width:82px}
+.truth{color:var(--accent);font-weight:600}
+.logic{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.logic span{display:inline-block;background:#eef1f3;color:var(--muted);padding:6px 9px;border-radius:6px;font-size:14px}
+.logic span.yes{background:var(--tint);color:var(--accent)}
+.metricRow{display:grid;grid-template-columns:78px 1fr 1fr;gap:14px;padding:14px 0;align-items:center;border-bottom:1px solid var(--border)}
+.metricRow .bar{font-size:15px;grid-template-columns:6ch 1fr}
+.metricRow .bar i{height:11px}.metricRow .bar b{height:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:16px}
+.stats strong{display:block;font-size:23px}
+footer{font-size:12px;margin-block:23px;color:var(--muted);overflow-wrap:anywhere}
+footer code{font-size:12px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr 1fr;gap:10px}.chartrow{gap:7px;padding-inline:6px}.chartrow small{display:none}.cause{grid-template-columns:75px 1fr}.cause .pill{min-width:65px}.chartrow.hd{font-size:12px}}
+@media(max-width:845px){.grid{grid-template-columns:1fr}nav{gap:18px}.box{padding:20px}.chartrow small{display:inline}#chart{max-width:430px}.intro{margin-top:20px}}
+@media(max-width:580px){
+body{font-size:14px}.box{padding:14px;border-radius:13px}h2{font-size:18px}header span{display:none}header small{font-size:12px}nav{justify-content:space-between;gap:0;margin-bottom:14px}nav span{display:none}nav button{font-size:14px}header div{padding:10px 0}.intro p{font-size:14px}
+.chartrow{grid-template-columns:1.1fr .85fr .95fr .68fr;gap:6px;padding-inline:3px}.chartrow small{display:none}.chartrow .bar{gap:5px}.actions{gap:5px}
+button.pill{padding:8px 10px}.detailsTitle,summary{grid-template-columns:42px 1fr 82px;gap:5px;padding:11px 4px;font-size:13px}.info{grid-template-columns:1fr 1fr;gap:7px}.cause{grid-template-columns:70px 1fr}.metricRow{grid-template-columns:55px 1fr 1fr;gap:6px}.metricRow .bar{font-size:13px}.stats strong{font-size:19px}.stats small{font-size:12px}.switch button{font-size:13px;padding:7px}.chartrow.hd{font-size:12px}#chart text{font-size:16px}#chart .edgeText{font-size:14px}
+}
+@media(max-width:415px){.chartrow .bar{display:block}.chartrow i{margin-top:4px;max-width:42px;height:4px}.chartrow i b{height:4px}.info b{font-size:15px}.chartrow.hd{letter-spacing:-.03em}.switch{max-width:100%}#bounds .pill{font-size:15px}#bounds span{font-size:12px}}
+@media(max-width:365px){.chartrow.hd{font-size:11px}.chartrow .bar{font-size:13px}.chartrow{gap:4px}.box{padding:12px}.metricRow .bar{display:block}.metricRow .bar i{margin-top:5px}}
+@media(pointer:coarse){button{min-height:44px}}
+@media print{body{background:#fff;color:#111}.grid{display:block}.box{break-inside:avoid;margin:12px 0}#chart{max-width:350px}nav button[aria-pressed=false]{display:none}button[aria-pressed=true]{text-decoration:underline}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div>
+<svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#006854"/><path d="M8 17l5.5 5.5L24 10" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<strong>JobFit</strong><span>测试记录</span><small id="stamp"></small></div></header>
+<main>
+<div class="intro"><h1>薪资筛选测试记录</h1><p id="lead"></p></div>
+<nav aria-label="记录分类">
+<button data-page="white" aria-pressed="true"><span>01</span>逻辑覆盖</button>
+<button data-page="black" aria-pressed="false"><span>02</span>接口边界</button>
+<button data-page="causes" aria-pressed="false"><span>03</span>多项筛选</button>
+<button data-page="speed" aria-pressed="false" hidden><span>04</span>本机性能</button>
+</nav>
+<section id="white" class="grid" aria-label="白盒测试">
+<div class="box">
+<div class="split"><h2>五组用例的覆盖情况</h2><span class="tag">JUnit · JaCoCo</span></div>
+<p class="note" style="margin-top:6px">按组独立运行。行和分支来自 JaCoCo，输入组合按用例统计。</p>
+<div class="chartrow hd vspace"><span>设计目标</span><span>代码行</span><span>分支</span><span>输入组合</span></div>
+<div id="suites"></div>
+<div class="explain" id="outcome" aria-live="polite"></div>
+<div class="divider">
+<div class="split"><h3>逐项查看输入</h3><small id="caseCount"></small></div>
+<div id="cases" class="actions" role="group" aria-label="JUnit 用例"></div>
+<div id="caseDescription" aria-live="polite"></div>
+</div>
+</div>
+<div class="box">
+<div class="split"><h2 id="figureTitle">控制流图</h2>
+<div id="mode" class="switch" role="group" aria-label="图形类型">
+<button data-mode="graph" aria-pressed="true">控制流图</button>
+<button data-mode="flow" aria-pressed="false">流程图</button>
+</div></div>
+<div id="chart"></div>
+<div class="legend"><span><i></i>当前路径</span><span><i class="dim"></i>其他路径</span></div>
+<div id="path" class="divider" aria-live="polite"></div>
+</div>
+</section>
+<section id="black" aria-label="岗位筛选接口测试" hidden>
+<div class="grid">
+<div class="box">
+<div class="split"><h2>月薪区间相交</h2><span class="tag">示例岗位 24</span></div>
+<p class="note vspace">云帆科技 · Java 后端开发工程师 · 广州校招</p>
+<div style="font-size:27px;font-weight:650;line-height:1.4;margin:6px 0">12,000 – 18,000 <small>元 / 月</small></div>
+<p class="note">查询区间与岗位区间共用一个端点，也会返回这个岗位。</p>
+<div id="limit" class="actions" role="group" aria-label="查询边界">
+<button class="pill" data-limit="min" aria-pressed="true">期望最低薪资</button>
+<button class="pill" data-limit="max" aria-pressed="false">期望最高薪资</button>
+</div>
+<div id="bounds" role="group" aria-label="选择已测金额"></div>
+<div id="boundary" class="explain" aria-live="polite"></div>
+</div>
+<div class="box">
+<h2>区分没有结果和参数有误</h2>
+<div id="totals" class="stats"></div>
+<p class="note vspace">以上覆盖全部筛选请求，包括多项筛选的 8 条。错误请求要返回指定的 400 提示才算通过。</p>
+<div class="divider">
+<h3>接口如何判断结果</h3>
+<p class="vspace">所有请求固定查询示例来源的“云帆 Java”。有结果时核对岗位编号、标题、公司和完整薪资区间。没有结果时同时检查总数和列表。</p>
+</div>
+</div>
+</div>
+<div class="box vspace">
+<div class="split"><h2>逐条查看请求与结果</h2><div class="switch" id="kind" role="group" aria-label="测试类型">
+<button data-kind="B" aria-pressed="true">边界值</button><button data-kind="E" aria-pressed="false">等价类</button>
+</div></div>
+<div class="detailsTitle"><span>编号</span><span>测试条件</span><span style="text-align:right">实测结果</span></div>
+<div id="requests"></div>
+</div>
+</section>
+<section id="causes" class="grid" aria-label="因果图与决策表" hidden>
+<div class="box">
+<div class="split"><h2>三项筛选条件</h2><span class="tag">因果图</span></div>
+<p class="note vspace">示例岗位 24 在广州招聘校招生，月薪最高 18,000 元。切换条件可查看对应的实测响应。</p>
+<div id="fields" class="vspace"></div>
+<div id="logic" aria-live="polite" class="divider"></div>
+</div>
+<div class="box">
+<div class="split"><h2>八种组合的决策表</h2><span class="tag">8 项通过</span></div>
+<p class="note vspace">编号依次表示城市、招聘类型、薪资是否匹配。1 表示满足，0 表示不满足。</p>
+<div class="rule hd vspace"><span>编号</span><span>城市</span><span>类型</span><span>月薪</span><span>条数</span></div>
+<div id="rules" role="group" aria-label="选择决策表行"></div>
+</div>
+</section>
+<section id="speed" aria-label="两轮本机性能测试" hidden>
+<div class="grid">
+<div class="box">
+<div class="split"><h2>切换性能指标</h2><span class="tag">JMeter</span></div>
+<div class="actions" id="metrics" role="group" aria-label="性能指标"></div>
+<div id="comparisons" aria-live="polite"></div>
+</div>
+<div class="box">
+<h2>两轮执行条件</h2>
+<div id="scope"></div>
+<div class="divider">
+<h3>哪些因素会影响读数</h3>
+<p class="vspace">每轮使用新的本机服务和 H2 演示库。组内共享 JVM，执行顺序、缓存、预热和其他程序都可能影响数据。两轮不足以判断变化原因，也无法推算真实岗位库或公网部署的容量。</p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<footer><div id="about"></div><div id="hash"></div></footer>
+<script type="application/json" id="payload">@@REPORT@@</script>
+<script>
+'use strict'
+const byId = id => document.getElementById(id)
+const data = JSON.parse(byId('payload').textContent)
+const white = data.white, rows = data.rows, suites = white.suites
+const fmt = n => n.toLocaleString('zh-CN',{maximumFractionDigits:3})
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const names = {statements:'语句',decisions:'判定',conditions:'条件',combinations:'条件组合',basis:'基本路径'}
+const unit = {MONTH:'月薪',DAY:'日薪',NEGOTIABLE:'面议',UNKNOWN:'未披露','400':'拒绝请求（400）',null:'未指定'}
+const sort = {match:'匹配度',newest:'最新发布',salary:'薪资'}
+const leads = {
+  white:'所有代码行都执行过，为什么还会漏掉分支？',
+  black:'同一个月薪岗位，期望薪资相差 1 元就可能改变查询结果。',
+  causes:'城市、招聘类型和薪资三项都符合时，目标岗位才会出现在列表中。',
+  speed:'同一打包版本，调换并发用户的测试顺序，再核对结果。'
+}
+const captions = {
+  white:'白盒 · JobSearch.effectiveUnit()　绿色路径按源码与测试输入推导，JaCoCo 实测覆盖数只针对所选用例组和这个方法。',
+  black:'黑盒 · GET /api/jobs　只读查询本机临时 H2 库，未连接真实岗位库。',
+  causes:'黑盒 · 决策表只包含格式正确的请求，所有组合均应返回 HTTP 200。',
+  speed:'性能 · 按原始 JTL 记录重新汇总，统计范围为全部 5 个检索场景。'
+}
+function press(group, attr, key) {
+  document.querySelectorAll(group+' [data-'+attr+']').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === key))
+}
+function choose(group, attr, action) {
+  document.querySelector(group).addEventListener('click', event => {
+    const btn = event.target.closest('[data-'+attr+']')
+    if (btn) action(btn.dataset[attr])
+  })
+}
+function show(page) {
+  for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== page
+  press('nav','page',page)
+  byId('lead').textContent = leads[page]
+  byId('about').textContent = captions[page]
+  byId('hash').textContent = page === 'white' ? '方法源文件 SHA-256　' + white.sha256['JobSearch.java'] : '打包文件 SHA-256　' + data.sha
+}
+const stamp = new Date(data.started)
+byId('stamp').textContent = stamp.toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+' · 本机实测'
+choose('nav','page',show)
+function bar(n,total,klass='',label) {
+  return `<span class="bar ${klass}">${esc(label ?? (n+'/'+total))}<i><b style="width:${100*Number(n)/Number(total||1)}%"></b></i></span>`
+}
+let active = 'decisions', test = '000', mode = 'graph'
+byId('suites').innerHTML = Object.entries(names).map(([key,title]) => {
+  const s = suites[key], line=s.jacoco.LINE, branch=s.jacoco.BRANCH
+  return `<button class="chartrow" data-suite="${key}"><span>${title}<small>${s.cases.length} 项</small></span>
+  ${bar(line.covered,line.total,'line')}${bar(branch.covered,branch.total)}<span class="mono">${s.model.input_combinations}/8</span></button>`
+}).join('')
+function selectSuite(key) {
+  active = key
+  press('#suites','suite',key)
+  const s=suites[key], branch=s.jacoco.BRANCH, model=s.model
+  const story = {
+    statements:'三个 if 都求过值，两处返回和一处抛错都执行过。最低薪资始终有值，所以跳过了 B 和 C。',
+    decisions:'加入 u000 后，三个 if 各自都有真、假两种结果。B 和 C 只求得过假，仍有两个分支没走过。',
+    conditions:'五个条件都实际求得过真和假。剩余三种输入组合没有被这组测试执行。',
+    combinations:'首个判断有三个条件，八种输入均已运行。其中一些条件因短路而跳过，不能当作求值为假。',
+    basis:'在展开短路条件的控制流图中，每条路径都至少加入一条新边。点击用例可查看新增的边。'
+  }
+  byId('outcome').innerHTML = `<b>${model.decisions}/6 个判定结果 · ${branch.covered}/10 个分支</b><br>${story[key]}`
+  byId('caseCount').textContent = '本组 '+s.cases.length+' 项 · 均通过'
+  byId('cases').innerHTML = s.cases.map(r => `<button class="pill mono" data-case="${r.case}">u${r.case}</button>`).join('')
+  const initial = {statements:'100',decisions:'000',conditions:'010',combinations:'111',basis:'001'}
+  selectCase(initial[key])
+}
+function selectCase(id) {
+  test=id
+  press('#cases','case',id)
+  const r=suites[active].cases.find(c=>c.case===test), q=r.inputs
+  const amount = n => n == null ? '未填写' : fmt(n)+' 元'
+  const info = [['最低薪资',amount(q.minSalary)],['最高薪资',amount(q.maxSalary)],['排序方式',sort[q.sort]],['计薪单位',unit[q.unit]]]
+  byId('caseDescription').innerHTML = `<div class="info">${info.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  <p class="result"><strong>✓ 通过</strong> 预期为${esc(unit[r.expected])}，实际为${esc(unit[r.actual])}。</p>`
+  drawPath(r)
+}
+choose('#suites','suite',selectSuite)
+choose('#cases','case',selectCase)
+choose('#mode','mode',next=>{mode=next;press('#mode','mode',mode);selectCase(test)})
+
+function drawPath(r) {
+  const flow=mode==='flow', col=flow?218:74
+  const path=flow?r.path.replace(/AB?C?/,'P'):r.path
+  const nodes=[
+    ['S',col,21,'开始',37],
+    ...(flow?[['P',218,81,'P  A 或 B 或 C',100]]:
+      [['A',74,81,'A  有下限',56],['B',218,81,'B  有上限',56],['C',362,81,'C  薪资排序',56]]),
+    ['D',218,160,'D  单位缺省',flow?91:56],['E',218,233,'E  不可计价',flow?91:56],
+    ['M',74,303,'M  默认月薪',56],['X',218,303,'X  拒绝请求',56],
+    ['R',362,303,'R  保留原值',56],['Z',218,368,'结束',37]
+  ]
+  const links=flow?[
+    ['SP','M218 38V54'],['PD','M218 108V133','是',230,124],
+    ['PR','M318 81H362V284','否',377,123],
+    ['DM','M127 160H74V284','是',101,152],['DE','M218 187V206','否',230,201],
+    ['ER','M309 233H326L342 284','否',347,247],['EX','M218 260V284','是',230,276]
+  ]:[
+    ['SA','M74 38V62'],['AB','M130 81H161','假',146,72],['BC','M274 81H305','假',290,72],
+    ['AD','M105 99L181 141','真',110,137],['BD','M218 99V141','真',232,124],
+    ['CD','M331 99L255 141','真',299,125],['CR','M362 99V284','假',377,169],
+    ['DM','M162 160H74V284','真',88,208],['DE','M218 178V214','假',232,201],
+    ['ER','M274 233H306L334 284','假',306,253],['EX','M218 251V284','真',232,272]
+  ]
+  links.push(['MZ','M74 321V368H180'],['XZ','M218 321V350'],['RZ','M362 321V368H256'])
+  const arrows=['#aabbb9','#00745e'].map((color,i)=>`<marker id="a${i}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="${color}"/></marker>`).join('')
+  function link([code,d,text,x,y]) {
+    const hit=path.includes(code)
+    return `<path class="edge ${hit?'hit':''}" d="${d}" marker-end="url(#a${Number(hit)})"/>`+(text?`<text x="${x}" y="${y}" class="edgeText">${text}</text>`:'')
+  }
+  function node([id,x,y,label,w]) {
+    const selected=path.includes(id), end='SZ'.includes(id)
+    const shape=flow&&'PDE'.includes(id)?`<path d="M-${w} 0L0 -26L${w} 0L0 26Z"/>`:
+      `<rect x="-${w}" y="${end?-16:-18}" width="${w*2}" height="${end?32:36}" rx="${end?16:7}"/>`
+    return `<g data-node="${id}" transform="translate(${x} ${y})" class="${selected?'selected':''}">
+    <g fill="${selected?'#006854':'#f3f7f6'}" stroke="${selected?'#006854':'#cedbd8'}">${shape}</g>
+    <text y="5">${label}</text></g>`
+  }
+  const title=flow?'流程图':'控制流图'
+  byId('figureTitle').textContent=title+' · u'+test
+  byId('chart').innerHTML=`<svg viewBox="0 0 436 395" role="img" aria-label="${title} ${path.split('').join(' 到 ')}"><defs>${arrows}</defs>${links.map(link).join('')}${nodes.map(node).join('')}</svg>`
+  const skipped = ['A','B','C','D','E'].filter((_,i)=>r.conditions[i]===null)
+  const additions=suites.basis.model.new_edges[test]
+  const basic=active==='basis'&&!flow?`<p id="basis">按本组顺序新增 ${additions.length} 条边　${additions.map(x=>x.split('').join('→')).join('、')}<br>环路复杂度　14 条边 − 10 个节点 + 2 = 6</p>`:''
+  byId('path').innerHTML=`<p class="kicker">按输入推导的路径</p><p class="trail">${path.split('').join(' → ')}</p>
+    <p class="note">${flow?'A 表示有下限，B 表示有上限，C 表示按薪资排序。':''}${skipped.length?'本次跳过 '+skipped.join('、')+'。':'本次五个条件均求值。'}E 检查所选单位能否用于比较金额。面议和未披露会使 E 为真。</p>${basic}`
+}
+function resultText(actual) {
+  return actual.status===400?'参数有误':actual.total?'命中 1 条':'无结果'
+}
+function url(params) {
+  return esc('GET /api/jobs?'+new URLSearchParams(params).toString())
+}
+function browse(kind) {
+  press('#kind','kind',kind)
+  byId('requests').innerHTML=rows.filter(r=>r.id[0]===kind).map(r=>{
+    const a=r.actual
+    const detail=a.status===400?esc(a.message):a.total?'返回岗位 24，共 1 条':'空列表，共 0 条'
+    return `<details><summary><code>${r.id}</code><span>${esc(r.label)}</span><span>${resultText(a)}</span></summary>
+    <div class="body"><p>预期和实际均为 HTTP ${a.status}，${detail}。</p>
+    <p>${Object.entries(r.params).map(([k,v])=>`<code>${esc(k)}=${v===''?'空值':esc(v)}</code>`).join('　')}</p>
+    <div class="params mono">${url(r.params)}</div></div></details>`
+  }).join('')
+}
+function edge(limit) {
+  press('#limit','limit',limit)
+  const group=rows.filter(r=>r.id[0]==='B' && (limit==='min'?Number(r.id.slice(1))>=16:[13,14,15].includes(Number(r.id.slice(1)))))
+  byId('bounds').innerHTML=group.map(r=>`<button class="pill" data-edge="${r.id}">${fmt(r.params[limit+'Salary'])}<span>${resultText(r.actual)}</span></button>`).join('')
+  selectBoundary(group[1].id)
+}
+function selectBoundary(id) {
+  press('#bounds','edge',id)
+  const r=rows.find(row=>row.id===id)
+  const min='minSalary' in r.params, salary=min?r.params.minSalary:r.params.maxSalary
+  const base=min?18000:12000, gap=Math.abs(salary-base)
+  const condition=gap===0?'两个区间恰好接触。':r.actual.total?'两个区间有重叠。':'两个区间相隔 1 元。'
+  byId('boundary').innerHTML=`<b>${id} · HTTP ${r.actual.status} · ${resultText(r.actual)}</b><br>${min?'期望最低':'期望最高'} ${fmt(salary)} 元，岗位${min?'最高':'最低'} ${fmt(base)} 元。${condition}`
+}
+choose('#kind','kind',browse)
+choose('#limit','limit',edge)
+choose('#bounds','edge',selectBoundary)
+const stats = items => items.map(([n,label])=>`<div><strong>${esc(n)}</strong><small>${label}</small></div>`).join('')
+byId('totals').innerHTML=stats([['命中岗位',r=>r.actual.total===1],['合法空列表',r=>r.actual.total===0],['参数有误',r=>r.actual.status===400]].map(([label,f])=>[rows.filter(f).length,label]))
+const decisions=rows.filter(r=>r.id[0]==='D')
+const fields=[['城市','深圳','广州'],['招聘类型','实习','校招'],['最低月薪','18,001 元','18,000 元']]
+byId('fields').innerHTML=fields.map(([name,no,yes],idx)=>`<div class="cause"><b>${name}</b><div class="actions" role="group" aria-label="${name}">
+  <button class="pill" data-bit="${idx}1">${yes}</button><button class="pill" data-bit="${idx}0">${no}</button></div></div>`).join('')
+byId('rules').innerHTML=decisions.map(r=>`<button class="rule" data-rule="${r.id}"><code>${r.id}</code>${r.id.slice(1).split('').map(v=>v==='1'?'<span class="truth">是</span>':'<span>否</span>').join('')}<b>${r.actual.total}</b></button>`).join('')
+let current='D111'
+function rule(id) {
+  current=id
+  press('#rules','rule',id)
+  for(const btn of byId('fields').querySelectorAll('button')) {
+    const [index,bit]=btn.dataset.bit
+    btn.setAttribute('aria-pressed',id[Number(index)+1]===bit)
+  }
+  const r=decisions.find(item=>item.id===id)
+  const logic=['城市','类型','月薪'].map((name,i)=>{
+    const yes=id[i+1]==='1'
+    return `<span class="${yes?'yes':''}">${yes?'✓':'×'} ${name}</span>`
+  }).join(' 且 ')
+  byId('logic').innerHTML=`<div class="logic">${logic}</div><p class="trail">${id} → ${resultText(r.actual)}</p>
+  <p>预期 ${r.expected.total} 条，实际 ${r.actual.total} 条。HTTP ${r.actual.status}。</p>
+  <div class="params mono">${url(r.params)}</div>`
+}
+choose('#rules','rule',rule)
+choose('#fields','bit',key=>{
+  const n=Number(key[0])+1
+  rule(current.slice(0,n)+key[1]+current.slice(n+1))
+})
+if(data.load) {
+  document.querySelector('[data-page=speed]').hidden=false
+  const [a,b]=data.load
+  const all=[...a.trials,...b.trials].map(t=>t.all)
+  const metrics = {
+    p95_ms:['P95','毫秒','至少 95% 的请求在对应时间内完成。数值越低，尾部等待时间越短。'],
+    median_ms:['中位数','毫秒','按响应时间排序，位于中间的请求耗时。'],
+    mean_ms:['平均耗时','毫秒','全部请求耗时的算术平均。少量极慢的请求会抬高这一数值。'],
+    requests_per_second:['吞吐量','次 / 秒','每秒完成的请求数。测量区间内包含用户发起请求之间的固定间隔。']
+  }
+  function compare(key) {
+    press('#metrics','metric',key)
+    const [,unit,hint]=metrics[key]
+    const max=Math.max(...all.map(t=>t[key]))
+    const groups=a.trials.map(t=>{
+      const first=t.all[key], second=b.trials.find(s=>s.users===t.users).all[key]
+      return `<div class="metricRow"><span>${t.users} 用户</span>${bar(first,max,'',fmt(first))}${bar(second,max,'line',fmt(second))}</div>`
+    })
+    byId('comparisons').innerHTML=`<div class="metricRow note"><span>${unit}</span><span>首轮</span><span>反向复测</span></div>
+    ${groups.join('')}<p class="explain">${hint}</p>`
+  }
+  byId('metrics').innerHTML=Object.entries(metrics).map(([key,[name]])=>`<button class="pill" data-metric="${key}">${name}</button>`).join('')
+  choose('#metrics','metric',compare)
+  const sum=key=>all.reduce((total,m)=>total+m[key],0)
+  byId('scope').innerHTML=`<div class="stats">${stats([[fmt(sum('requests')),'正式请求'],[sum('errors'),'失败请求'],[a.warmup_requests,'每轮预热']])}</div>
+  <p class="vspace">首轮按 1 → 4 → 8 个用户执行，复测按 8 → 4 → 1 执行。每轮的三组各有 ${a.trials.map(t=>fmt(t.all.requests)).join('、')} 次正式请求（按并发数升序列出）。</p>
+  <p class="note vspace">JMeter ${esc(a.version)} · 24 个示例岗位 · 启动时间 ${Number(a.ramp_s)} 秒 · 请求间隔 ${Number(a.gap_ms)} 毫秒。预热请求不计入统计。</p>`
+  compare('p95_ms')
+}
+show('white')
+selectSuite('decisions')
+edge('min')
+browse('B')
+rule('D111')
+</script>
+</body>
+</html>

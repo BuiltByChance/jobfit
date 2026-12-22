@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_JAR = ROOT / "jobfit-backend/target/web/jobfit.jar"
@@ -100,6 +101,9 @@ def main():
                "database": "temporary H2", "sample_jobs": 24}
         if args.suite in ("filters", "all"):
             from filters import exercise_filters
+            with ZipFile(args.jar) as archive:
+                bytecode = archive.read("BOOT-INF/classes/com/jobfit/jobs/JobSearch.class")
+                run["job_search_sha256"] = hashlib.sha256(bytecode).hexdigest()
             checks = exercise_filters(port)
             (out / "filters.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n",
                                                encoding="utf-8")

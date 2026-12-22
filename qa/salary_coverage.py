@@ -16,6 +16,7 @@ BACKEND = ROOT / "jobfit-backend"
 SOURCE = BACKEND / "src/main/java/com/jobfit/jobs/JobSearch.java"
 TEST = BACKEND / "src/test/java/com/jobfit/jobs/SalaryUnitTest.java"
 REPORT = BACKEND / "target/site/jacoco/jacoco.xml"
+BYTECODE = BACKEND / "target/classes/com/jobfit/jobs/JobSearch.class"
 
 # Inputs, in order: has a lower bound, has an upper bound, orders by salary.
 SUITES = {
@@ -96,8 +97,10 @@ def analyze(rows: list[dict], *, basis: bool = False) -> dict:
 def read_method(report: Path, predicted: int) -> tuple[ET.Element, dict]:
     selector = (".//class[@name='com/jobfit/jobs/JobSearch']"
                 "/method[@name='effectiveUnit'][@desc='()Ljava/lang/String;']")
-    method = ET.parse(report).find(selector)
-    if method is None:
+    root = ET.parse(report).getroot()
+    method = root if root.tag == "method" else root.find(selector)
+    if (method is None or method.get("name") != "effectiveUnit"
+            or method.get("desc") != "()Ljava/lang/String;"):
         raise ValueError("JaCoCo 报告缺少 JobSearch.effectiveUnit()")
     counts = {}
     for counter in method.findall("counter"):
@@ -133,7 +136,8 @@ def run_suite(maven: str, name: str, output: Path, repo: Path | None) -> dict:
           f"{counts['BRANCH']['covered']}/10 JVM branches   "
           f"{model['decisions']}/6 decision outcomes   {model['input_combinations']}/8 inputs",
           flush=True)
-    return {"cases": rows, "model": model, "jacoco": counts}
+    return {"cases": rows, "model": model, "jacoco": counts,
+            "job_search_sha256": hashlib.sha256(BYTECODE.read_bytes()).hexdigest()}
 
 
 def main():
@@ -155,6 +159,8 @@ def main():
         "suites": {name: run_suite(mvn, name, out, args.maven_repo) for name in SUITES},
         "finished": datetime.now(timezone.utc).isoformat(),
     }
+    if len({s["job_search_sha256"] for s in data["suites"].values()}) != 1:
+        raise ValueError("五次测试期间 JobSearch 字节码发生变化，请重新测试")
     (out / "coverage.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 

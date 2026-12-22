@@ -125,3 +125,25 @@ python -m unittest discover -s qa -v
 - 每组输出原始 CSV 格式的 `results.jtl`、`metrics.json` 和 [JMeter 仪表板](https://jmeter.apache.org/usermanual/generating-dashboard.html)。CLI 只要出现断言失败、缺失场景或缺失仪表板就会以非零状态退出。
 - [汇总逻辑](load.py)按整组与单个场景分别计算指标。响应时间取 elapsed，P95 和 P99 使用排序后最接近上方整数的名次。错误率为失败样本数除以总请求数。吞吐量为样本数除以首个请求开始到最后一个请求结束的秒数，其中包括用户的间隔时间。
 - 不同组在同一个 JVM 上顺序执行，JIT、缓存和本机其他程序都可能影响结果。数据只适用于 24 个虚构岗位和临时 H2 库，不代表 MySQL、网络部署或万级 Python 索引的容量。
+
+## 离线查看用例、路径和实测结果
+
+在同一次构建后运行下列命令，示例路径需要是未使用的新目录或新文件。
+
+```powershell
+python qa/salary_coverage.py --output work/qa/white
+python qa/run.py --suite filters --output work/qa/http
+python qa/report.py --coverage work/qa/white --run work/qa/http --output work/qa/filters.html
+```
+
+打开生成的页面，切换用例组比较覆盖范围，再选择一个用例查看执行条件和预期输出。流程图将首个复合判定合并为 P，控制流图按短路顺序展开为 A、B、C。页面还可切换薪资端点、展开请求记录、按条件组合查阅决策表。
+
+若要增加两轮性能对照，用已配置 Selenium 的 Python 环境运行以下命令。首轮和复测都使用相同的 JAR 与相同的测试步骤，每轮都启动全新的服务。
+
+```powershell
+python qa/run.py --suite all --jmeter-home work/qa-tools/apache-jmeter-5.6.3 --output work/qa/first
+python qa/run.py --suite all --jmeter-home work/qa-tools/apache-jmeter-5.6.3 --users 8 4 1 --output work/qa/repeat
+python qa/report.py --coverage work/qa/white --run work/qa/first --repeat work/qa/repeat --output work/qa/comparison.html
+```
+
+[页面生成器](report.py) 校验方法级 XML、用例、返回值和 `JobSearch.class` 的 SHA-256。若提供两轮性能测试，还会比较两个 JAR 的摘要并读取 JTL 重新核算指标。出现版本不符时，用同一套 JDK 与源码重新构建并测试。图中高亮依据输入和源码逻辑推导。JaCoCo 覆盖数按一组用例统计，无法直接获取每次调用的完整轨迹。生成后的页面可独立打开，无需联网。
