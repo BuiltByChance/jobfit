@@ -15,22 +15,24 @@ from .search import Index, PAIRED_MODELS
 METRICS = ("precision", "ndcg", "mrr")
 
 
-def metrics(ranked: list[int], grades: list[int], k: int) -> dict[str, float]:
-    def dcg(values):
-        return sum((2 ** grade - 1) / math.log2(pos + 2)
-                   for pos, grade in enumerate(values[:k]))
+def dcg(values: list[int], k: int) -> float:
+    return sum((2 ** grade - 1) / math.log2(pos + 2)
+               for pos, grade in enumerate(values[:k]))
 
+
+def _hits_at(ranked: list[int], k: int, minimum: int) -> dict[str, float]:
+    found = [pos for pos, value in enumerate(ranked[:k], 1) if value >= minimum]
+    return {"precision": len(found) / k, "mrr": 1 / found[0] if found else 0.0}
+
+
+def metrics(ranked: list[int], grades: list[int], k: int) -> dict[str, float]:
     if k <= 0:
         raise ValueError("k 需要大于 0")
-    ideal = dcg(sorted(grades, reverse=True))
+    ideal = dcg(sorted(grades, reverse=True), k)
     if ideal == 0:
         raise ValueError("每个主题至少需要一个相关岗位")
-    found = [pos for pos, value in enumerate(ranked[:k], 1) if value > 0]
-    return {
-        "precision": len(found) / k,
-        "ndcg": dcg(ranked) / ideal,
-        "mrr": 1 / found[0] if found else 0.0,
-    }
+    hits = _hits_at(ranked, k, 1)
+    return {"precision": hits["precision"], "ndcg": dcg(ranked, k) / ideal, "mrr": hits["mrr"]}
 
 
 def unique_bodies(jobs):
@@ -113,6 +115,10 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
         if not pooled:
             check_grades(grades, known)
         row = {"name": name, "query": query, "positives": sum(v > 0 for v in grades.values())}
+        if not proxy:
+            row["ideal_grades"] = sorted(grades.values(), reverse=True)[:k]
+            row["ideal_dcg"] = dcg(row["ideal_grades"], k)
+            row["highly_relevant"] = sum(v == 2 for v in grades.values())
         for model in PAIRED_MODELS:
             result = index.search(query, model=model, limit=k, collapse=False)
             ranked = [grades.get(hit.job.id, 0) for hit in result.hits]
@@ -121,9 +127,20 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
             scores = (metrics(ranked, list(grades.values()), k) if row["positives"]
                       else dict.fromkeys(METRICS, 0.0))
             row[model] = {**scores, "rank_grades": ranked}
+            if not proxy:
+                row[model]["dcg"] = dcg(ranked, k)
+                row[model]["strict"] = _hits_at(ranked, k, 2)
         rows.append(row)
     macro = {model: {key: mean(row[model][key] for row in rows)
                      for key in METRICS} for model in PAIRED_MODELS}
+    if not proxy:
+        # A separate sensitivity check on the original ranking. Never change a judgment.
+        extra["strict"] = {
+            "minimum_grade": 2,
+            "zero_topics": sum(row["highly_relevant"] == 0 for row in rows),
+            "mean": {model: {key: mean(row[model]["strict"][key] for row in rows)
+                             for key in ("precision", "mrr")} for model in PAIRED_MODELS},
+        }
     mode = "pool" if pooled else "proxy" if proxy else "judgments"
     return {**extra, "mode": mode, "k": k, "source": source_count,
             "documents": len(jobs), "conflicts": conflicts, "mean": macro, "topics": rows}

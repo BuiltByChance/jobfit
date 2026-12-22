@@ -31,6 +31,33 @@ class ComparisonTest(unittest.TestCase):
                 benchmark(jobs, [{"name": "自定义", "query": "java", "grades": grades}],
                           proxy=False, k=1)
 
+    def test_changing_relevance_strength_affects_gain_but_not_binary_hits(self):
+        early_partial = metrics([1, 2, 0, 0, 0], [2, 1], 5)
+        early_strong = metrics([2, 1, 0, 0, 0], [2, 1], 5)
+        for key in ("precision", "mrr"):
+            self.assertEqual(early_partial[key], early_strong[key])
+        self.assertAlmostEqual(early_partial["ndcg"], 0.7967075809905066)
+        self.assertEqual(early_strong["ndcg"], 1)
+        self.assertEqual(metrics([1, 0], [1, 0], 5), metrics([2, 0], [2, 0], 5))
+
+    def test_strict_supplement_includes_empty_topics_and_keeps_ideal_from_entire_pool(self):
+        jobs = [make("a", "java"), make("b", "python")]
+        inputs = [{"name": "第一组", "query": "java", "grades": {"a": 1, "b": 2}},
+                  {"name": "第二组", "query": "python", "grades": {"b": 2}},
+                  {"name": "第三组", "query": "java", "grades": {"a": 1}}]
+        result = benchmark(jobs, inputs, proxy=False, k=1)
+        self.assertEqual(result["strict"]["zero_topics"], 1)
+        for model in ("cosine", "bm25f"):
+            t = result["topics"][0]
+            self.assertEqual(t["ideal_grades"], [2])
+            self.assertEqual(t["ideal_dcg"], 3)
+            self.assertEqual(t[model]["dcg"], 1)
+            self.assertEqual(t[model]["ndcg"], 1 / 3)
+            self.assertEqual(t[model]["rank_grades"], [1])
+            self.assertEqual(t[model]["strict"], {"precision": 0, "mrr": 0})
+            self.assertEqual(result["mean"][model]["precision"], 1)
+            self.assertEqual(result["strict"]["mean"][model], {"precision": 1 / 3, "mrr": 1 / 3})
+
     def test_proxy_uses_only_body_and_collapses_conflicting_labels(self):
         group = [make("a", "Java"), make("b", "Java", "测试"),
                  make("d", "1、写代码\n2、测代码"), make("c", "任职要求：\n-写代码\n-测代码")]
@@ -39,6 +66,8 @@ class ComparisonTest(unittest.TestCase):
         result = benchmark(group, [{"name": "开发", "query": "隐藏公司"}], proxy=True, k=5)
         self.assertEqual(result["mean"]["cosine"]["precision"], 0)
         self.assertEqual(result["mean"]["bm25f"]["ndcg"], 0)
+        self.assertNotIn("strict", result)
+        self.assertNotIn("ideal_grades", result["topics"][0])
 
     def test_list_markers_do_not_remove_experience_or_version(self):
         self.assertEqual(without_list_format("一年前端经验\n3.5 版本\n3年以上"),

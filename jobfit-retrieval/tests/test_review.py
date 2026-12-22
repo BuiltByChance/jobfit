@@ -76,10 +76,26 @@ class ReviewTest(unittest.TestCase):
     def test_fully_reviewed_all_zero_topics_are_honest_zeroes(self):
         result = self.score(filled(self.pool))
         self.assertEqual(result["zero_topics"], len(self.pool["topics"]))
+        self.assertEqual(result["strict"]["zero_topics"], len(self.pool["topics"]))
+        self.assertTrue(all(t["ideal_dcg"] == 0 for t in result["topics"]))
         self.assertTrue(all(all(g == 0 for g in row["bm25f"]["rank_grades"])
                             for row in result["topics"]))
         for model in PAIRED_MODELS:
             self.assertEqual(result["mean"][model], {"precision": 0, "ndcg": 0, "mrr": 0})
+            self.assertEqual(result["strict"]["mean"][model], {"precision": 0, "mrr": 0})
+
+    def test_supplement_keeps_partial_grades_and_uses_fixed_cutoff(self):
+        reference = self.score(filled(self.pool, 1))
+        strong = self.score(filled(self.pool, 2))
+        self.assertEqual(reference["mean"], strong["mean"])
+        self.assertEqual(reference["strict"]["zero_topics"], len(self.pool["topics"]))
+        self.assertEqual(strong["strict"]["zero_topics"], 0)
+        for model in PAIRED_MODELS:
+            self.assertEqual(reference["strict"]["mean"][model], {"precision": 0, "mrr": 0})
+            # Nine queries return five jobs each. The last returns just one, even if graded 2.
+            self.assertEqual(strong["topics"][-1][model]["rank_grades"], [2])
+            self.assertEqual(strong["topics"][-1][model]["strict"]["precision"], 1 / 5)
+            self.assertEqual(strong["strict"]["mean"][model], {"precision": 46 / 50, "mrr": 1})
 
     def test_same_candidate_audit_distinguishes_missing_and_cross_family(self):
         docs = [Job(str(i), "开发", "测试公司", "实习", (), "Java", family=family)

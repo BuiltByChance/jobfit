@@ -148,6 +148,8 @@ def main():
                                output.resolve() in (args.file.resolve(), topics.resolve())):
                     raise ValueError(f"请选择独立的 {suffix} 输出文件")
             result = evaluate(args.file, topics, proxy=args.proxy, k=args.k, audit=args.family_audit)
+            if args.file.resolve() == EXAMPLES.resolve():
+                result["sample"] = True
             print(json.dumps({k: v for k, v in result.items() if k != "topics"},
                              ensure_ascii=False, indent=2))
             if args.html:

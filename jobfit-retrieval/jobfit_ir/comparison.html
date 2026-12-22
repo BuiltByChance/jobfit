@@ -50,6 +50,16 @@
     .ranking b{min-width:86px}
     .chip{display:inline-block;min-width:30px;text-align:center;padding:1px 7px;border-radius:5px;background:#e2e8f1;color:#536580;font-variant-numeric:tabular-nums}
     .hit{color:#055f56;background:#cdf1e8}
+    .high{color:white;background:#006b58;font-weight:600}
+    .vacant{background:transparent;box-shadow:inset 0 0 0 1px #b7c4d7;color:#445c7b}
+    .calculation{font-size:13px;margin-left:8px;color:#344865;font-variant-numeric:tabular-nums}
+    .criteria{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
+    .criteria table{border-collapse:collapse;width:100%;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+    .criteria caption{text-align:left;font-weight:600;margin-bottom:4px}
+    .criteria th,.criteria td{padding:7px 4px;border-bottom:1px solid var(--line)}
+    .criteria thead{background:#f4f7fc}
+    .criteria th:first-child{text-align:left}
+    @media(max-width:740px){.criteria{grid-template-columns:minmax(0,1fr)}.criteria table{font-size:13px}.calculation{width:100%;margin:2px 0}}
     aside{font-size:14px}aside summary{display:flex;justify-content:space-between;align-items:center}
     code{display:block;word-break:break-all;font-size:12px;color:#435168}
     .audit-grid{overflow:auto;margin-top:13px}
@@ -87,6 +97,13 @@
       <p id="guide" aria-live="polite"></p>
       <div id="rows"></div>
       <p class="muted key">差值按 BM25F 减去 TF-IDF 余弦计算。展开主题可核对查询词和各个名次的相关性。</p>
+    </section>
+    <section id="threshold" hidden>
+      <h2>如果只把 2 分算作相关，会有什么变化？</h2>
+      <p>主结果把 1 分和 2 分都算作相关。下表保留原始判断和名次，另算一次只接受 2 分的结果。</p>
+      <div id="criteria" class="criteria"></div>
+      <p id="strict-empty" class="muted"></p>
+      <p class="muted">nDCG 保留三个等级。0、1、2 分分别对应 0、1、3 的增益，名次越靠后折扣越大。展开上方主题可核对实际排序和理想排序。</p>
     </section>
     <section id="audit" hidden>
       <h2>来源职类和复核判断一致吗？</h2>
@@ -144,6 +161,9 @@
         " 条结果，共复核 " + data.assessed + " 个查询与岗位组合。池外的相关性未知，理想排序仅参考已复核的记录。" +
         "其中 " + data.zero_topics + " 组没有相关岗位，这些组的三项指标均按 0 纳入平均值。"
     }
+    if (data.sample) {
+      byId("mode").textContent = "虚构样本 · " + (mode ? "职类代理" : data.mode === "pool" ? "候选复核" : "指定标注")
+    }
     byId("corpus").textContent = data.corpus_sha256
     byId("topics").textContent = data.topics_sha256
     function auditText(c) {
@@ -165,6 +185,36 @@
         })
         put(row,"td",count(totals[key].reduce((a,b)=>a+b,0)))
       }
+    }
+    if (!mode && data.strict) {
+      byId("threshold").hidden = false
+      for (const key of ["precision", "mrr"]) {
+        const table = put(byId("criteria"), "table")
+        put(table, "caption", metrics[key][0] + " · 主题平均")
+        const labels = put(put(table, "thead"), "tr")
+        for (const title of ["排序", "1 或 2 分", "仅 2 分"]) put(labels, "th", title).scope = "col"
+        const body = put(table, "tbody")
+        models.forEach((m, i) => {
+          const row = put(body, "tr")
+          put(row, "th", names[i], m).scope = "row"
+          put(row, "td", fmt(data.mean[m][key]))
+          put(row, "td", fmt(data.strict.mean[m][key]))
+        })
+      }
+      byId("strict-empty").textContent = "标注中有 " + data.strict.zero_topics + " 个主题没有 2 分岗位。仅计 2 分时，这些主题按 0 纳入平均值。"
+    }
+    function grades(parent, title, cls, values, note) {
+      const ranking=put(parent, "div", "", "ranking")
+      put(ranking, "b", title, cls)
+      for (let r=0; r<k; r++) {
+        const grade=values[r]
+        const style = grade == null ? " vacant" : grade === 2 ? " high" : grade ? " hit" : ""
+        const badge = put(ranking, "span", grade ?? "–", "chip" + style)
+        const label = "第 " + (r+1) + " 名，" + (grade==null?(title==="理想排序"?"没有更多标注":"无结果"):grade+" 分")
+        badge.title = label
+        badge.setAttribute("aria-label",label)
+      }
+      if (note) put(ranking,"span",note,"calculation")
     }
     const buttons = {}
     for (const [key,[label]] of Object.entries(metrics)) {
@@ -201,16 +251,24 @@
         const detail = put(d,"div","","detail")
         put(detail,"strong",t.query)
         if (data.family_audit) put(detail,"p",auditText(data.family_audit.by_topic[index]))
-        put(detail,"p","相关记录共 " + count(t.positives) + " 条。按从左到右的名次展示，0 表示不相关，1 表示相关" + (mode?"。":"，2 表示高度相关。"))
+        put(detail,"p","相关记录共 " + count(t.positives) + " 条" + (data.strict?"，其中 " + count(t.highly_relevant) + " 条为 2 分":"") +
+          "。从左到右按名次排列。0 表示不相关，1 表示" + (mode?"相关。":"部分相关，2 表示高度相关。"))
+        if (models.some(m=>t[m].rank_grades.length<k))
+          put(detail,"p","短横线表示该名次没有返回岗位。计算 P@" + k + " 时仍除以 " + k + "。","muted")
         models.forEach((m,i) => {
-          const ranking=put(detail,"div","", "ranking")
-          put(ranking,"b",names[i],m)
-          for (let r=0; r<k; r++) {
-            const grade=t[m].rank_grades[r]
-            const badge = put(ranking,"span",grade ?? "–","chip" + (grade?" hit":""))
-            badge.title = "第 " + (r+1) + " 名" + (grade==null?" 无结果":"")
+          let note = ""
+          if (data.strict) {
+            if (key === "ndcg") note = t.ideal_dcg ?
+              "实际增益 " + fmt(t[m].dcg) + " ÷ 理想增益 " + fmt(t.ideal_dcg) + " ≈ " + fmt(t[m].ndcg) :
+              "没有正例，按约定记为 0"
+            else note = "1 或 2 分　" + fmt(t[m][key]) + "　仅 2 分　" + fmt(t[m].strict[key])
           }
+          grades(detail, names[i], m, t[m].rank_grades, note)
         })
+        if (data.strict && key === "ndcg") {
+          grades(detail,"理想排序","muted",t.ideal_grades,"按已标注的等级降序排列")
+          put(detail,"p","第 i 名的贡献为该等级的增益除以 log₂(i + 1)。前 " + k + " 项贡献相加得到折扣累计增益，展示值四舍五入。","muted")
+        }
       }
     }
     show("ndcg")
