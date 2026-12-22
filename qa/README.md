@@ -1,6 +1,8 @@
 # 在隔离环境中验证 JobFit
 
-以下命令均在项目根目录运行，使用 Java 21 或更高版本和 Python 3.11+。浏览器和接口测试需先执行 `Build-JobFit.cmd` 生成带前端的 JAR。
+以下命令均在项目根目录运行，使用 Java 21 或更高版本和 Python 3.11+。
+
+如果演示正在运行，可以用 `python qa/verify_release.py` [在临时目录验证当前 Git 提交](../docs/testing.md#演示期间验证最新提交)。这条命令负责独立构建和运行浏览器测试。下文的单项浏览器和接口测试使用 `jobfit-backend/target/web/jobfit.jar`，需先运行 `Build-JobFit.cmd`。
 
 ## 计薪单位的逻辑覆盖与基本路径
 
