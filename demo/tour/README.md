@@ -37,3 +37,5 @@
 ```
 
 独立构建使用 Maven 的 `web,tour` 配置，把产物写到 `jobfit-backend/target/tour/`。普通构建使用 `target/web/`。两个版本都有时，演示启动器优先用独立包，普通站点和多城市检索仍使用普通包。两份 JAR 可同时运行。更新时只需停止要重建的那一份。
+
+开发时也可以在 18084 空闲时，从 `jobfit-frontend` 目录运行 [`pnpm test:tour`](../../docs/testing.md#复验两分钟演示)。它按视频步骤自动核对演示数据、技能确认、分数变化和投递结果。

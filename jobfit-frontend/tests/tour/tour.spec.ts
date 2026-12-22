@@ -1,0 +1,128 @@
+import { test, expect, type Request } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
+
+test('用视频的三个岗位核对技能、出勤条件和一条投递计划', async ({ page, baseURL }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  const field = (name: string) => page.getByLabel(name, { exact: true })
+  const score = page.locator('.ring strong')
+  const sheet = page.getByRole('dialog', { name: '岗位对比' })
+  const otherOrigins: string[] = []
+  await page.route('**/*', async (route) => {
+    const origin = new URL(route.request().url()).origin
+    if (origin === baseURL) return route.continue()
+    otherOrigins.push(origin)
+    await route.abort()
+  })
+
+  await test.step('先确认演示库和独立会话，再注册临时账号', async () => {
+    await page.goto('/')
+    await expect(score).toHaveText('90%')
+    const cookies = await page.context().cookies()
+    expect(cookies.map((c) => c.name)).toContain('JOBFIT_TOUR_SESSION')
+    const options = await page.request.get('/api/jobs/options')
+    expect((await options.json()).publicCount).toBe(0)
+    await page.locator('.signin').click()
+    await button('立即注册').click()
+    await field('账号').fill('tour_' + randomUUID().slice(0, 8))
+    await field('昵称').fill('小夏')
+    await page.locator('input[type=password]').fill(randomUUID().slice(0, 16))
+    await button('注册并登录').click()
+    await expect(page.locator('.nickname')).toHaveText('小夏')
+  })
+
+  await test.step('将两个校招岗和日薪实习岗加入对比', async () => {
+    await expect(page.locator('#job-detail h2')).toHaveText('Java 后端开发工程师')
+    await button('收藏').click()
+    await expect(button('已收藏')).toBeVisible()
+    await button('加入对比').click()
+    await page.locator('.job-card').filter({ hasText: '极光智联' }).click()
+    await button('加入对比').click()
+    await field('岗位来源').selectOption('custom')
+    await expect(page.locator('.job-card')).toHaveCount(1)
+    await expect(score).toHaveText('82%')
+    await button('加入对比').click()
+    await button('查看对比').click()
+    await expect(sheet.locator('.compare-heading b')).toHaveText([
+      'Java 后端开发工程师',
+      '后端研发工程师',
+      '后端开发实习生',
+    ])
+    await expect(sheet.getByRole('row').filter({ hasText: '薪资' }).locator('td').last()).toContainText(
+      '150–200 元/天',
+    )
+    await expect(sheet.getByRole('row').filter({ hasText: '简历未列' }).locator('td')).toHaveText([
+      /Docker/,
+      /均已列出/,
+      /Docker/,
+    ])
+    await sheet.locator('.application-checks summary').click()
+    await expect(sheet.locator('mark')).toHaveText([/3 个月/, /4 天/])
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('从练习文件只确认 Docker，保存前不提交文件内容', async () => {
+    await link('我的简历').click()
+    await button('从示例创建').click()
+    await field('简历名称').fill('后端项目版')
+    const writes: Request[] = []
+    const observe = (request: Request) => {
+      if (request.method() !== 'GET') writes.push(request)
+    }
+    page.on('request', observe)
+    await page
+      .locator('.local-file input[type=file]')
+      .setInputFiles(resolve('../demo/tour/练习简历.txt'))
+    await page.locator('.local-file .skill-hints summary').click()
+    await expect(field('确认技能 Kubernetes')).toHaveCount(0)
+    await field('确认技能 Docker').check()
+    await button('加入已选技能（1）').click()
+    expect(writes).toHaveLength(0)
+    await button('保存并匹配').click()
+    await expect(field('选择匹配简历')).toBeVisible()
+    page.off('request', observe)
+    expect(writes).toHaveLength(1)
+    expect(writes[0].method()).toBe('POST')
+    expect(writes[0].url()).toBe(baseURL + '/api/resumes')
+    expect(writes[0].postDataJSON().skills).toContain('Docker')
+    expect(writes[0].postData()).not.toMatch(/练习简历|尚未使用 Kubernetes|负责 Docker 容器部署/)
+  })
+
+  await test.step('在收藏页切换两版简历，对比结果随之更新', async () => {
+    await page.getByRole('link', { name: /^我的收藏\s*1$/ }).click()
+    await expect(score).toHaveText('100%')
+    const resume = field('选择匹配简历')
+    const projectId = await resume.inputValue()
+    await resume.selectOption('0')
+    await expect(score).toHaveText('90%')
+    await resume.selectOption(projectId)
+    await expect(score).toHaveText('100%')
+    await button('查看对比').click()
+    await expect(field('岗位对比简历')).toHaveValue(projectId)
+    await expect(sheet.getByRole('row').filter({ hasText: '简历未列' }).locator('td')).toHaveText([
+      /均已列出/,
+      /均已列出/,
+      /均已列出/,
+    ])
+  })
+
+  await test.step('只为 C 岗建档，刷新后保留记录并清空对比', async () => {
+    await sheet.locator('.track-action').nth(2).click()
+    const form = page.locator('.track-form')
+    await expect(form).toContainText('后端开发实习生')
+    await form.locator('input[list]').fill('后端项目版')
+    await field('下次跟进').fill('2027-01-05')
+    await button('保存记录').click()
+    await expect(form).toHaveCount(0)
+    await link('投递记录').click()
+    const card = page.locator('.track-card')
+    await expect(card).toHaveCount(1)
+    await page.reload()
+    await expect(card).toHaveCount(1)
+    for (const value of ['后端开发实习生', '后端项目版', '2027-01-05', '2027-01-15'])
+      await expect(card).toContainText(value)
+    await expect(page.locator('.compare-bar')).toHaveCount(0)
+  })
+  expect(otherOrigins).toEqual([])
+})
