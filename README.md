@@ -78,7 +78,7 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 
 ### 在本机检索更大的岗位快照
 
-**用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览读取本机的 `data/private/tech.jsonl`。没有该文件，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。预览不会改变原始样本和评测候选。
+**用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览读取本机的 `data/private/tech.jsonl`。没有该文件，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。选择深圳实习，展开「投递前核对」可看到标题中的毕业届别、实习时长和出勤天数。切回广州时，这些提示随之消失。预览不会改变原始样本和评测候选。
 
 预览使用独立的 H2 数据文件 `jobfit-backend/.jobfit/lab-preview.mv.db` 和单独的会话。账号与投递记录保存在这套预览库里。它只访问本机的 18082 和 18765 端口，不复用已有索引。按 Ctrl+C 退出整个预览。更新源码后重新构建 JAR。其他系统构建完成后，在项目根目录运行 `python3 jobfit-retrieval/preview.py`，也可加 `--demo` 或 `--memory` 使用虚构岗位或临时内存库。
 

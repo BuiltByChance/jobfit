@@ -31,7 +31,10 @@ def preview_jobs(demo: bool) -> tuple[list[Job], bool]:
     template = next(j for j in jobs if j.id == "example-24")
     # Keep the canonical example corpus and all assessment pools unchanged.
     for city, kind in (("深圳", "实习"), ("杭州", "校招"), ("成都", "校招")):
-        jobs.append(replace(template, id=f"preview-{len(jobs)}", cities=(city,), kind=kind))
+        # Two openings may share the same body but differ in the title's attendance terms.
+        title = template.title + ("（2028届，实习 3 个月，每周到岗 4 天）" if kind == "实习" else "")
+        jobs.append(replace(template, id=f"preview-{len(jobs)}", title=title,
+                            cities=(city,), kind=kind))
     return jobs, True
 
 
