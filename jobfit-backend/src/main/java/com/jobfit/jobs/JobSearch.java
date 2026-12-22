@@ -14,6 +14,23 @@ record JobSearch(
         @Min(0) Long resumeId, Boolean saved, @Pattern(regexp = "match|newest|salary|relevance") String sort,
         @Min(1) @Max(1000000) Integer page, @Min(1) @Max(50) Integer size) {
 
+    private static final Set<String> PRICED = Set.of("MONTH", "DAY");
+
+    /** Only numeric filters and salary order require a comparable unit. */
+    String effectiveUnit() {
+        if (minSalary != null
+                || maxSalary != null
+                || "salary".equals(sort)) {
+            if (unit == null) {
+                return "MONTH";
+            }
+            if (!PRICED.contains(unit)) {
+                throw Qualifications.invalid("薪资区间和排序需要明确日薪或月薪");
+            }
+        }
+        return unit;
+    }
+
     QueryWrapper<JobRow> filter(Set<Long> favorites) {
         if (minSalary != null && maxSalary != null && minSalary > maxSalary) {
             throw Qualifications.invalid("薪资区间有误，请调整筛选条件");
@@ -25,14 +42,8 @@ record JobSearch(
         if ("public".equals(source)) query.isNotNull("source_url");
         if ("sample".equals(source)) query.eq("is_sample", true);
         if ("custom".equals(source)) query.eq("is_sample", false).isNull("source_url");
-        if (unit != null) query.eq("salary_unit", unit);
-        boolean hasRange = minSalary != null || maxSalary != null;
-        if (hasRange || "salary".equals(sort)) {
-            if (unit == null) query.eq("salary_unit", "MONTH");
-            else if (!unit.equals("MONTH") && !unit.equals("DAY")) {
-                throw Qualifications.invalid("薪资区间和排序需要明确日薪或月薪");
-            }
-        }
+        String salaryUnit = effectiveUnit();
+        if (salaryUnit != null) query.eq("salary_unit", salaryUnit);
         if (category != null && !category.isBlank()) query.eq("category", category.strip());
         if (type != null && !type.isBlank()) query.eq("job_type", type);
         // Inclusive salary ranges overlap at a shared end point.

@@ -14,10 +14,13 @@
 
 核心接口测试使用事务回滚，首次建立测试库时会执行数据库迁移并创建示例岗位。不要把生产或日常开发库用作测试库。来源导入测试在临时目录写入虚构记录，无需外网。测试报告位于 `target/surefire-reports`，Web 打包模式在 `target/web/surefire-reports`。
 
-只核对匹配计分与薪资筛选时，可执行 `mvn test "-Dtest=MatchEngineTest,SourceTest"`。
+只核对匹配计分与薪资筛选时，可执行 `mvn test "-Dtest=MatchEngineTest,SourceTest,SalaryUnitTest"`。
 
 - [MatchEngineTest](../jobfit-backend/src/test/java/com/jobfit/MatchEngineTest.java) 固定技能 30 分、学历 15 分、城市 10 分，对照月薪、日薪、面议、薪资未披露和经验要求组合。可比较的满分分别有 100、95、90、85 四种。例如未披露薪资且未写经验要求时，55 / 85 四舍五入为 65%。另遍历 1 到 30 组技能的所有覆盖数量，检查分数舍入、已覆盖和待确认列表。
 - [SourceTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SourceTest.java) 用 150–200 元日薪验证区间相交、两端相等、互不相交、单位缺失和越界输入。范围查询默认按月薪，不能命中只有日薪的岗位。
+- [SalaryUnitTest](../jobfit-backend/src/test/java/com/jobfit/jobs/SalaryUnitTest.java) 用三个二进制位依次表示是否填入最低薪资、是否填入最高薪资、是否按薪资排序。八种输入配合不同的计薪单位，验证默认月薪、保留原值和拒绝不可比较单位的分支。
+
+运行 `mvn -Pcoverage "-Dtest=SalaryUnitTest" test` 后，在 `target/site/jacoco/index.html` 中依次选择 `com.jobfit.jobs`、`JobSearch`、`effectiveUnit()`。JUnit 验证实际结果是否符合预期，[JaCoCo](https://www.jacoco.org/jacoco/trunk/doc/counters.html) 记录字节码指令、分支与源代码行覆盖情况。此命令只运行一组单元测试。每次启用该配置都会重新采集，跨次比较时请先保存上一组的报告。复合条件的输入组合应另行检查，不能用行覆盖率代替。
 
 ## 组件和客户端逻辑
 
