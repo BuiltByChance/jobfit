@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jobfit_ir.corpus import load
-from jobfit_ir.evaluate import evaluate
+from jobfit_ir.corpus import Job, load
+from jobfit_ir.evaluate import evaluate, family_audit
 from jobfit_ir.report import render
 from jobfit_ir.review import create_pool, render_pool, topic_fields
 from jobfit_ir.search import Index, PAIRED_MODELS
@@ -80,6 +80,34 @@ class ReviewTest(unittest.TestCase):
                             for row in result["topics"]))
         for model in PAIRED_MODELS:
             self.assertEqual(result["mean"][model], {"precision": 0, "ndcg": 0, "mrr": 0})
+
+    def test_same_candidate_audit_distinguishes_missing_and_cross_family(self):
+        docs = [Job(str(i), "开发", "测试公司", "实习", (), "Java", family=family)
+                for i, family in enumerate(["前端", "前端", "后端", "后端", ""])]
+        tasks = [{"name": "前端", "grades": {"0": 0, "1": 2, "2": 1, "3": 2, "4": 2}},
+                 {"name": "任意目标", "grades": {"1": 0, "3": 1}}]
+        audit = family_audit(docs, tasks)
+        self.assertEqual(audit["counts"],
+                         {"same": [1, 0, 1], "other": [0, 1, 1], "unknown": [1, 1, 1]})
+        self.assertEqual(audit["by_topic"][0]["unknown"], [0, 0, 1])
+        self.assertEqual(audit["by_topic"][1]["other"], [0, 0, 0])
+
+    def test_audit_requires_verified_grades_uses_whole_pool_and_does_not_affect_ranking(self):
+        tasks = EXAMPLES / "body-queries.json"
+        pool = create_pool(JOBS, tasks, 5, 53)
+        export = filled(pool, 1)
+        reference = self.score(export, k=1)
+        audited = evaluate(JOBS, self.results, proxy=False, k=1, audit=True)
+        self.assertNotIn("example-", render(audited))
+        counts = audited.pop("family_audit")["counts"]
+        self.assertEqual(sum(sum(row) for row in counts.values()), reference["assessed"])
+        self.assertGreater(counts["same"][1], 0)
+        self.assertGreater(counts["other"][1], 0)
+        self.assertEqual(audited, reference)
+        for payload in (export | {"state": "draft"}, export | {"pool_sha256": "invalid"},
+                        json.loads(TOPICS.read_text(encoding="utf-8"))):
+            with self.assertRaises(ValueError):
+                evaluate(JOBS, save_json(self.results, payload), proxy=False, k=1, audit=True)
 
     def test_draft_foreign_file_and_unreviewed_depth_are_rejected(self):
         export = filled(self.pool)

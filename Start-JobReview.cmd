@@ -14,7 +14,9 @@ if not exist "..\data\private\tech.jsonl" set "SAMPLE=1"
 set "DATA=..\data\private\tech.jsonl"
 set "TOPICS=examples\families.json"
 set "BASE=..\data\private\review"
+set "AUDIT=--family-audit"
 if defined SAMPLE (
+    set "AUDIT="
     set "DATA=examples\jobs.jsonl"
     set "TOPICS=examples\judgments.json"
     set "BASE=..\data\private\review-sample"
@@ -26,7 +28,7 @@ if errorlevel 1 goto failed
 if not defined CI start "" "%BASE%.html"
 goto done
 :evaluate
-python -X utf8 -m jobfit_ir evaluate --file "%DATA%" --topics "%ANSWERS%" --k 5 --html "%BASE%-scores.html" --json "%BASE%-scores.json"
+python -X utf8 -m jobfit_ir evaluate --file "%DATA%" --topics "%ANSWERS%" --k 5 %AUDIT% --html "%BASE%-scores.html" --json "%BASE%-scores.json"
 if errorlevel 1 goto failed
 if not defined CI start "" "%BASE%-scores.html"
 :done

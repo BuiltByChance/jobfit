@@ -387,13 +387,14 @@
           <button id="todo">下一条未评</button>
           <details class="guide" open>
             <summary>建议的判断标准</summary>
+            <p>先问自己：搜这个方向时，我希望看到这类工作吗？请读主要职责，再看技术要求。</p>
             <ul>
-              <li><strong>不相关</strong>　工作内容偏离目标，或只偶然出现相同词语。</li>
-              <li><strong>部分相关</strong>　方向相近，只有部分任务或技术符合。</li>
-              <li><strong>高度相关</strong>　主要工作与查询意图一致，有直接依据。</li>
+              <li><strong>0　不相关</strong>　工作内容偏离目标，或只偶然出现相同词语。</li>
+              <li><strong>1　部分相关</strong>　方向相近，目标任务只占一部分。</li>
+              <li><strong>2　高度相关</strong>　主要工作符合目标，有明确的职责或技术依据。</li>
             </ul>
           </details>
-          <small>只判断与查询的相关性。是否仍在招聘、本人能否胜任，需要另行核对。</small>
+          <small>查询词表达要找的工作。岗位另有算法基础、学历等要求，不必因此降分。只评相关性，能否胜任和是否仍在招聘另行核对。</small>
         </aside>
         <article class="panel">
           <div class="row spread"><strong id="position"></strong><span id="current" class="sub"></span></div>
@@ -407,7 +408,7 @@
           </div>
           <div class="actions">
             <div class="row spread">
-              <strong>这份岗位与查询有多相关？</strong><button id="clear" class="text">清除本条判断</button>
+              <strong id="question">这份岗位与查询有多相关？</strong><button id="clear" class="text">清除本条判断</button>
             </div>
             <div class="ratings" role="group" aria-label="选择相关性等级">
               <button><kbd>0</kbd>不相关</button><button><kbd>1</kbd>部分相关</button
@@ -485,6 +486,7 @@
           record = records[id]
         el('topic').selectedIndex = i
         el('query').textContent = t.query
+        el('question').textContent = '主要职责与“' + t.name + '”的查询意图有多相关？'
         el('intent').textContent = t.intent
         el('subject').textContent = t.name + '  ·  ' + t.query + (t.intent ? '  ·  ' + t.intent : '')
         el('position').textContent = '候选 ' + (j + 1) + ' / ' + t.ids.length

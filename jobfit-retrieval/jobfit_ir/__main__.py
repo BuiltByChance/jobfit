@@ -101,6 +101,7 @@ def main():
     compare.add_argument("--file", type=Path, default=EXAMPLES)
     compare.add_argument("--topics", type=Path)
     compare.add_argument("--proxy", action="store_true", help="用来源职类作代理标注，只检索正文")
+    compare.add_argument("--family-audit", action="store_true", help="完成候选复核后核对来源职类与打分")
     compare.add_argument("--k", type=int, default=5)
     compare.add_argument("--html", type=Path)
     compare.add_argument("--json", type=Path)
@@ -146,7 +147,7 @@ def main():
                 if output and (output.suffix.lower() != suffix or
                                output.resolve() in (args.file.resolve(), topics.resolve())):
                     raise ValueError(f"请选择独立的 {suffix} 输出文件")
-            result = evaluate(args.file, topics, proxy=args.proxy, k=args.k)
+            result = evaluate(args.file, topics, proxy=args.proxy, k=args.k, audit=args.family_audit)
             print(json.dumps({k: v for k, v in result.items() if k != "topics"},
                              ensure_ascii=False, indent=2))
             if args.html:

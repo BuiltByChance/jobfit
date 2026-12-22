@@ -52,6 +52,13 @@
     .hit{color:#055f56;background:#cdf1e8}
     aside{font-size:14px}aside summary{display:flex;justify-content:space-between;align-items:center}
     code{display:block;word-break:break-all;font-size:12px;color:#435168}
+    .audit-grid{overflow:auto;margin-top:13px}
+    #audit table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+    #audit th,#audit td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+    #audit th:first-child{text-align:left}
+    #audit thead th{background:#f4f7fc}
+    #audit .different{background:#fff1e8;color:#963508;font-weight:bold}
+    @media(max-width:570px){#audit th,#audit td{padding:8px 4px;white-space:normal}#audit table{font-size:12px}}
     .key{padding-top:12px;margin-top:14px;border-top:1px solid var(--line)}
     :focus-visible{outline:3px solid #7695ff;outline-offset:3px}
     @media(max-width:740px){
@@ -80,6 +87,16 @@
       <p id="guide" aria-live="polite"></p>
       <div id="rows"></div>
       <p class="muted key">差值按 BM25F 减去 TF-IDF 余弦计算。展开主题可核对查询词和各个名次的相关性。</p>
+    </section>
+    <section id="audit" hidden>
+      <h2>来源职类和复核判断一致吗？</h2>
+      <p id="audit-result"></p>
+      <div class="audit-grid"><table aria-label="同一批候选的职类与复核分数">
+        <thead><tr><th>来源职类</th><th>0 不相关</th><th>1 部分相关</th><th>2 高度相关</th><th>合计</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table></div>
+      <p class="muted">这里将 1 分和 2 分都视为相关。橙色表示职类和复核判断不同，可能是跨职类工作，也可能有分类偏差。主题名与语料职类无法对应或岗位缺少职类时，单独列为无法核对。</p>
+      <p class="muted">统计包含本次复核的全部查询与岗位组合。同一组合只计一次。这批候选由两个模型筛选，比例无法代表全库。</p>
     </section>
     <aside>
       <h2>怎么看这次对照</h2>
@@ -129,6 +146,26 @@
     }
     byId("corpus").textContent = data.corpus_sha256
     byId("topics").textContent = data.topics_sha256
+    function auditText(c) {
+      const cross = c.other[1] + c.other[2]
+      const unknown = c.unknown.reduce((a,b)=>a+b, 0)
+      return "同职类但评为不相关 " + c.same[0] + " 项，跨职类但评为相关 " + cross +
+        " 项，无法核对 " + unknown + " 项。"
+    }
+    if (data.mode === "pool" && data.family_audit) {
+      const totals = data.family_audit.counts
+      byId("audit").hidden = false
+      byId("audit-result").textContent = auditText(totals)
+      for (const [key,title] of [["same","同职类"],["other","跨职类"],["unknown","无法核对"]]) {
+        const row = put(byId("audit-rows"),"tr")
+        put(row,"th",title).scope = "row"
+        totals[key].forEach((number, grade) => {
+          const diff = key === "same" ? grade === 0 : key === "other" && grade > 0
+          put(row,"td",count(number),diff && number ? "different" : "")
+        })
+        put(row,"td",count(totals[key].reduce((a,b)=>a+b,0)))
+      }
+    }
     const buttons = {}
     for (const [key,[label]] of Object.entries(metrics)) {
       const button = buttons[key] = put(byId("stats"), "button")
@@ -147,7 +184,7 @@
       const rows = byId("rows")
       const expanded = new Set(Array.from(rows.querySelectorAll("details[open]"), d => d.dataset.name))
       rows.replaceChildren()
-      for (const t of data.topics) {
+      for (const [index,t] of data.topics.entries()) {
         const d = put(rows,"details")
         d.dataset.name = t.name
         d.open = expanded.has(t.name)
@@ -163,6 +200,7 @@
         put(head,"div",(diff>0?"+":"")+fmt(diff), "diff " + (diff<0?"negative":diff>0?"bm25f":"muted"))
         const detail = put(d,"div","","detail")
         put(detail,"strong",t.query)
+        if (data.family_audit) put(detail,"p",auditText(data.family_audit.by_topic[index]))
         put(detail,"p","相关记录共 " + count(t.positives) + " 条。按从左到右的名次展示，0 表示不相关，1 表示相关" + (mode?"。":"，2 表示高度相关。"))
         models.forEach((m,i) => {
           const ranking=put(detail,"div","", "ranking")

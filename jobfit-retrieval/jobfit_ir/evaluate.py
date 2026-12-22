@@ -55,13 +55,36 @@ def check_grades(grades, known):
         raise ValueError("标注须使用 0、1、2，并有至少一个正例")
 
 
+def family_audit(jobs, checked: list[dict]) -> dict:
+    """Cross-tabulate judgments for the exact same pairs. Never fill in a grade."""
+    family = {j.id: j.family.strip() for j in jobs}
+    targets = set(family.values()) - {""}
+    total = {key: [0, 0, 0] for key in ("same", "other", "unknown")}
+    rows = []
+    for topic in checked:
+        name = topic["name"]
+        counts = {key: [0, 0, 0] for key in total}
+        for key, grade in topic["grades"].items():
+            category = family[key]
+            if name not in targets or not category:
+                bucket = "unknown"
+            else:
+                bucket = "same" if category == name else "other"
+            counts[bucket][grade] += 1
+            total[bucket][grade] += 1
+        rows.append(counts)
+    return {"counts": total, "by_topic": rows}
+
+
 def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
-              corpus_sha256: str = "") -> dict:
+              corpus_sha256: str = "", audit: bool = False) -> dict:
     if not 1 <= k <= 100:
         raise ValueError("k 必须介于 1 和 100 之间")
     pooled = isinstance(topics, dict)
     if pooled and proxy:
         raise ValueError("复核结果不能与 --proxy 合用")
+    if audit and not pooled:
+        raise ValueError("职类核对需要一份完整的候选复核结果")
     if not pooled:
         cleaned = topic_fields(topics)
         topics = [t | fields for t, fields in zip(topics, cleaned, strict=True)]
@@ -76,6 +99,8 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
         extra = {"depth": topics["depth"], "pool_sha256": topics["pool_sha256"],
                  "assessed": sum(len(t["grades"]) for t in checked),
                  "zero_topics": sum(not any(t["grades"].values()) for t in checked)}
+        if audit:
+            extra["family_audit"] = family_audit(jobs, checked)
         topics = checked
     known = {j.id for j in jobs}
     rows = []
@@ -104,10 +129,10 @@ def benchmark(jobs, topics: list[dict] | dict, *, proxy: bool, k: int,
             "documents": len(jobs), "conflicts": conflicts, "mean": macro, "topics": rows}
 
 
-def evaluate(path: Path, topics: Path, *, proxy: bool, k: int) -> dict:
+def evaluate(path: Path, topics: Path, *, proxy: bool, k: int, audit: bool = False) -> dict:
     corpus = digest(path)
     record = benchmark(list(load(path)), json.loads(topics.read_text(encoding="utf-8-sig")),
-                       proxy=proxy, k=k, corpus_sha256=corpus)
+                       proxy=proxy, k=k, corpus_sha256=corpus, audit=audit)
     record["corpus_sha256"] = corpus
     record["topics_sha256"] = digest(topics)
     return record
