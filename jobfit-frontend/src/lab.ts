@@ -1,5 +1,5 @@
-export type Model = 'cosine' | 'bm25f'
-export const modelNames: Record<Model, string> = { bm25f: 'BM25F', cosine: 'TF-IDF 余弦' }
+export type Model = 'cosine' | 'bm25' | 'bm25f'
+export const modelNames: Record<Model, string> = { bm25f: 'BM25F', bm25: 'BM25', cosine: 'TF-IDF 余弦' }
 
 export interface LabInfo {
   version: number
@@ -10,6 +10,8 @@ export interface LabInfo {
   latest: string | null
   pageSize: number
   interns: number
+  models?: Model[]
+  comparison?: boolean
 }
 
 export interface Query {
@@ -61,6 +63,19 @@ export interface LabResult {
   hits: LabHit[]
 }
 
+export interface Standing {
+  model: Model
+  rank: number | null
+  group_rank: number
+  score: number
+  evidence: Evidence[]
+}
+type RankQuery = Omit<Query, 'model'> & { jobId: string }
+
+// A development server may run alongside a stable index. Never accept arbitrary URLs.
+export const labPort =
+  import.meta.env.DEV && import.meta.env.VITE_JOBFIT_LAB_PORT === '8766' ? 8766 : 8765
+
 export function canUseLab(origin = location.origin) {
   return /^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|8080)$/.test(origin)
 }
@@ -81,9 +96,9 @@ export function localDate(timestamp: string) {
   return new Date(date + 8 * 3600000).toISOString().slice(0, 10)
 }
 
-async function request<T>(path: string, data?: Query & { page: number }): Promise<T> {
+async function request<T>(path: string, data?: (Query & { page: number }) | RankQuery): Promise<T> {
   if (!canUseLab()) throw new Error('该入口仅在本机 JobFit 中可用。')
-  const response = await fetch('http://127.0.0.1:8765' + path, {
+  const response = await fetch('http://127.0.0.1:' + labPort + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -93,6 +108,7 @@ async function request<T>(path: string, data?: Query & { page: number }): Promis
     cache: 'no-store',
     signal: AbortSignal.timeout(8000),
   })
+  if (response.status === 400 && path === '/compare') throw new Error('请重新搜索并选择岗位。')
   if (response.status === 400) throw new Error('请检查关键词和职位名。中文请至少输入连续两个字。')
   if (!response.ok) throw new Error('本机检索服务未响应，请检查启动窗口并重试。')
   return response.json()
@@ -107,3 +123,34 @@ export async function loadLab() {
 
 export const queryLab = (params: Query, page: number) =>
   request<LabResult>('/search', { ...params, page })
+
+export async function compareJob(params: Query, jobId: string) {
+  const { query, title, kind, city, degree } = params
+  const result = await request<{ jobId: string; standings: Standing[] }>('/compare', {
+    query,
+    title,
+    kind,
+    city,
+    degree,
+    jobId,
+  })
+  if (
+    result.jobId !== jobId ||
+    !Array.isArray(result.standings) ||
+    result.standings.length !== 3 ||
+    new Set(result.standings.map((r) => r.model)).size !== 3 ||
+    result.standings.some(
+      (r) =>
+        !Object.hasOwn(modelNames, r.model) ||
+        !Number.isSafeInteger(r.group_rank) ||
+        r.group_rank <= 0 ||
+        (r.rank !== null && r.rank !== r.group_rank) ||
+        !Number.isFinite(r.score) ||
+        !Array.isArray(r.evidence) ||
+        !r.evidence.length ||
+        r.evidence.some((e) => !e || typeof e.token !== 'string' || !Number.isFinite(e.contribution)),
+    )
+  )
+    throw new Error('岗位名次与当前查询不一致，请重新搜索。')
+  return result.standings
+}

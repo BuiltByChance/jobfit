@@ -3,7 +3,9 @@ import json
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from jobfit_ir.__main__ import EXAMPLES, main
 from jobfit_ir.corpus import load
 from jobfit_ir.search import Index
 from jobfit_ir.server import LabServer, respond
@@ -47,6 +49,13 @@ class LocalSearchTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertGreater(data["matches"], 0)
         self.assertEqual(data["hits"][0]["evidence"][0]["token"], "java")
+
+    def test_parallel_development_port_is_explicit_and_never_changes_the_default(self):
+        for args, port in (([], 8765), (["--port", "8766"], 8766)):
+            with patch("sys.argv", ["jobfit_ir", "serve", *args]), \
+                    patch("jobfit_ir.__main__.serve") as start:
+                main()
+                start.assert_called_once_with(EXAMPLES, True, port)
 
     def test_flat_bm25_endpoint_keeps_the_same_filters(self):
         args = {"query": "Java JavaScript", "model": "bm25", "city": "广州"}

@@ -115,6 +115,8 @@ def main():
     experiment.add_argument("--html", type=Path, help="生成可离线查看的排名对照和逐词得分页")
     web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
     web.add_argument("--file", type=Path, default=EXAMPLES)
+    web.add_argument("--port", type=int, choices=(8765, 8766), default=8765,
+                     help="默认 8765，开发时可用 8766 并行验证另一个索引")
     args = parser.parse_args()
     try:
         if args.command == "prepare":
@@ -123,7 +125,7 @@ def main():
         elif args.command == "search":
             search(args)
         elif args.command == "serve":
-            serve(args.file, args.file.resolve() == EXAMPLES.resolve())
+            serve(args.file, args.file.resolve() == EXAMPLES.resolve(), args.port)
         elif args.command == "study":
             run_study(args)
         elif args.command == "review":

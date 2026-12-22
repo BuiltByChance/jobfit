@@ -50,6 +50,17 @@ BM25 与 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-con
 
 同公司同正文的复本只展示排序最高的一条。如果另一算法保留的是不同复本，选中的岗位就没有独立名次。此时 `rank` 为 null，`group_rank` 表示这组复本的位置，得分和证据仍来自选中的原岗位。
 
+### 并行验证本机索引
+
+如果已有一个 8765 服务在运行，可将另一个索引交给开发版独立验证。在 `jobfit-retrieval` 目录运行 `python -m jobfit_ir serve --port 8766`。如需使用本地语料，追加 `--file ../data/private/tech.jsonl`。另开 PowerShell，在 `jobfit-frontend` 目录执行以下两行，访问 [5173 开发页](http://127.0.0.1:5173/#/lab)。
+
+```powershell
+$env:VITE_JOBFIT_LAB_PORT = '8766'
+pnpm dev
+```
+
+该开关只支持 Vite 开发进程中的 8766，其他值和打包版都使用 8765。前端不尝试自动发现端口，也不会在两个索引之间发送同一查询。结束开发时在对应的服务窗口按 Ctrl+C。
+
 ## 比较并复核排序
 
 ```sh

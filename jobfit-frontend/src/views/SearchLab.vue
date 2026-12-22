@@ -20,8 +20,10 @@ import { selected, user } from '../state'
 import { targetForIndex } from '../tracking'
 import TrackAction from '../components/TrackAction.vue'
 import JobSkills from '../components/JobSkills.vue'
+import RankComparison from '../components/RankComparison.vue'
 import {
   loadLab,
+  labPort,
   queryLab,
   localDate,
   modelNames,
@@ -58,7 +60,9 @@ const pages = computed(() => Math.ceil((results.value?.matches || 0) / (info.val
 const dirty = computed(
   () => applied.value && JSON.stringify(applied.value) !== JSON.stringify(form.value),
 )
-const models = Object.keys(modelNames) as Model[]
+const models = computed(() =>
+  (Object.keys(modelNames) as Model[]).filter((m) => info.value?.models?.includes(m) ?? m !== 'bm25'),
+)
 let revision = 0
 function count(n: number) {
   return n.toLocaleString('zh-CN')
@@ -83,7 +87,7 @@ async function connect() {
     if (revision === n) busy.value = false
   }
 }
-async function run(page = 1, model = form.value.model) {
+async function run(page = 1, model = form.value.model, locateId = '') {
   const source = page === 1 || !applied.value ? form.value : applied.value
   if (!source.query.trim()) {
     error.value = '请先输入岗位关键词。'
@@ -99,11 +103,16 @@ async function run(page = 1, model = form.value.model) {
   try {
     const data = await queryLab(params, page)
     if (n !== revision) return
+    const target = locateId ? data.hits.findIndex((hit) => hit.job.id === locateId) : 0
+    if (target < 0) throw new Error('本机索引已变化，请重新搜索并选择岗位。')
     applied.value = params
     results.value = data
-    index.value = 0
+    index.value = target
     await nextTick()
-    if (list.value && list.value.getBoundingClientRect().top < 0)
+    if (locateId) {
+      detail.value?.focus({ preventScroll: true })
+      detail.value?.scrollIntoView?.({ block: 'start' })
+    } else if (list.value && list.value.getBoundingClientRect().top < 0)
       list.value.scrollIntoView?.({ block: 'start' })
   } catch (e) {
     if (n === revision) {
@@ -113,6 +122,10 @@ async function run(page = 1, model = form.value.model) {
   } finally {
     if (n === revision) busy.value = false
   }
+}
+function locate(model: Model, rank: number) {
+  if (busy.value || dirty.value || !info.value || !job.value) return
+  run(Math.ceil(rank / info.value.pageSize), model, job.value.id)
 }
 function reset() {
   form.value = defaultQuery()
@@ -177,7 +190,13 @@ onUnmounted(() => revision++)
       <template v-else>
         <div class="empty-icon"><Boxes /></div>
         <h1>启动本机岗位检索</h1>
-        <p>在项目文件夹中双击 <code>Start-JobSearch.cmd</code>，看到“已载入”后重新连接。</p>
+        <p v-if="labPort === 8765">
+          在项目文件夹中双击 <code>Start-JobSearch.cmd</code>，看到“已载入”后重新连接。
+        </p>
+        <p v-else>
+          在 jobfit-retrieval 目录运行
+          <code>python -m jobfit_ir serve --port 8766</code> 启动独立示例索引，看到“已载入”后重新连接。
+        </p>
         <p class="hint">
           需要 Python 3.11 或更新版本。没有本地快照时会使用 24 条虚构岗位。原有的岗位发现可以照常使用。
         </p>
@@ -197,7 +216,10 @@ onUnmounted(() => revision++)
               >
             </p>
           </div>
-          <span class="lab-local"><Boxes :size="15" />{{ info.sample ? '示例数据' : '本机索引' }}</span>
+          <span class="lab-local"
+            ><Boxes :size="15" />{{ info.sample ? '示例数据' : '本机索引'
+            }}{{ labPort === 8766 ? ' · 8766' : '' }}</span
+          >
         </div>
         <form role="search" @submit.prevent="run()">
           <div class="lab-query">
@@ -337,7 +359,7 @@ onUnmounted(() => revision++)
           </div>
           <article
             v-if="active && job"
-            :key="job.id"
+            :key="results.model + ':' + job.id"
             ref="detail"
             class="surface lab-detail"
             tabindex="-1"
@@ -408,6 +430,13 @@ onUnmounted(() => revision++)
             <div class="row wrap lab-tags">
               <span v-for="t in active.evidence" :key="t.token">{{ t.token }}</span>
             </div>
+            <RankComparison
+              v-if="info.comparison && applied"
+              :params="applied"
+              :job-id="job.id"
+              :disabled="!!dirty || busy"
+              @locate="locate"
+            />
             <JobSkills :job="job" />
             <section v-if="job.requirements">
               <h3>任职要求</h3>

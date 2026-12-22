@@ -131,13 +131,17 @@ class LabHandler(BaseHTTPRequestHandler):
             self.reply(400, {"message": message})
 
 
-def serve(path: Path, sample: bool):
+def serve(path: Path, sample: bool, port: int = 8765):
     print("正在本机构建索引，完成后即可在 JobFit 中检索。", flush=True)
     index = Index(load(path))
-    with LabServer(8765, index, sample) as server:
-        print(f"已载入 {len(index.jobs):,} 条记录，监听 127.0.0.1:8765。", flush=True)
-        print("启动 JobFit 后打开 http://127.0.0.1:8080/#/lab 或开发页面 "
-              "http://127.0.0.1:5173/#/lab 。按 Ctrl+C 停止检索。", flush=True)
+    with LabServer(port, index, sample) as server:
+        print(f"已载入 {len(index.jobs):,} 条记录，监听 127.0.0.1:{server.server_port}。", flush=True)
+        if port == 8765:
+            print("启动 JobFit 后打开 http://127.0.0.1:8080/#/lab 或开发页面 "
+                  "http://127.0.0.1:5173/#/lab 。按 Ctrl+C 停止检索。", flush=True)
+        else:
+            print("开发时设置 VITE_JOBFIT_LAB_PORT=8766，再启动 http://127.0.0.1:5173/#/lab 。"
+                  "按 Ctrl+C 停止检索。", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

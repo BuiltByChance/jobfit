@@ -46,9 +46,21 @@ const hit = {
     },
   ],
 }
-function stub() {
+const comparison = {
+  jobId: 'a',
+  standings: [
+    { model: 'cosine', rank: 9, group_rank: 9, score: 0.45, evidence: hit.evidence },
+    { model: 'bm25', rank: null, group_rank: 3, score: 3.81, evidence: hit.evidence },
+    { model: 'bm25f', rank: 1, group_rank: 1, score: hit.score, evidence: hit.evidence },
+  ],
+}
+function stub(withComparison = false) {
   const api = vi.fn(async (path: string, req: RequestInit) => {
-    if (path.endsWith('/meta')) return response(meta)
+    if (path.endsWith('/meta'))
+      return response(
+        withComparison ? { ...meta, models: ['cosine', 'bm25', 'bm25f'], comparison: true } : meta,
+      )
+    if (path.endsWith('/compare')) return response(comparison)
     const params = JSON.parse(String(req.body)) as Query & { page: number }
     if (params.query === 'invalid') return response({}, 400)
     const empty = params.query === 'unknown'
@@ -118,6 +130,8 @@ it('展示本地来源、命中证据，原文始终按纯文本呈现', async (
   stub()
   const w = await render()
   expect(w.text()).toContain('24 条岗位快照')
+  expect(w.findAll('.lab-models button')).toHaveLength(2)
+  expect(w.find('.compare').exists()).toBe(false)
   expect(w.get('.lab-detail').text()).toContain('2026-12-21')
   expect(w.get('.lab-detail a').attributes('rel')).toBe('noopener noreferrer')
   expect(w.get('.lab-table').text()).toContain('要求 × 2')
@@ -127,6 +141,104 @@ it('展示本地来源、命中证据，原文始终按纯文本呈现', async (
   expect(w.find('.lab-detail img').exists()).toBe(false)
   expect(w.find('.lab-detail a').exists()).toBe(false)
   await w.get('.lab-back').trigger('click')
+})
+it('按需对照排名，复用筛选条件并定位到另一排序的相应页', async () => {
+  const api = stub(true)
+  const w = await render()
+  expect(w.findAll('.lab-models button')).toHaveLength(3)
+  await w.get('[aria-label="工作城市"]').setValue('广州')
+  expect(w.get('.compare .toggle').attributes('disabled')).toBeDefined()
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(api).toHaveBeenCalledTimes(3)
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  const [url, req] = api.mock.calls.at(-1)!
+  expect(url).toBe('http://127.0.0.1:8765/compare')
+  expect(req.credentials).toBe('omit')
+  expect(JSON.parse(String(req.body))).toEqual({
+    query: 'Java 后端 Spring Boot',
+    title: '',
+    city: '广州',
+    kind: '',
+    degree: '',
+    jobId: 'a',
+  })
+  expect(w.get('.rank-box').text()).toContain('同组第 3 名')
+  expect(w.findAll('.rank button')).toHaveLength(1)
+  await w.get('.compare .toggle').trigger('click')
+  await w.get('.compare .toggle').trigger('click')
+  expect(api).toHaveBeenCalledTimes(4)
+  await w.get('.rank button').trigger('click')
+  await flushPromises()
+  expect(JSON.parse(String(api.mock.calls.at(-1)![1].body))).toMatchObject({
+    model: 'cosine',
+    page: 2,
+    city: '广州',
+  })
+  expect(w.get('.lab-pages').text()).toContain('2 / 2')
+  expect(w.get('.lab-card[aria-current="true"]').text()).toContain('研发职位')
+  expect(w.find('.rank-box').exists()).toBe(false)
+})
+it('忽略切换岗位之前的迟到名次，长查询切换账号后不会回显', async () => {
+  const api = stub(true)
+  const w = await render()
+  let release!: (body: ReturnType<typeof response>) => void
+  api.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  )
+  await w.get('.compare .toggle').trigger('click')
+  expect(w.get('.rank-box').attributes('aria-busy')).toBe('true')
+  await w.findAll('.lab-card')[1]!.trigger('click')
+  release(response(comparison))
+  await flushPromises()
+  expect(w.find('.rank-box').exists()).toBe(false)
+  expect(w.get('.lab-detail').text()).toContain('测试职位')
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  expect(w.get('.compare [role=alert]').text()).toContain('不一致')
+  user.value = profile
+  await flushPromises()
+  expect(w.find('.rank-box').exists()).toBe(false)
+})
+it('对照接口出错可单独重试，损坏或重复的名次不触发跳转', async () => {
+  const api = stub(true)
+  const w = await render()
+  api.mockResolvedValueOnce(response({}, 400))
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  expect(w.get('.compare [role=alert]').text()).toContain('重新搜索')
+  for (const malformed of [
+    { ...comparison, standings: [] },
+    { ...comparison, standings: Array(3).fill(comparison.standings[0]) },
+    { ...comparison, standings: comparison.standings.map((r) => ({ ...r, rank: 0 })) },
+    { ...comparison, standings: comparison.standings.map((r) => ({ ...r, evidence: [{}] })) },
+  ]) {
+    api.mockResolvedValueOnce(response(malformed))
+    await w.get('.rank-box button').trigger('click')
+    await flushPromises()
+    expect(w.get('.compare [role=alert]').text()).toContain('不一致')
+    expect(w.find('.rank button').exists()).toBe(false)
+  }
+  await w.get('.rank-box button').trigger('click')
+  await flushPromises()
+  expect(w.findAll('.rank')).toHaveLength(3)
+  await w.get('input[type=search]').setValue('another')
+  expect(w.get('.rank button').attributes('disabled')).toBeDefined()
+})
+it('已定位的岗位从响应页消失时不选中其他岗位', async () => {
+  const api = stub(true)
+  const w = await render()
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  api.mockResolvedValueOnce(response({ hits: [{ ...hit, job: { ...hit.job, id: 'moved' } }] }))
+  await w.get('.rank button').trigger('click')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('索引已变化')
+  expect(w.find('.lab-detail').exists()).toBe(false)
 })
 it('填入简历技能后由用户触发搜索，不发送项目正文、姓名或登录 Cookie', async () => {
   const api = stub()
