@@ -33,9 +33,9 @@ class SourceImporter implements ApplicationRunner {
             @NotBlank @Size(max = 32) String category,
             @NotBlank @Size(max = 24) String city,
             @NotBlank @Pattern(regexp = "实习|校招") String jobType,
-            @NotBlank @Pattern(regexp = "MONTH|DAY|NEGOTIABLE|UNKNOWN") String salaryUnit,
-            @Min(1) @Max(200000) Integer salaryMin,
-            @Min(1) @Max(200000) Integer salaryMax,
+            String salaryUnit,
+            Integer salaryMin,
+            Integer salaryMax,
             @NotBlank String education,
             @NotEmpty List<String> skills,
             @NotBlank @Size(max = 3000) String description,
@@ -50,11 +50,8 @@ class SourceImporter implements ApplicationRunner {
                     || url.getUserInfo() != null || url.getPort() != -1) {
                 throw new IllegalArgumentException("不受支持的来源网址");
             }
-            boolean priced = salaryUnit.equals("DAY") || salaryUnit.equals("MONTH");
-            if ((priced && (salaryMin == null || salaryMax == null || salaryMax < salaryMin))
-                    || (!priced && (salaryMin != null || salaryMax != null))) {
-                throw new IllegalArgumentException("薪资区间和计薪单位不一致");
-            }
+            String problem = JobSalary.error(salaryUnit, salaryMin, salaryMax);
+            if (problem != null) throw new IllegalArgumentException(problem);
             if (deadline != null && deadline.isBefore(checkedOn)) {
                 throw new IllegalArgumentException("核对时该岗位已到期");
             }

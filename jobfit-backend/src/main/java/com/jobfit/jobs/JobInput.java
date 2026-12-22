@@ -11,15 +11,19 @@ record JobInput(
         @NotBlank @Size(max = 32) String category,
         @NotBlank @Size(max = 24) String city,
         @NotBlank @Pattern(regexp = "校招|实习", message = "招聘类型需为校招或实习") String jobType,
-        @NotNull @Min(1) @Max(200000) Integer salaryMin,
-        @NotNull @Min(1) @Max(200000) Integer salaryMax,
+        String salaryUnit,
+        Integer salaryMin,
+        Integer salaryMax,
         @NotBlank String education,
         @NotNull @Min(0) @Max(600) Integer experienceMonths,
         @NotEmpty(message = "至少填写一项技能") List<String> skills,
         @NotBlank @Size(max = 3000) String description) {
 
     JobRow toRow() {
-        if (salaryMin > salaryMax) throw Qualifications.invalid("薪资下限不能高于上限");
+        // Older clients can only create and edit monthly jobs.
+        String unit = salaryUnit == null ? "MONTH" : salaryUnit;
+        String problem = JobSalary.error(unit, salaryMin, salaryMax);
+        if (problem != null) throw Qualifications.invalid(problem);
         var row = new JobRow();
         row.title = title.strip();
         row.company = company.strip();
@@ -27,6 +31,7 @@ record JobInput(
         row.category = category.strip();
         row.city = city.strip();
         row.jobType = jobType;
+        row.salaryUnit = unit;
         row.salaryMin = salaryMin;
         row.salaryMax = salaryMax;
         row.education = Qualifications.education(education);

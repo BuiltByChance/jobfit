@@ -123,6 +123,9 @@ public class JobService {
         if (existing.sourceUrl() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "外部来源岗位请通过核对后的资料更新");
         }
+        if (form.salaryUnit() == null && !"MONTH".equals(existing.salaryUnit())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "编辑非月薪岗位时请明确选择计薪单位");
+        }
         var row = form.toRow();
         row.id = id;
         row.isSample = existing.sample();
