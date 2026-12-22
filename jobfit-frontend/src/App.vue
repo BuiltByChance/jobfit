@@ -27,6 +27,7 @@ import {
   recoverSession,
 } from './state'
 import AccountDialog from './components/AccountDialog.vue'
+import TourGuide from './components/TourGuide.vue'
 import ComparisonBar from './components/ComparisonBar.vue'
 import { choices } from './comparison'
 import Modal from './components/Modal.vue'
@@ -120,9 +121,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
   </header>
   <ComparisonBar v-if="choices.length" />
   <main class="container">
-    <p v-if="guidedDemo" class="preview-note">
-      <strong>临时演示</strong>　请只用虚构资料。停止演示服务后，账号、简历、收藏和投递记录都会清空。
-    </p>
+    <TourGuide v-if="guidedDemo" />
     <p v-else-if="preview" class="preview-note">
       <strong>本机预览</strong>　账号、简历和投递记录保存在独立演示库，与日常使用的数据库分开。
     </p>

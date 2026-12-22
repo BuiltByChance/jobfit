@@ -86,6 +86,8 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 [演示场景](../jobfit-frontend/tests/tour/tour.spec.ts)会检查页面和登录框的临时数据提醒，注册临时账号，给三个虚构岗位做对比，核对实习岗的 82% 和出勤原句。读取仓库里的练习简历时检查写请求，确认只在保存时发送简历字段。随后切换两版简历，给 C 栏建一条待投递计划，刷新页面复核记录与对比栏，并确认没有在浏览器长期保存简历编号。
 
+另一条演练用例在 320、390、768、1280 像素宽度下展开步骤，在页面内生成练习账号、读取虚构简历。它核对填充时没有写请求，确认后才注册或保存，随后在收藏中切换简历并复核 100% 和 90% 两个结果。
+
 Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练时仍双击 `Start-JobFitTour.cmd`。其他系统在后端目录运行 `mvn -Pweb,tour clean package` 前需先构建前端。测试配置会用同一份 H2 内存库配置和虚构实习岗启动 Java 服务，结束时退出。首次使用 Playwright 的非 Windows 环境可在前端目录执行 `pnpm exec playwright install chromium`。
 
 ## 同时验证 Web 和本机检索

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { FileText, FileInput, Plus, Trash2 } from 'lucide-vue-next'
 import { FileProblem, readResume } from '../imports/readResume'
 import SkillSuggestions from './SkillSuggestions.vue'
+import { guidedDemo } from '../state'
+import practiceText from '../../../demo/tour/练习简历.txt?raw'
 
 const skills = defineModel<string[]>('skills', { required: true })
 const project = defineModel<string>('project', { required: true })
@@ -33,11 +35,18 @@ function discard() {
   error.value = ''
   confirmation.value = ''
 }
-async function choose(e: Event) {
+function choose(e: Event) {
   const control = e.target as HTMLInputElement
   const file = control.files?.item(0)
   control.value = ''
-  if (!file) return
+  if (file) void load(file)
+}
+function loadPractice() {
+  if (guidedDemo.value && !reading.value && !preview.value) {
+    void load(new File([practiceText], '练习简历.txt', { type: 'text/plain' }))
+  }
+}
+async function load(file: File) {
   discard()
   const current = version
   reading.value = true
@@ -79,7 +88,10 @@ onBeforeUnmount(discard)
       <button v-if="preview || reading" type="button" class="plain" @click="discard">
         <Trash2 :size="14" />{{ reading ? '取消读取' : '清除预览' }}
       </button>
-      <span v-else class="hint">PDF、DOCX、TXT · 最大 5 MB · 原文件不上传</span>
+      <button v-else-if="guidedDemo" type="button" class="outline" @click="loadPractice">
+        载入练习简历
+      </button>
+      <span v-if="!preview && !reading" class="hint">PDF、DOCX、TXT · 最大 5 MB · 原文件不上传</span>
     </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div v-if="preview" class="review">

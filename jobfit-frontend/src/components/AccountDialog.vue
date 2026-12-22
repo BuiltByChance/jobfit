@@ -12,6 +12,17 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const visible = ref(false)
+const practiceFilled = ref(false)
+const canFillPractice = computed(
+  () =>
+    guidedDemo.value &&
+    !user.value &&
+    !editing.value &&
+    !username.value &&
+    !nick.value &&
+    !password.value &&
+    !busy.value,
+)
 const registering = computed(() => dialog.value === 'register')
 const editing = computed(() => dialog.value === 'profile')
 const title = computed(() =>
@@ -21,6 +32,17 @@ watch(dialog, () => {
   error.value = ''
   visible.value = false
 })
+
+function fillPractice() {
+  if (!canFillPractice.value) return
+  dialog.value = 'register'
+  username.value = 'tour_' + crypto.randomUUID().slice(0, 8)
+  nick.value = '小夏'
+  password.value = crypto.randomUUID()
+  visible.value = false
+  error.value = ''
+  practiceFilled.value = true
+}
 
 async function submit() {
   if (busy.value) return
@@ -62,12 +84,18 @@ async function submit() {
 </script>
 <template>
   <Modal :title="title" @close="!busy && (dialog = null)">
-    <form class="stack account-form" @submit.prevent="submit">
+    <form class="stack account-form" @submit.prevent="submit" @input="practiceFilled = false">
       <p v-if="!editing && guidedDemo" class="hint">
         请使用虚构账号和临时密码。停止演示服务后，账号和记录都会清空。
       </p>
       <p v-else-if="!editing" class="hint">登录后可以保存自己的简历，收藏感兴趣的岗位。</p>
       <div v-else class="hint">当前账号　{{ user?.username }}</div>
+      <button v-if="canFillPractice" type="button" class="outline" @click="fillPractice">
+        填写练习资料
+      </button>
+      <p v-if="practiceFilled && registering && !busy && !error" class="hint" role="status">
+        已生成虚构账号和随机密码。点击「注册并登录」才会创建账号。
+      </p>
       <label v-if="!editing"
         >账号<input
           v-model.trim="username"
