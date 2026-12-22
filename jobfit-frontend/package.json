@@ -12,6 +12,7 @@
     "coverage:components": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=test-results/components.json && node scripts/component-coverage.mjs",
     "test:e2e": "playwright test",
     "test:tour": "playwright test --config playwright.tour.config.ts",
+    "test:tour:idle": "playwright test --config playwright.tour-idle.config.ts",
     "test:lab": "playwright test --config playwright.lab.config.ts",
     "test:review": "playwright test --config playwright.review.config.ts",
     "format": "prettier --write src tests"

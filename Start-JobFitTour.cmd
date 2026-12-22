@@ -29,7 +29,7 @@ java -jar "%TOUR_JAR%" ^
   --jobfit.guided-demo=true ^
   --server.address=127.0.0.1 --server.port=%TOUR_PORT% ^
   --server.servlet.session.cookie.name=%TOUR_COOKIE% ^
-  "--spring.datasource.url=jdbc:h2:mem:jobfit_tour;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH" ^
+  "--spring.datasource.url=jdbc:h2:mem:jobfit_tour;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1" ^
   "--spring.flyway.locations=classpath:db/migration,filesystem:demo/tour/db"
 if errorlevel 1 goto failed
 popd

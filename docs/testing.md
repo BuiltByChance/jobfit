@@ -97,6 +97,12 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练时仍双击 `Start-JobFitTour.cmd`。其他系统在后端目录运行 `mvn -Pweb,tour clean package` 前需先构建前端。测试配置会用同一份 H2 内存库配置和虚构实习岗启动 Java 服务，结束时退出。首次使用 Playwright 的非 Windows 环境可在前端目录执行 `pnpm exec playwright install chromium`。
 
+### 演示暂停后能否继续
+
+运行 `pnpm test:tour:idle` 可单独检查连接池轮换。请与 `pnpm test:tour` 分开执行，它们共用测试端口 18085。检查会建一个虚构账号，收藏岗位，然后让演示服务空闲 35 秒。此轮测试把连接池的最少空闲连接数设为 0、连接最长使用时间设为 30 秒。再次请求时，应当还能找到 24 个示例岗、1 个自建实习岗和之前的收藏。
+
+初始配置下，最后一个连接关闭时，H2 的内存表也会消失。应用进程依然运行，查询却返回 500。演示和浏览器测试现在仅给内存库追加 `DB_CLOSE_DELAY=-1`，让记录保留到该进程结束。重新启动仍得到全新的演示库。普通 H2 文件库和 MySQL 使用原有配置。
+
 ## 同时验证 Web 和本机检索
 
 先构建完整 JAR。使用 Python 3.11+，在前端目录运行 `pnpm test:lab`。[浏览器用例](../jobfit-frontend/tests/lab/openings.spec.ts) 启动独立预览，使用 18082 端口的打包版、18765 端口的 Python 检索服务和 H2 内存库。测试不复用已经运行的预览，运行前请确认这两个端口空闲。

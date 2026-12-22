@@ -40,6 +40,8 @@ def preview_jobs(demo: bool) -> tuple[list[Job], bool]:
 
 def java_command(temporary: bool) -> list[str]:
     database = "mem:jobfit_lab" if temporary else "file:./.jobfit/lab-preview"
+    # Pool rotation can close every connection while the Java process is still running.
+    lifetime = ";DB_CLOSE_DELAY=-1" if temporary else ""
     return [
         "java", "-jar", "target/web/jobfit.jar",
         "--spring.config.location=classpath:/", "--spring.profiles.active=demo",
@@ -47,7 +49,7 @@ def java_command(temporary: bool) -> list[str]:
         "--server.servlet.session.cookie.name=JOBFIT_LAB_SESSION",
         "--server.servlet.session.cookie.secure=false",
         f"--spring.datasource.url=jdbc:h2:{database};MODE=MySQL;DATABASE_TO_LOWER=TRUE;"
-        "DEFAULT_NULL_ORDERING=HIGH",
+        f"DEFAULT_NULL_ORDERING=HIGH{lifetime}",
         "--spring.datasource.username=sa", "--spring.datasource.password=",
     ]
 

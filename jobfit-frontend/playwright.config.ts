@@ -47,7 +47,7 @@ export default defineConfig({
       env: {
         SPRING_PROFILES_ACTIVE: 'demo',
         SPRING_DATASOURCE_URL:
-          'jdbc:h2:mem:jobfit_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH',
+          'jdbc:h2:mem:jobfit_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1',
         SPRING_DATASOURCE_USERNAME: 'sa',
         SPRING_DATASOURCE_PASSWORD: '',
         JOBFIT_ADMIN_NAME: 'ui_admin',

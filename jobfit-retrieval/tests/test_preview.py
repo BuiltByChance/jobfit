@@ -70,6 +70,8 @@ class LabPreviewTests(unittest.TestCase):
             self.assertIn("--spring.config.location=classpath:/", cmd)
         self.assertIn("jdbc:h2:file:./.jobfit/lab-preview;", " ".join(persistent))
         self.assertIn("jdbc:h2:mem:jobfit_lab;", " ".join(temporary))
+        self.assertIn(";DB_CLOSE_DELAY=-1", " ".join(temporary))
+        self.assertNotIn("DB_CLOSE_DELAY", " ".join(persistent))
         self.assertNotIn("jdbc:h2:file:", " ".join(temporary))
 
     def test_preview_and_default_do_not_share_browser_origins(self):
