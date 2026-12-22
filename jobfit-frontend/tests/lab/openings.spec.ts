@@ -86,3 +86,56 @@ test('预览索引拒绝普通工作页面的来源，默认示例保留三种�
     await summary.click()
   }
 })
+
+for (const width of [1280, 320]) {
+  test('从同组中选出不同城市，混合站内岗位核对原句，宽度 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 840 })
+    await page.goto('/#/lab')
+    const add = page.getByRole('button', { name: '加入对比', exact: true })
+    const view = page.getByRole('button', { name: '查看对比' })
+    const sheet = page.getByRole('dialog', { name: '岗位对比' })
+    const checks = sheet.locator('.application-checks')
+    await expect(page.locator('.lab-brief')).toContainText('广州')
+    await add.click()
+    await page.getByRole('button', { name: '查看同组 4 条岗位' }).click()
+    await page.locator('.opening').filter({ hasText: '深圳' }).click()
+    await add.click()
+    await expect(page.locator('.compare-bar')).toContainText('2 / 3')
+    await page.locator('nav a[href="#/"]').click()
+    await page.locator('.job-card').first().click()
+    await add.click()
+    await expect(page.locator('.compare-bar')).toContainText('3 / 3')
+    const requests: string[] = []
+    page.on('request', (r) => requests.push(r.url()))
+    await view.click()
+    const headers = sheet.locator('.compare-heading')
+    await expect(headers).toHaveCount(3)
+    await expect(headers.first()).toContainText('广州')
+    await expect(headers.nth(1)).toContainText('深圳')
+    await expect(sheet.locator('a')).toHaveCount(0)
+    await expect(sheet.locator('.track-action')).toHaveCount(1)
+    await sheet.getByLabel('隐藏相同的基本条件').check()
+    await expect(sheet.locator('.basic th').filter({ hasText: '学历' })).toHaveCount(0)
+    await expect(sheet.locator('tbody')).toContainText('索引未收录薪资')
+    await checks.locator('summary').click()
+    await expect(checks.locator('mark')).toHaveText(['2028届', '实习 3 个月', '每周到岗 4 天'])
+    const widths = await sheet
+      .locator('tbody tr')
+      .evaluateAll((rows) =>
+        rows.map((row) => Array.from(row.querySelectorAll('td')).map((cell) => cell.clientWidth)),
+      )
+    expect(widths.every((cells) => Math.max(...cells) - Math.min(...cells) <= 1)).toBe(true)
+    expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(
+      await sheet.locator('.compare-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true)
+    await sheet.locator('.remove-choice').nth(1).click()
+    await expect(sheet.locator('.remove-choice').last()).toBeFocused()
+    await expect(checks).toHaveCount(0)
+    await expect(headers).toHaveCount(2)
+    await sheet.getByRole('button', { name: '清空对比' }).click()
+    await expect(view).toHaveCount(0)
+    await expect(sheet).toHaveCount(0)
+    expect(requests).toEqual([])
+  })
+}
