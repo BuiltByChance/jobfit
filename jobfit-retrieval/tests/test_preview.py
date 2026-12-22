@@ -1,6 +1,8 @@
 import http.client
 import json
 import os
+import runpy
+import shutil
 import tempfile
 import threading
 import unittest
@@ -14,6 +16,18 @@ from jobfit_ir.server import LabServer, PREVIEW_ORIGIN, PREVIEW_WEB
 
 
 class LabPreviewTests(unittest.TestCase):
+    def test_examples_travel_with_renamed_retrieval_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder) / "检索 代码"
+            examples = package / "examples" / "jobs.jsonl"
+            examples.parent.mkdir(parents=True)
+            shutil.copyfile(preview.EXAMPLES, examples)
+            script = package / "preview.py"
+            shutil.copyfile(preview.__file__, script)
+            relocated = runpy.run_path(str(script))
+            self.assertEqual(relocated["EXAMPLES"], examples.resolve())
+            self.assertEqual(relocated["preview_jobs"](True), preview.preview_jobs(True))
+
     def test_missing_data_or_explicit_demo_adds_examples_without_altering_pool(self):
         originals = list(load(preview.EXAMPLES))
         with tempfile.TemporaryDirectory() as folder:

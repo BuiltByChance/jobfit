@@ -16,9 +16,10 @@ from jobfit_ir.search import Index
 from jobfit_ir.server import LabServer, PREVIEW_INDEX, PREVIEW_ORIGIN, PREVIEW_WEB
 
 
-ROOT = Path(__file__).resolve().parent.parent
+MODULE_DIR = Path(__file__).resolve().parent
+ROOT = MODULE_DIR.parent
 BACKEND = ROOT / "jobfit-backend"
-EXAMPLES = ROOT / "jobfit-retrieval/examples/jobs.jsonl"
+EXAMPLES = MODULE_DIR / "examples/jobs.jsonl"
 SNAPSHOT = ROOT / "data/private/tech.jsonl"
 
 
