@@ -35,6 +35,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail、MatchBridge、MatchPanel，覆盖 Vue 和 React 之间的数据传递、事件、卸载、来源和计分细节 |
 | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App、AccountDialog、Explore、ResumeDesk、AdminDesk，覆盖登入校验、请求竞态、数据隔离和编辑权限 |
 | [managed-jobs.spec.ts](../jobfit-frontend/tests/unit/managed-jobs.spec.ts) | AdminDesk 的金额校验、切换计薪方式、空值回填、经验与截止日的清除和提交 |
+| [tour.spec.ts](../jobfit-frontend/tests/unit/tour.spec.ts) | TourGuide、AccountDialog、ResumeFile 的步骤折叠、练习账号预填、手动输入保护、练习简历预览与普通站隔离 |
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
 | [comparison.spec.ts](../jobfit-frontend/tests/unit/comparison.spec.ts)、[compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | CompareAction、ComparisonBar、ComparisonSheet，覆盖同链接去重、三岗上限、切换简历与账号、技能来源、差异筛选、原文和进度入口 |
 | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab、JobSkills、RankComparison 的本机检索、分页、命中依据、跨模型定位、迟到响应、简历切换与账号隔离 |
@@ -44,7 +45,13 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | TrackAction、ApplicationEditor、ApplicationDesk，覆盖登录后恢复、链接识别、提交字段、日期、版本冲突和删除确认 |
 | [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 21 个组件文件。上述用例直接或经跨框架挂载验证其中 20 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 26/27。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+### 复算组件测试比例
+
+在 `jobfit-frontend` 目录执行 `pnpm coverage:components`。命令会运行完整的 Vitest 套件，在本机生成 `coverage/index.html` 和 `coverage/components.md`。核对表列出组件文件、测试文件和一个有针对性的用例，路径相对于报告所在目录。
+
+[核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
+
+在 [969b936](https://github.com/BuiltByChance/jobfit/tree/969b93648cc2bd188fbe214303e249e1a71061a5) 上复测，107 项 Vitest 用例通过。`src/components` 下 22 个组件中，21 个有针对性断言，占 95.45%。装饰插图 HeroArt 只参与渲染。加上 App 和 5 个页面后为 27/28，占 96.43%。同期 V8 行覆盖率为 1,474/1,684，即 87.52%。
 
 ## 浏览器端到端测试
 
