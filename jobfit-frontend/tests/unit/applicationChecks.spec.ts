@@ -72,6 +72,37 @@ describe('投递条件原文', () => {
     expect(applicationChecks({ title: '' })).toEqual({ labels: [], quotes: [] })
   })
 
+  it('跨越多行和远距离的待遇清单、联系方式不会被读作岗位条件', () => {
+    const offer =
+      '薪酬福利：参照任职地标准，统一公布。\n技术岗博士年薪面议，硕士待遇另定。' +
+      '\n安家费：根据录用年度和入职地区划分不同的标准，按年度分期发放，本科 2 万，硕士 3 万。' +
+      '\n联系方式：招聘办公室。其他推荐岗位 / 市场岗 / 硕士研究生在学。'
+    expect(extract(offer).quotes).toEqual([])
+    expect(extract('安家支持：博士研究生可享住房补贴。').quotes).toEqual([])
+    expect(extract('硕士补贴 3 万，博士补贴 5 万。').quotes).toEqual([])
+    expect(extract('本科 1-2 万元，硕士 2 万元。').quotes).toEqual([])
+    expect(extract('人才落户补助：研究生3万元。').quotes).toEqual([])
+    expect(extract('#menu { color: black } 首页 就业政策 2029届毕业生信息表').quotes).toEqual([])
+    const mixed = extract(offer + '\n任职要求：面向 2028 年应届毕业生，实习时间至少 3 个月。')
+    expect(mixed.labels).toEqual(['实习时长', '毕业时间'])
+    expect(lines(mixed)).toEqual(['任职要求：面向 2028 年应届毕业生，实习时间至少 3 个月'])
+  })
+
+  it('福利段前后的真实要求分别保留，下一字段可独立识别', () => {
+    const result = applicationChecks({
+      title: '研发实习生',
+      requirements: '学历要求：本科及以上。福利待遇：有租房补贴。实习要求：每周出勤 4 天。',
+      duties: '工作中由导师指导，2028年应届统招学生优先。',
+    })
+    expect(result.labels).toEqual(['每周出勤', '毕业时间', '学历与在读'])
+    expect(lines(result)).toEqual([
+      '学历要求：本科及以上',
+      '实习要求：每周出勤 4 天',
+      '工作中由导师指导，2028年应届统招学生优先',
+    ])
+    expect(extract('本科及以上，入职提供安家费。').labels).toEqual(['学历与在读'])
+  })
+
   it('结构化岗位只有描述时也能读取，长句中保留原文且重复调用结果一致', () => {
     const description = '💻'.repeat(800) + '2029 届毕业生，实习 4 个月，每周不少于 4 天'
     const result = applicationChecks({ title: '', description })
