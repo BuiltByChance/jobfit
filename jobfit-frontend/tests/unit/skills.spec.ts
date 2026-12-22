@@ -1,7 +1,7 @@
 import { it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { options } from '../../src/state'
-import { skillKey, suggestSkills, jobMentions } from '../../src/skills'
+import { skillKey, suggestSkills, compareJobSkills } from '../../src/skills'
 import { optionsData } from './fixtures'
 import SkillSuggestions from '../../src/components/SkillSuggestions.vue'
 import SkillField from '../../src/components/SkillField.vue'
@@ -40,7 +40,7 @@ it('岗位对照保留任选、非必需和加分项的原句，优先用任职�
     requirements: '岗位要求：Ｊａｖａ 或 Go，掌握一种即可。JS 加分，Docker 非必需。',
     duties: '写 JavaScript、Java 和 Vue.js。',
   }
-  const result = jobMentions(job, ['Java', 'JavaScript', 'vue3'], terms)
+  const { mentions: result } = compareJobSkills(job, ['Java', 'JavaScript', 'vue3'], terms)
   expect(result.map((m) => [m.label, m.listed])).toEqual([
     ['Java', true],
     ['Go', false],
@@ -48,16 +48,16 @@ it('岗位对照保留任选、非必需和加分项的原句，优先用任职�
     ['Docker', false],
     ['Vue', true],
   ])
-  expect(result[0]).toMatchObject({
+  expect(result[0].quotes[0]).toMatchObject({
     field: '任职要求',
     word: 'Ｊａｖａ',
     before: '岗位要求：',
     after: ' 或 Go，掌握一种即可',
   })
-  expect(result[1]?.after).toContain('掌握一种即可')
-  expect(result[2]?.word).toBe('JS')
-  expect(result[3]?.after).toContain('非必需')
-  expect(result[4]?.field).toBe('岗位职责')
+  expect(result[1].quotes[0].after).toContain('掌握一种即可')
+  expect(result[2].quotes[0].word).toBe('JS')
+  expect(result[3].quotes[0].after).toContain('非必需')
+  expect(result[4].quotes[0].field).toBe('岗位职责')
 })
 
 it('检索词、网址、邮箱和同名子串不计入技能对照，空正文或无词表允许回看原文', () => {
@@ -65,12 +65,49 @@ it('检索词、网址、邮箱和同名子串不计入技能对照，空正文�
     requirements: 'JavaScript 与 MySQL，详情 https://example.com/Java 联系 Docker@example.com',
     duties: '编写 demo.py',
   }
-  expect(jobMentions(job, ['Java', 'SQL'], terms).map((m) => [m.label, m.listed])).toEqual([
-    ['JavaScript', false],
-    ['MySQL', false],
+  expect(compareJobSkills(job, ['Java', 'SQL'], terms).mentions.map((m) => [m.label, m.listed])).toEqual(
+    [
+      ['JavaScript', false],
+      ['MySQL', false],
+    ],
+  )
+  expect(compareJobSkills(job, []).mentions).toEqual([])
+  expect(compareJobSkills({ requirements: '', duties: '' }, [], terms).mentions).toEqual([])
+})
+
+it('同一个交集分别与简历和岗位比较，别名和重复原句不增加计数', () => {
+  const job = {
+    requirements: '掌握 JS 或 JavaScript。熟悉 Vue 3 和算法。掌握 JS 或 JavaScript。',
+    duties: '用 JavaScript 开发网页。JS 工具维护。',
+  }
+  const result = compareJobSkills(
+    job,
+    ['JS', 'ＪａｖａＳｃｒｉｐｔ', 'vue3', ' Vue 3 ', '  ', 'Figma', 'figma'],
+    terms,
+  )
+  expect(result).toMatchObject({ resumeOnly: [], unknown: ['Figma'], resumeCount: 2, sharedCount: 2 })
+  expect(result.mentions.map((m) => m.label)).toEqual(['JavaScript', 'Vue', '算法'])
+  expect(result.mentions[0].quotes.map((q) => [q.field, q.word])).toEqual([
+    ['任职要求', 'JS'],
+    ['岗位职责', 'JavaScript'],
+    ['岗位职责', 'JS'],
   ])
-  expect(jobMentions(job, [])).toEqual([])
-  expect(jobMentions({ requirements: '', duties: '' }, [], terms)).toEqual([])
+  const other = compareJobSkills(job, ['Docker', 'JS', 'Java', '算法', '云原生'], terms)
+  expect(other).toMatchObject({
+    resumeOnly: ['Docker', 'Java'],
+    unknown: ['云原生'],
+    resumeCount: 4,
+    sharedCount: 2,
+  })
+})
+
+it('截取长段落时保留两侧完整的 Unicode 字符', () => {
+  const job = { requirements: '🌟'.repeat(100) + 'Java' + '🔧'.repeat(100), duties: '' }
+  expect(compareJobSkills(job, ['Java'], terms).mentions[0].quotes[0]).toMatchObject({
+    before: '…' + '🌟'.repeat(42),
+    word: 'Java',
+    after: '🔧'.repeat(54) + '…',
+  })
 })
 
 it('优先识别完整技能，兼容技术标点、全半角与别名', () => {

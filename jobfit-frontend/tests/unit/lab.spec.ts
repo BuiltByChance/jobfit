@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, it, expect, vi } from 'vitest'
 import SearchLab from '../../src/views/SearchLab.vue'
+import JobSkills from '../../src/components/JobSkills.vue'
 import { canUseLab, localDate, originalLink, loadLab, type Query } from '../../src/lab'
 import { options, user, resumes, selection } from '../../src/state'
 import { optionsData, profile, candidate } from './fixtures'
@@ -302,6 +303,53 @@ it('切换对照简历会重新标记技能，不重新检索，不把上一份�
   await w.get('[aria-label="对照简历"]').setValue('0')
   expect(w.get('input[type=search]').element).toHaveProperty('value', '自己编辑的检索词')
   expect(api).toHaveBeenCalledTimes(2)
+})
+it('双向计数只看识别出的标签，能切换原句、保留原文并隔离不同简历', async () => {
+  const api = stub()
+  options.value = {
+    ...optionsData,
+    sample: { ...candidate, skills: ['JS', 'JavaScript', 'Vue 3', 'Figma'] },
+    skillDictionary: [
+      { label: 'JavaScript', aliases: ['JS'] },
+      { label: 'Vue', aliases: ['Vue 3'] },
+      { label: '算法', aliases: [] },
+      { label: 'Java', aliases: [] },
+    ],
+  }
+  resumes.value = [{ ...candidate, id: 12, title: '后端', skills: ['Java', '算法'] }]
+  const job = {
+    ...hit.job,
+    requirements: '熟悉 JS 和 Vue，了解算法。',
+    duties: '使用 JavaScript 制作页面 <img src=x>。',
+  }
+  const w = mount(JobSkills, { props: { job } })
+  expect(w.get('.skill-counts').text()).toContain('简历中的 2 项技能，岗位提到 2 项')
+  expect(w.get('.skill-counts').text()).toContain('岗位中的 3 项技能，简历列出 2 项')
+  expect(w.get('.other-skills').text()).toContain('词表外，未计入对照　Figma')
+  expect(w.text()).not.toContain('%')
+  await w.get('.listed button').trigger('click')
+  expect(w.get('.job-quote mark').text()).toBe('JS')
+  expect(w.get('[aria-label="上一处原文"]').attributes('disabled')).toBeDefined()
+  await w.get('[aria-label="下一处原文"]').trigger('click')
+  expect(w.get('.job-quote').text()).toContain('岗位职责')
+  expect(w.get('.job-quote').text()).toContain('<img src=x>')
+  expect(w.find('img').exists()).toBe(false)
+  expect(w.get('[aria-label="下一处原文"]').attributes('disabled')).toBeDefined()
+  await w.get('[aria-label="上一处原文"]').trigger('click')
+  expect(w.get('.job-quote').text()).toContain('任职要求')
+  await w.get('[aria-label="下一处原文"]').trigger('click')
+  await w.findAll('.listed button')[1].trigger('click')
+  expect(w.get('.job-quote mark').text()).toBe('Vue')
+  expect(w.find('.quote-pages').exists()).toBe(false)
+  await w.get('[aria-label="对照简历"]').setValue('12')
+  expect(w.get('.skill-counts').text()).toContain('简历中的 2 项技能，岗位提到 1 项')
+  expect(w.get('.other-skills').text()).toContain('岗位正文未识别到　Java')
+  expect(w.text()).not.toContain('Figma')
+  expect(w.find('.job-quote').exists()).toBe(false)
+  await w.get('.listed button').trigger('click')
+  await w.setProps({ job: { ...job, id: 'b' } })
+  expect(w.find('.job-quote').exists()).toBe(false)
+  expect(api).not.toHaveBeenCalled()
 })
 it('没有识别到词条时提示回看岗位描述，不生成分数', async () => {
   options.value = { ...optionsData, skillDictionary: [{ label: 'Python', aliases: [] }] }

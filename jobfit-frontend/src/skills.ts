@@ -69,46 +69,62 @@ function* mentions(clause: string, dict: Vocabulary) {
   }
 }
 
-export type JobMention = {
-  label: string
-  listed: boolean
+type JobQuote = {
   field: '任职要求' | '岗位职责'
   before: string
   word: string
   after: string
 }
+type JobMention = { label: string; listed: boolean; quotes: JobQuote[] }
 
-// A job may describe alternatives or optional tools. Show context without scoring them.
-export function jobMentions(
+// Both directions use the same vocabulary. Unknown resume tags are not evidence of a gap.
+export function compareJobSkills(
   job: { requirements: string; duties: string },
   skills: string[],
   terms?: readonly SkillTerm[],
 ) {
   const dict = vocabulary(terms)
-  if (!dict.pattern) return []
-  const known = new Set(skills.map((v) => dict.key(v)))
+  const known = new Set<string>()
+  const unknown = new Map<string, string>()
+  for (const skill of skills) {
+    const key = canonical(skill)
+    if (!key) continue
+    const label = dict.labels.get(key)
+    if (label) known.add(label)
+    else if (!unknown.has(key)) unknown.set(key, skill.trim())
+  }
   const found = new Map<string, JobMention>()
   for (const [field, text] of [
     ['任职要求', job.requirements],
     ['岗位职责', job.duties],
   ] as const) {
+    const seen = new Set<string>()
     for (const source of text.split(/[\r\n。；;！？]+/)) {
       const line = source.trim()
+      if (!line || seen.has(line)) continue
+      seen.add(line)
       // Only fold full-width ASCII here. Offsets must still address the original text.
       const searchable = line
         .replace(/[！-～　]/gu, (s) => s.normalize('NFKC'))
         .replace(/(?:https?:\/\/|www\.)[^\s,。;]+|[\w.+-]{1,128}@[\w.-]{1,253}/gi, (s) =>
           ' '.repeat(s.length),
         )
+      const quoted = new Set<string>()
       for (const { label, word, index } of mentions(searchable, dict)) {
-        if (found.has(label)) continue
+        // A repeated name or alias in one clause counts once. Keep other clauses and fields.
+        if (quoted.has(label)) continue
+        quoted.add(label)
+        let item = found.get(label)
+        if (!item) {
+          item = { label, listed: known.has(label), quotes: [] }
+          found.set(label, item)
+        }
         const end = index + word.length
-        const before = Array.from(line.slice(0, index))
-        const after = Array.from(line.slice(end))
-        found.set(label, {
-          label,
+        // Each Unicode code point takes at most two UTF-16 units.
+        const before = Array.from(line.slice(Math.max(0, index - 86), index))
+        const after = Array.from(line.slice(end, end + 110))
+        item.quotes.push({
           field,
-          listed: known.has(dict.key(label)),
           before: (before.length > 42 ? '…' : '') + before.slice(-42).join(''),
           word: line.slice(index, end),
           after: after.slice(0, 54).join('') + (after.length > 54 ? '…' : ''),
@@ -116,7 +132,14 @@ export function jobMentions(
       }
     }
   }
-  return [...found.values()]
+  const resumeOnly = [...known].filter((label) => !found.has(label))
+  return {
+    mentions: [...found.values()],
+    resumeOnly,
+    unknown: [...unknown.values()],
+    resumeCount: known.size,
+    sharedCount: known.size - resumeOnly.length,
+  }
 }
 
 function snippet(text: string, index: number, length: number) {

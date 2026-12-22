@@ -1,21 +1,31 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { FileCheck2, Check, Quote } from 'lucide-vue-next'
+import { FileCheck2, Check, Quote, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { options, selected, selectResume, resumes } from '../state'
-import { jobMentions } from '../skills'
+import { compareJobSkills } from '../skills'
 import type { LabHit } from '../lab'
 
 const props = defineProps<{ job: LabHit['job'] }>()
-const mentions = computed(() =>
-  jobMentions(props.job, selected.value?.skills ?? [], options.value?.skillDictionary),
+const comparison = computed(() =>
+  compareJobSkills(props.job, selected.value?.skills ?? [], options.value?.skillDictionary),
 )
+const mentions = computed(() => comparison.value.mentions)
 const groups = computed(() => [
   { name: '简历已列', listed: true, words: mentions.value.filter((m) => m.listed) },
   { name: '简历未列', listed: false, words: mentions.value.filter((m) => !m.listed) },
 ])
 const active = ref('')
-const evidence = computed(() => mentions.value.find((m) => m.label === active.value))
-watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
+const index = ref(0)
+const quotes = computed(() => mentions.value.find((m) => m.label === active.value)?.quotes ?? [])
+const evidence = computed(() => quotes.value[index.value])
+function toggle(label: string) {
+  index.value = 0
+  active.value = active.value === label ? '' : label
+}
+watch([() => props.job.id, () => selected.value?.id, comparison], () => {
+  active.value = ''
+  index.value = 0
+})
 </script>
 <template>
   <div
@@ -38,6 +48,16 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
       <span v-else class="hint">示例 · {{ selected.title }}</span>
     </div>
     <template v-if="mentions.length">
+      <div v-if="comparison.resumeCount" class="skill-counts" aria-live="polite">
+        <span
+          >简历中的 {{ comparison.resumeCount }} 项技能，岗位提到
+          <b>{{ comparison.sharedCount }} 项</b></span
+        >
+        <span
+          >岗位中的 {{ mentions.length }} 项技能，简历列出 <b>{{ comparison.sharedCount }} 项</b></span
+        >
+      </div>
+      <p v-else class="hint">简历暂无词表能识别的技能标签，先查看岗位提到了哪些技术。</p>
       <template v-for="group in groups" :key="group.name">
         <div v-if="group.words.length" :class="['job-skill-row', { listed: group.listed }]">
           <span>{{ group.name }}</span>
@@ -47,7 +67,7 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
               :key="m.label"
               type="button"
               :aria-pressed="active === m.label"
-              @click="active = active === m.label ? '' : m.label"
+              @click="toggle(m.label)"
             >
               <Check v-if="group.listed" :size="13" />{{ m.label }}
             </button>
@@ -56,14 +76,43 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
       </template>
       <div aria-live="polite">
         <div v-if="evidence" class="job-quote">
-          <strong class="row"><Quote :size="13" />{{ evidence.field }} · {{ evidence.label }}</strong>
+          <div class="row between wrap">
+            <strong class="row"><Quote :size="13" />{{ evidence.field }} · {{ active }}</strong>
+            <div v-if="quotes.length > 1" class="quote-pages row">
+              <button type="button" aria-label="上一处原文" :disabled="index === 0" @click="index--">
+                <ChevronLeft :size="16" />
+              </button>
+              <span>{{ index + 1 }} / {{ quotes.length }}</span>
+              <button
+                type="button"
+                aria-label="下一处原文"
+                :disabled="index === quotes.length - 1"
+                @click="index++"
+              >
+                <ChevronRight :size="16" />
+              </button>
+            </div>
+          </div>
           <span
             >{{ evidence.before }}<mark>{{ evidence.word }}</mark
             >{{ evidence.after }}</span
           >
         </div>
       </div>
-      <p class="hint">点技能看原文。岗位提到的技术可能是任选项或加分项，请结合上下文判断。</p>
+      <details
+        v-if="comparison.resumeOnly.length || comparison.unknown.length"
+        :key="selected.id"
+        class="other-skills"
+      >
+        <summary>其他简历标签（{{ comparison.resumeOnly.length + comparison.unknown.length }}）</summary>
+        <p v-if="comparison.resumeOnly.length">
+          岗位正文未识别到　{{ comparison.resumeOnly.join('、') }}
+        </p>
+        <p v-if="comparison.unknown.length">词表外，未计入对照　{{ comparison.unknown.join('、') }}</p>
+      </details>
+      <p class="hint">
+        只统计词表可识别的技能，别名合并。点技能查原文，留意任选项和加分项。数量不代表应聘资格。
+      </p>
     </template>
     <p v-else class="hint">岗位正文中未识别到词表里的技能，请查看下方要求或招聘原文。</p>
   </div>
@@ -86,6 +135,21 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
   border: 1px solid var(--line);
   border-radius: 8px;
   background: white;
+}
+.skill-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 13px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--body);
+  background: #f5f8fd;
+  border-radius: 8px;
+}
+.skill-counts b {
+  color: #284caa;
+  white-space: nowrap;
 }
 .job-skill-row {
   display: grid;
@@ -143,6 +207,32 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
   padding: 1px 2px;
   border-radius: 3px;
 }
+.quote-pages {
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.quote-pages button {
+  display: grid;
+  place-items: center;
+  padding: 7px;
+  background: white;
+  color: #214bb3;
+  border-radius: 6px;
+}
+.quote-pages button:disabled {
+  color: #7e8da4;
+}
+.other-skills {
+  color: var(--body);
+  margin-top: 12px;
+  font-size: 13px;
+}
+.other-skills summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #36599c;
+}
 .job-skills p {
   margin-top: 11px;
   font-size: 12.5px;
@@ -158,6 +248,9 @@ watch([() => props.job.id, () => selected.value?.id], () => (active.value = ''))
   .job-skills select {
     width: 100%;
     max-width: 100%;
+  }
+  .quote-pages button {
+    padding: 12px;
   }
 }
 </style>
