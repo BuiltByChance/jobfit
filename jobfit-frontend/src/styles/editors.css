@@ -15,6 +15,10 @@ dialog {
 dialog.wide {
   width: min(710px, 94%);
 }
+dialog:has(.compare-sheet) {
+  width: min(1120px, 96%);
+  max-height: 95dvh;
+}
 dialog::backdrop {
   background: #15284966;
   backdrop-filter: blur(3px);
@@ -263,17 +267,17 @@ td b {
   color: var(--ink);
   font-size: 15px;
 }
-td:first-child {
+.table-wrap td:first-child {
   max-width: 335px;
 }
-td:last-child {
+.table-wrap td:last-child {
   width: 168px;
 }
-td .row {
+.table-wrap td .row {
   gap: 20px;
   font-size: 13px;
 }
-td .hint {
+.table-wrap td .hint {
   margin-top: 3px;
 }
 .table-wrap .pager {

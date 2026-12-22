@@ -18,6 +18,8 @@ import {
 } from 'lucide-vue-next'
 import { selected, user } from '../state'
 import { targetForIndex } from '../tracking'
+import { indexChoice } from '../comparison'
+import CompareAction from '../components/CompareAction.vue'
 import TrackAction from '../components/TrackAction.vue'
 import JobSkills from '../components/JobSkills.vue'
 import ApplicationChecks from '../components/ApplicationChecks.vue'
@@ -429,7 +431,10 @@ onUnmounted(() => revision++)
               :disabled="!!dirty || busy"
               @select="switchOpening"
             />
-            <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
+            <div class="row wrap lab-actions">
+              <CompareAction :entry="indexChoice(job, info.sample)" />
+              <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
+            </div>
             <ApplicationChecks :job="job" />
             <details class="lab-evidence">
               <summary>

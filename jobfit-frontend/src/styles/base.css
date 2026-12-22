@@ -248,6 +248,10 @@ main {
   background: white;
   border-bottom: 1px solid #e7ecf4;
 }
+html:has(.compare-bar) {
+  --compare-offset: 55px;
+  scroll-padding-top: var(--compare-offset);
+}
 .topbar-inner {
   height: 68px;
   display: flex;

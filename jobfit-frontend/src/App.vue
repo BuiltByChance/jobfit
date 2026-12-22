@@ -26,6 +26,8 @@ import {
   recoverSession,
 } from './state'
 import AccountDialog from './components/AccountDialog.vue'
+import ComparisonBar from './components/ComparisonBar.vue'
+import { choices } from './comparison'
 import Modal from './components/Modal.vue'
 import ApplicationEditor from './components/ApplicationEditor.vue'
 import { editor } from './tracking'
@@ -115,6 +117,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
       </div>
     </div>
   </header>
+  <ComparisonBar v-if="choices.length" />
   <main class="container">
     <p v-if="preview" class="preview-note">
       <strong>本机预览</strong>　账号、简历和投递记录保存在独立演示库，与日常使用的数据库分开。

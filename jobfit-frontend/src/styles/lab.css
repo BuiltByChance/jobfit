@@ -226,7 +226,7 @@
   color: var(--body);
   margin-bottom: 5px;
 }
-.lab-track {
+.lab-actions {
   margin-top: 12px;
 }
 .lab-evidence {
@@ -370,8 +370,8 @@
 @media (min-width: 861px) {
   .lab-detail {
     position: sticky;
-    top: 16px;
-    max-height: calc(100vh - 34px);
+    top: calc(16px + var(--compare-offset, 0px));
+    max-height: calc(100vh - 34px - var(--compare-offset, 0px));
     overflow-y: auto;
     scrollbar-width: thin;
   }

@@ -363,7 +363,7 @@ select option {
   min-width: 0;
   overflow-wrap: anywhere;
   position: sticky;
-  top: 18px;
+  top: calc(18px + var(--compare-offset, 0px));
   outline: none;
 }
 .mobile-back {
@@ -418,9 +418,7 @@ select option {
 }
 .detail-actions {
   margin-left: auto;
-}
-.lab-track {
-  margin-top: 14px;
+  justify-content: flex-end;
 }
 .facts {
   display: flex;
@@ -944,6 +942,15 @@ select option {
   }
 }
 @media (max-width: 420px) {
+  .detail-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .detail-actions .outline {
+    padding-inline: 7px;
+    flex-grow: 1;
+    gap: 4px;
+  }
   .hero-art {
     height: 84px;
     bottom: 46px;
@@ -960,6 +967,11 @@ select option {
     font-size: 12px;
   }
   .resume-toggle .row svg {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .detail-actions .outline svg {
     display: none;
   }
 }

@@ -62,6 +62,7 @@ watch(checks, () => {
       </ul>
     </div>
   </details>
+  <slot v-else />
 </template>
 
 <style scoped>

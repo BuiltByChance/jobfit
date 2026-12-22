@@ -19,6 +19,8 @@ import { selectResume, resumes, options, dialog } from '../state'
 import CompanyTile from './CompanyTile.vue'
 import ApplicationChecks from './ApplicationChecks.vue'
 import MatchBridge from './MatchBridge.vue'
+import CompareAction from './CompareAction.vue'
+import { catalogChoice } from '../comparison'
 import TrackAction from './TrackAction.vue'
 import { targetFor } from '../tracking'
 const props = defineProps<{ item: Result; resume: Resume; saving: boolean }>()
@@ -54,7 +56,8 @@ const past = computed(() => {
         <span><GraduationCap />{{ job.education === '不限' ? '学历不限' : job.education }}</span>
         <span v-if="job.experienceMonths !== null"><Clock3 />{{ months(job.experienceMonths) }}</span>
       </div>
-      <div class="row detail-actions">
+      <div class="row wrap detail-actions">
+        <CompareAction :entry="catalogChoice(job)" />
         <TrackAction :target="targetFor(job)" />
         <button
           class="outline save-job"
