@@ -24,7 +24,7 @@ class JobRow {
     public LocalDate checkedOn;
     @TableField(updateStrategy = FieldStrategy.ALWAYS) public LocalDate deadline;
     public String education;
-    public Integer experienceMonths;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS) public Integer experienceMonths;
     public String skills;
     public String description;
     public boolean isSample;

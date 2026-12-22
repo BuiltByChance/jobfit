@@ -125,11 +125,16 @@ class TrackingTest extends ApiTest {
         String input = """
             {"title":"测试实习生","company":"测试单位","industry":"软件","category":"测试开发","city":"广州",
              "jobType":"实习","salaryMin":5000,"salaryMax":8000,"education":"大专","experienceMonths":0,
-             "skills":["Java"],"description":"测试用例设计"}
+             "skills":["Java"],"description":"测试用例设计","deadline":"2027-06-30"}
             """;
         long job = id(mvc.perform(post("/api/admin/jobs").with(admin).with(csrf())
                 .contentType(APPLICATION_JSON).content(input)).andExpect(status().isCreated()).andReturn());
-        create(owner, Map.of("postingId", job, "progress", PLAN)).andExpect(status().isCreated());
+        create(owner, Map.of("postingId", job, "progress", PLAN)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.deadline").value("2027-06-30"));
+        mvc.perform(put("/api/admin/jobs/" + job).with(admin).with(csrf()).contentType(APPLICATION_JSON)
+                .content(input.replace("2027-06-30", "2027-07-31"))).andExpect(status().isOk());
+        mvc.perform(get("/api/jobs/" + job)).andExpect(jsonPath("$.deadline").value("2027-07-31"));
+        mvc.perform(get(API).session(owner)).andExpect(jsonPath("$[0].deadline").value("2027-06-30"));
         mvc.perform(delete("/api/admin/jobs/" + job).with(admin).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get(API).session(owner)).andExpect(jsonPath("$[0].title").value("测试实习生"))
                 .andExpect(jsonPath("$[0].note").value("准备项目演示"));

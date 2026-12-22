@@ -1,5 +1,6 @@
 package com.jobfit;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -83,6 +84,50 @@ class JobTest extends ApiTest {
         mvc.perform(get("/api/jobs").session(other).param("saved", "true")).andExpect(jsonPath("$.total").value(0));
         mvc.perform(delete(path).session(owner).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get("/api/jobs").session(owner).param("saved", "true")).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test void clearingExperienceAndDeadlineRemovesBothValuesWithoutAwardingExperience() throws Exception {
+        var admin = user("manager").roles("ADMIN");
+        var job = (ObjectNode) json.readTree(JOB);
+        job.put("experienceMonths", 600).put("deadline", "2028-02-29");
+        long jobId = id(mvc.perform(post("/api/admin/jobs").with(admin).with(csrf())
+                .contentType(APPLICATION_JSON).content(job.toString())).andExpect(status().isCreated()).andReturn());
+        String path = "/api/admin/jobs/" + jobId;
+        mvc.perform(get("/api/jobs?source=custom"))
+                .andExpect(jsonPath("$.items[0].job.deadline").value("2028-02-29"))
+                .andExpect(jsonPath("$.items[0].job.experienceMonths").value(600))
+                .andExpect(jsonPath("$.items[0].match.experience").value(0));
+        job.putNull("experienceMonths").putNull("deadline");
+        mvc.perform(put(path).with(admin).with(csrf()).contentType(APPLICATION_JSON)
+                .content(job.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/jobs?source=custom"))
+                .andExpect(jsonPath("$.items[0].job.deadline").doesNotExist())
+                .andExpect(jsonPath("$.items[0].job.experienceMonths").doesNotExist())
+                .andExpect(jsonPath("$.items[0].match.experience").doesNotExist())
+                .andExpect(jsonPath("$.items[0].match.available").value(90));
+        job.put("experienceMonths", 0);
+        mvc.perform(put(path).with(admin).with(csrf()).contentType(APPLICATION_JSON)
+                .content(job.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/jobs?source=custom"))
+                .andExpect(jsonPath("$.items[0].match.experience").value(10))
+                .andExpect(jsonPath("$.items[0].match.available").value(100));
+    }
+
+    @Test void invalidExperienceOrCalendarDateCannotPublishAJob() throws Exception {
+        var admin = user("manager").roles("ADMIN");
+        var job = (ObjectNode) json.readTree(JOB);
+        for (int months : new int[]{-1, 601}) {
+            job.put("experienceMonths", months);
+            mvc.perform(post("/api/admin/jobs").with(admin).with(csrf()).contentType(APPLICATION_JSON)
+                    .content(job.toString())).andExpect(status().isBadRequest());
+        }
+        job.putNull("experienceMonths");
+        for (String date : new String[]{"0999-01-01", "2027-02-29", "2027-13-01", "2027/12/31"}) {
+            job.put("deadline", date);
+            mvc.perform(post("/api/admin/jobs").with(admin).with(csrf()).contentType(APPLICATION_JSON)
+                    .content(job.toString())).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/jobs?source=custom")).andExpect(jsonPath("$.total").value(0));
     }
 
     @Test void adminCanPublishUpdateAndWithdrawJobs() throws Exception {
