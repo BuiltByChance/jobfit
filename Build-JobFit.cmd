@@ -1,6 +1,10 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+rem Keep deployment settings out of the build and its H2 integration tests.
+rem SETLOCAL restores them when a caller starts its regular application.
+for /f "tokens=1 delims==" %%K in ('set SPRING_ 2^>nul') do set "%%K="
+for /f "tokens=1 delims==" %%K in ('set JOBFIT_ 2^>nul') do set "%%K="
 set "WEB_TARGET=web"
 set "WEB_PROFILES=web"
 if /i "%~1"=="tour" (
