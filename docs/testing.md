@@ -34,11 +34,12 @@
 | [api.spec.ts](../jobfit-frontend/tests/unit/api.spec.ts) | 请求参数、薪资单位、会话凭证更新、错误处理和简历选择 |
 | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | SearchLab、JobSkills、RankComparison 的本机检索、分页、命中依据、跨模型定位、迟到响应、简历切换与账号隔离 |
 | [openings.spec.ts](../jobfit-frontend/tests/unit/openings.spec.ts) | JobOpenings 与 SearchLab 的组内翻页、失败重试、切换原文和投递记录、筛选条件变化、旧服务兼容性 |
+| [applicationChecks.spec.ts](../jobfit-frontend/tests/unit/applicationChecks.spec.ts)、[conditions-panel.spec.ts](../jobfit-frontend/tests/unit/conditions-panel.spec.ts) | ApplicationChecks 的原句提取、全角字符、经验与出勤要求、条件限定、长句展开、来源标记及换岗复位 |
 | [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | SkillSuggestions 的原文依据、否定词与确认流程，JobSkills 的双向计数、别名与原句去重、词表外标签和长句截取 |
 | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | TrackAction、ApplicationEditor、ApplicationDesk，覆盖登录后恢复、链接识别、提交字段、日期、版本冲突和删除确认 |
 | [resume-files.spec.ts](../jobfit-frontend/tests/unit/resume-files.spec.ts)、[resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | ResumeFile 的编码、文件限制、隐私遮盖、选段和取消读取。真实 PDF 解析另用浏览器测试 |
 
-`src/components` 中有 17 个组件文件。上述用例直接或经跨框架挂载验证其中 16 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 22/23。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
+`src/components` 中有 18 个组件文件。上述用例直接或经跨框架挂载验证其中 17 个，纯装饰插图 HeroArt 随页面渲染，不单独计作有行为断言的组件。计入 App 和 5 个页面时，有针对性断言的组件为 23/24。组件数量占比和 V8 的代码行覆盖率是两种统计口径。
 
 ## 浏览器端到端测试
 

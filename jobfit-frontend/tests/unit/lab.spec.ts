@@ -82,6 +82,7 @@ function stub(withComparison = false) {
                 id: 'b',
                 title: '测试职位',
                 url: 'javascript:alert(3)',
+                requirements: '测试经历优先，实习至少四个月。',
                 duties: '<img src=x />',
               },
             },
@@ -164,6 +165,8 @@ it('展示本地来源、命中证据，原文始终按纯文本呈现', async (
   expect(w.get('.lab-table').text()).toContain('要求 × 2')
   await w.findAll('.lab-card')[1]!.trigger('click')
   expect(w.get('.lab-detail').text()).toContain('测试职位')
+  expect(w.get('.application-checks mark').text()).toBe('实习至少四个月')
+  expect(w.get('.check-source').text()).toBe('任职要求')
   expect(w.get('.lab-detail').text()).toContain('<img src=x />')
   expect(w.find('.lab-detail img').exists()).toBe(false)
   expect(w.find('.lab-detail a').exists()).toBe(false)

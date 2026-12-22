@@ -17,6 +17,7 @@ import type { Result, Resume } from '../types'
 import { salary, months } from '../api'
 import { selectResume, resumes, options, dialog } from '../state'
 import CompanyTile from './CompanyTile.vue'
+import ApplicationChecks from './ApplicationChecks.vue'
 import MatchBridge from './MatchBridge.vue'
 import TrackAction from './TrackAction.vue'
 import { targetFor } from '../tracking'
@@ -96,6 +97,7 @@ const past = computed(() => {
       </div>
     </div>
     <MatchBridge :item="item" :resume="resume" @rules="dialog = 'rules'" />
+    <ApplicationChecks :job="job" />
     <div class="section-title"><h3>岗位描述</h3></div>
     <p class="description">{{ job.description }}</p>
     <div v-if="job.sourceUrl" class="source-info">

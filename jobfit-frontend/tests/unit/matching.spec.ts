@@ -67,9 +67,14 @@ it('JobDetail 仅展示可追溯外链，标明已过期，切换简历并触发
   expect(w.emitted('save')).toEqual([[]])
   await w.setProps({
     saving: true,
-    item: { ...intern, job: { ...intern.job, sample: true, sourceUrl: null } },
+    item: {
+      ...intern,
+      job: { ...intern.job, sample: true, sourceUrl: null, description: '2028届，时间可协商。' },
+    },
   })
   expect(w.get('.save-job').attributes('disabled')).toBeDefined()
+  expect(w.get('.application-checks mark').text()).toBe('2028届')
+  expect(w.get('.check-source').text()).toBe('岗位描述')
   expect(w.find('a[target=_blank]').exists()).toBe(false)
   expect(w.text()).toContain('无投递入口')
 })

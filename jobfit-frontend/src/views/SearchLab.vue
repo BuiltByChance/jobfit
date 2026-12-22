@@ -20,6 +20,7 @@ import { selected, user } from '../state'
 import { targetForIndex } from '../tracking'
 import TrackAction from '../components/TrackAction.vue'
 import JobSkills from '../components/JobSkills.vue'
+import ApplicationChecks from '../components/ApplicationChecks.vue'
 import JobOpenings from '../components/JobOpenings.vue'
 import RankComparison from '../components/RankComparison.vue'
 import {
@@ -429,6 +430,7 @@ onUnmounted(() => revision++)
               @select="switchOpening"
             />
             <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
+            <ApplicationChecks :job="job" />
             <details class="lab-evidence">
               <summary>
                 <span class="row"
