@@ -82,11 +82,11 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 ## 复验两分钟演示
 
-先在根目录运行 `.\Build-JobFit.cmd tour`，再到 `jobfit-frontend` 目录执行 `pnpm test:tour`。已有新版完整 Web JAR 也可以直接测试。若本机 18084 端口已有演示服务，请在这次演示结束后再测试。测试不会复用正在运行的账号或会话。
+先在根目录运行 `.\Build-JobFit.cmd tour`，再到 `jobfit-frontend` 目录执行 `pnpm test:tour`。已有新版完整 Web JAR 也可以直接测试。测试单独使用 18085 端口，原有 18084 演示可以继续运行。测试使用独立的内存库和 `JOBFIT_TOUR_TEST_SESSION` Cookie。若 18085 已有服务，测试会停止并提示端口被占用。
 
 [演示场景](../jobfit-frontend/tests/tour/tour.spec.ts)会注册临时账号，给三个虚构岗位做对比，核对实习岗的 82% 和出勤原句。读取仓库里的练习简历时检查写请求，确认只在保存时发送简历字段。随后切换两版简历，给 C 栏建一条待投递计划，刷新页面复核记录与对比栏。
 
-Windows 下直接运行仓库的 `Start-JobFitTour.cmd`。其他系统在后端目录运行 `mvn -Pweb,tour clean package` 前需先构建前端。测试配置会用同一份 H2 内存库配置和虚构实习岗启动 Java 服务，结束时退出。首次使用 Playwright 的非 Windows 环境可在前端目录执行 `pnpm exec playwright install chromium`。
+Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练时仍双击 `Start-JobFitTour.cmd`。其他系统在后端目录运行 `mvn -Pweb,tour clean package` 前需先构建前端。测试配置会用同一份 H2 内存库配置和虚构实习岗启动 Java 服务，结束时退出。首次使用 Playwright 的非 Windows 环境可在前端目录执行 `pnpm exec playwright install chromium`。
 
 ## 同时验证 Web 和本机检索
 

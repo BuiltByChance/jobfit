@@ -2,7 +2,8 @@ import { defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const baseURL = 'http://127.0.0.1:18084'
+const port = 18085
+const baseURL = 'http://127.0.0.1:' + port
 const cwd = resolve('..')
 const jar = ['tour', 'web']
   .map((folder) => 'jobfit-backend/target/' + folder + '/jobfit.jar')
@@ -14,12 +15,12 @@ if (!jar) throw new Error('Build JobFit before replaying the tour.')
 const channel = process.env.JOBFIT_BROWSER || (process.platform === 'win32' ? 'msedge' : undefined)
 const command =
   process.platform === 'win32'
-    ? '.\\Start-JobFitTour.cmd'
+    ? '.\\Start-JobFitTour.cmd test'
     : [
         'java -jar ' + jar,
         '--spring.config.location=classpath:/ --spring.profiles.active=demo',
-        '--server.address=127.0.0.1 --server.port=18084',
-        '--server.servlet.session.cookie.name=JOBFIT_TOUR_SESSION',
+        '--server.address=127.0.0.1 --server.port=' + port,
+        '--server.servlet.session.cookie.name=JOBFIT_TOUR_TEST_SESSION',
         '"--spring.datasource.url=jdbc:h2:mem:jobfit_tour;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH"',
         '--spring.flyway.locations=classpath:db/migration,filesystem:demo/tour/db',
       ].join(' ')
