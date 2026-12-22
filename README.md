@@ -4,7 +4,11 @@
 
 ![演示库中的虚构岗位与技能匹配结果](docs/sample-workspace.png)
 
-[两分钟功能演示](docs/jobfit-tour.mp4) · [跟着视频操作](demo/tour/) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt)
+[前端设计与验证 · 21 页 PDF](docs/frontend-design.pdf) · [两分钟功能演示](docs/jobfit-tour.mp4) · [跟着视频操作](demo/tour/) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt)
+
+文档用三个虚构岗位说明 Vue 如何嵌入 React 评分卡、两种薪资单位怎样参与计分，以及如何复现组件和浏览器测试。文中的源码链接固定到演示版本 `3d076ce`。
+
+**运行范围**　项目已经在本机验证 Web JAR、MySQL 和两套 HTTPS 反向代理配置。尚未配置对外运行的服务器与域名，目前没有公网访问地址。可先按下方步骤本地运行，实际发布需要按[服务器部署说明](deploy/README.md)配置独立数据库、域名和正式证书。
 
 第一次尝试可以搜索 `云帆 Java`，对比示例简历和副本的分数。[匹配演示](#试一次可复现的匹配) · [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [测试与复现](docs/testing.md)
 
