@@ -78,7 +78,7 @@ def main():
     parser = argparse.ArgumentParser(description="用临时演示库验证 JobFit")
     parser.add_argument("--jar", type=Path, default=DEFAULT_JAR)
     parser.add_argument("--driver", type=Path, help="已有的 msedgedriver 路径，缺省用 Selenium Manager")
-    parser.add_argument("--suite", choices=["browser", "load", "all"], default="browser")
+    parser.add_argument("--suite", choices=["browser", "filters", "load", "all"], default="browser")
     parser.add_argument("--jmeter-home", type=Path, help="Apache JMeter 目录")
     parser.add_argument("--users", type=int, nargs="+", default=[1,4,8])
     parser.add_argument("--loops", type=int, default=25)
@@ -98,6 +98,16 @@ def main():
             digest = hashlib.file_digest(jar, "sha256").hexdigest()
         run = {"jar_sha256": digest, "started": datetime.now(timezone.utc).isoformat(),
                "database": "temporary H2", "sample_jobs": 24}
+        if args.suite in ("filters", "all"):
+            from filters import exercise_filters
+            checks = exercise_filters(port)
+            (out / "filters.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n",
+                                               encoding="utf-8")
+            total = len(checks["cases"])
+            print(f"岗位筛选接口通过 {total - len(checks['failed'])}/{total} 项。", flush=True)
+            if checks["failed"]:
+                raise RuntimeError(f"岗位筛选用例失败 {checks['failed']}，详见 filters.json")
+            run["filters"] = {"passed": total, "details": "filters.json"}
         if args.suite in ("browser", "all"):
             from browser import exercise
             run["selenium"] = exercise(base_url(port), out, args.driver)
