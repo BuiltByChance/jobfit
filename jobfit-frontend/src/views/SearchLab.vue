@@ -20,6 +20,7 @@ import { selected, user } from '../state'
 import { targetForIndex } from '../tracking'
 import TrackAction from '../components/TrackAction.vue'
 import JobSkills from '../components/JobSkills.vue'
+import JobOpenings from '../components/JobOpenings.vue'
 import RankComparison from '../components/RankComparison.vue'
 import {
   loadLab,
@@ -29,6 +30,7 @@ import {
   modelNames,
   originalLink,
   type LabInfo,
+  type LabHit,
   type Query,
   type LabResult,
   type Model,
@@ -47,7 +49,9 @@ const form = ref(defaultQuery())
 const applied = ref<Query>()
 const results = ref<LabResult>()
 const index = ref(0)
-const active = computed(() => results.value?.hits[index.value])
+const lead = computed(() => results.value?.hits[index.value])
+const alternative = ref<LabHit>()
+const active = computed(() => alternative.value ?? lead.value)
 const job = computed(() => active.value?.job)
 const link = computed(() => job.value && originalLink(job.value.url))
 const busy = ref(false)
@@ -106,6 +110,7 @@ async function run(page = 1, model = form.value.model, locateId = '') {
     const target = locateId ? data.hits.findIndex((hit) => hit.job.id === locateId) : 0
     if (target < 0) throw new Error('本机索引已变化，请重新搜索并选择岗位。')
     applied.value = params
+    alternative.value = undefined
     results.value = data
     index.value = target
     await nextTick()
@@ -138,12 +143,23 @@ function fill() {
   queryInput.value?.focus()
 }
 async function choose(i: number) {
+  if (i !== index.value) alternative.value = undefined
   index.value = i
   await nextTick()
   const el = detail.value
   if (el && (window.innerWidth < 861 || el.getBoundingClientRect().top < 0)) {
     el.focus({ preventScroll: true })
     el.scrollIntoView?.({ block: 'start' })
+  }
+}
+async function switchOpening(hit: LabHit) {
+  if (dirty.value || busy.value || !lead.value) return
+  alternative.value = hit.job.id === lead.value.job.id ? undefined : hit
+  await nextTick()
+  const el = detail.value
+  if (el) {
+    el.scrollTop = 0
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: 'start' })
   }
 }
 async function back() {
@@ -164,6 +180,7 @@ watch(
   () => user.value?.id,
   () => {
     revision++
+    alternative.value = undefined
     form.value = defaultQuery()
     results.value = undefined
     applied.value = undefined
@@ -279,6 +296,9 @@ onUnmounted(() => revision++)
             </button>
             <span v-if="filled" class="hint">已填入技能标签，可编辑后搜索。不会发送简历正文。</span>
             <span v-else-if="dirty" class="hint">条件已改动，点击搜索更新结果。</span>
+            <span v-else-if="info.openings" class="hint"
+              >同公司、同正文的岗位合并显示，可在详情中切换。</span
+            >
             <span v-else class="hint">检索在本机完成。相同公司的重复正文只展示一条。</span>
           </div>
         </form>
@@ -290,7 +310,15 @@ onUnmounted(() => revision++)
       <div v-if="results" ref="list" class="lab-output" :aria-busy="busy">
         <div class="lab-results row wrap between">
           <h2>
-            {{ count(results.matches) }} 条结果 <span> / {{ count(results.candidates) }} 条候选</span>
+            {{ count(results.matches) }} 条结果
+            <span
+              v-if="
+                info.openings && results.matched_records && results.matched_records > results.matches
+              "
+            >
+              · 合并前 {{ count(results.matched_records) }} 条
+            </span>
+            <span> / {{ count(results.candidates) }} 条候选</span>
           </h2>
           <div class="lab-models" role="group" aria-label="排序算法">
             <button
@@ -329,12 +357,16 @@ onUnmounted(() => revision++)
                   >{{ hit.job.company }} · {{ hit.job.kind }} ·
                   {{ hit.job.cities.join(' / ') || '城市未注明' }}</span
                 >
-                <small>{{
-                  hit.evidence
-                    .map((t) => t.token)
-                    .slice(0, 5)
-                    .join(' · ')
-                }}</small>
+                <small
+                  ><span v-if="info.openings && hit.group_size && hit.group_size > 1" class="lab-count"
+                    >同组 {{ hit.group_size }} 条</span
+                  >{{
+                    hit.evidence
+                      .map((t) => t.token)
+                      .slice(0, 5)
+                      .join(' · ')
+                  }}</small
+                >
               </span>
             </button>
             <div v-if="pages > 1" class="lab-pages row between">
@@ -358,8 +390,8 @@ onUnmounted(() => revision++)
             </div>
           </div>
           <article
-            v-if="active && job"
-            :key="results.model + ':' + job.id"
+            v-if="lead && active && job"
+            :key="results.model + ':' + lead.job.id"
             ref="detail"
             class="surface lab-detail"
             tabindex="-1"
@@ -373,7 +405,7 @@ onUnmounted(() => revision++)
               /></a>
             </div>
             <h2>{{ job.title }}</h2>
-            <p class="lab-brief">
+            <p class="lab-brief" aria-live="polite">
               {{ job.kind }} · {{ job.cities.join(' / ') || '城市未注明' }} ·
               {{ job.degree ? '最低' + job.degree : '学历未注明'
               }}<span v-if="job.family"> · {{ job.family }}</span>
@@ -383,6 +415,15 @@ onUnmounted(() => revision++)
               最后观察 {{ localDate(job.seen) || '未知' }} ·
               {{ job.deadline ? '截止 ' + job.deadline : '截止日未注明' }}。请以招聘原文为准。
             </p>
+            <JobOpenings
+              v-if="info.openings && applied && lead.group_size && lead.group_size > 1"
+              :lead="lead"
+              :params="applied"
+              :active-id="job.id"
+              :page-size="info.pageSize"
+              :disabled="!!dirty || busy"
+              @select="switchOpening"
+            />
             <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
             <details class="lab-evidence">
               <summary>

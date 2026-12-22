@@ -12,6 +12,7 @@ export interface LabInfo {
   interns: number
   models?: Model[]
   comparison?: boolean
+  openings?: boolean
 }
 
 export interface Query {
@@ -33,6 +34,7 @@ export interface Evidence {
 }
 
 export interface LabHit {
+  group_size?: number
   job: {
     id: string
     title: string
@@ -60,6 +62,7 @@ export interface LabResult {
   unknown: string[]
   candidates: number
   matches: number
+  matched_records?: number
   hits: LabHit[]
 }
 
@@ -71,6 +74,7 @@ export interface Standing {
   evidence: Evidence[]
 }
 type RankQuery = Omit<Query, 'model'> & { jobId: string }
+type OpeningPage = { jobId: string; model: Model; total: number; page: number; hits: LabHit[] }
 
 // A development server may run alongside a stable index. Never accept arbitrary URLs.
 export const labPort =
@@ -96,7 +100,10 @@ export function localDate(timestamp: string) {
   return new Date(date + 8 * 3600000).toISOString().slice(0, 10)
 }
 
-async function request<T>(path: string, data?: (Query & { page: number }) | RankQuery): Promise<T> {
+async function request<T>(
+  path: string,
+  data?: (Query & { page: number; jobId?: string }) | RankQuery,
+): Promise<T> {
   if (!canUseLab()) throw new Error('该入口仅在本机 JobFit 中可用。')
   const response = await fetch('http://127.0.0.1:' + labPort + path, {
     method: data ? 'POST' : 'GET',
@@ -108,7 +115,7 @@ async function request<T>(path: string, data?: (Query & { page: number }) | Rank
     cache: 'no-store',
     signal: AbortSignal.timeout(8000),
   })
-  if (response.status === 400 && path === '/compare') throw new Error('请重新搜索并选择岗位。')
+  if (response.status === 400 && path !== '/search') throw new Error('请重新搜索并选择岗位。')
   if (response.status === 400) throw new Error('请检查关键词和职位名。中文请至少输入连续两个字。')
   if (!response.ok) throw new Error('本机检索服务未响应，请检查启动窗口并重试。')
   return response.json()
@@ -123,6 +130,83 @@ export async function loadLab() {
 
 export const queryLab = (params: Query, page: number) =>
   request<LabResult>('/search', { ...params, page })
+
+function validOpening(hit: LabHit, lead: LabHit, params: Query) {
+  const j = hit?.job
+  const normalize = (s: string) =>
+    s
+      .normalize('NFKC')
+      .replace(/[\s\u200b]/gu, '')
+      .toLowerCase()
+  return (
+    j &&
+    typeof j.id === 'string' &&
+    !!j.id &&
+    typeof j.title === 'string' &&
+    !!j.title &&
+    typeof j.company === 'string' &&
+    normalize(j.company) === normalize(lead.job.company) &&
+    ['实习', '校招'].includes(j.kind) &&
+    (!params.kind || params.kind === j.kind) &&
+    Array.isArray(j.cities) &&
+    j.cities.every((c) => typeof c === 'string') &&
+    (!params.city || j.cities.includes(params.city)) &&
+    (!params.degree || j.degree === params.degree) &&
+    [j.duties, j.requirements, j.degree, j.family, j.url, j.seen, j.deadline, j.text_seen].every(
+      (v) => typeof v === 'string',
+    ) &&
+    (!j.url || !!originalLink(j.url)) &&
+    hit.group_size === lead.group_size &&
+    Number.isFinite(hit.score) &&
+    hit.score > 0 &&
+    hit.score <= lead.score &&
+    Array.isArray(hit.evidence) &&
+    hit.evidence.length > 0 &&
+    hit.evidence.every(
+      (t) =>
+        t &&
+        typeof t.token === 'string' &&
+        Number.isFinite(t.idf) &&
+        Number.isFinite(t.adjusted_tf) &&
+        Number.isFinite(t.contribution) &&
+        Number.isInteger(t.document_frequency) &&
+        t.fields &&
+        typeof t.fields === 'object',
+    )
+  )
+}
+
+export async function loadOpenings(params: Query, lead: LabHit, page: number, pageSize: number) {
+  const { query, title, city, kind, degree, model } = params
+  const jobId = lead.job.id
+  const result = await request<OpeningPage>('/openings', {
+    query,
+    title,
+    city,
+    kind,
+    degree,
+    model,
+    page,
+    jobId,
+  })
+  const hits = result?.hits
+  if (
+    result?.jobId !== jobId ||
+    result.model !== model ||
+    result.page !== page ||
+    result.total !== lead.group_size ||
+    !Array.isArray(hits) ||
+    !hits.length ||
+    hits.length !== Math.min(pageSize, result.total - (page - 1) * pageSize) ||
+    hits.some((h) => !validOpening(h, lead, params)) ||
+    new Set(hits.map((h) => h.job.id)).size !== hits.length ||
+    (page === 1
+      ? hits[0].job.id !== jobId || hits[0].score !== lead.score || hits[0].job.url !== lead.job.url
+      : hits.some((h) => h.job.id === jobId))
+  )
+    throw new Error('同组岗位与当前结果不一致，请重新搜索。')
+  return hits
+}
 
 export async function compareJob(params: Query, jobId: string) {
   const { query, title, kind, city, degree } = params
