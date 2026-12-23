@@ -27,10 +27,10 @@ class Vocabulary {
     // Longest first keeps Spring Boot together and separates C, C# and C++.
     const choices = [...names].sort((a, b) => b.length - a.length).map(escapeWord)
     if (choices.length) {
-      this.pattern = new RegExp(
-        '(?<![a-z0-9_.])(?:' + choices.join('|') + ')(?![a-z0-9_+#]|\\.[a-z])',
-        'giu',
-      )
+      const skill = `(?:${choices.join('|')})(?![a-z0-9_#]|\\.[a-z])`
+      // Treat "+" as a separator only before another known skill. Look ahead
+      // without consuming the next word or splitting C++ into C and a suffix.
+      this.pattern = new RegExp(`(?<![a-z0-9_.])${skill}(?:(?!\\+)|(?=\\+\\s*${skill}))`, 'giu')
     }
   }
   key(s: string) {

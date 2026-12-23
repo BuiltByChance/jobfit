@@ -124,6 +124,21 @@ it('优先识别完整技能，兼容技术标点、全半角与别名', () => {
   expect(names('VueJS 和 Vue.js，以及 JS、JavaScript。', ['Vue 3', 'js'])).toEqual([])
   expect(skillKey('Ｓｐｒｉｎｇ　Ｂｏｏｔ', terms)).toBe(skillKey('Spring-Boot', terms))
 })
+it('用单个加号连接技能时保留两端的词和原文位置', () => {
+  const job = { requirements: '熟悉Ｊａｖａ＋Python+ SpringBoot', duties: '开发 C+++C# 工具' }
+  const result = compareJobSkills(job, ['Java', 'C++'], terms)
+  expect(result.mentions.map((m) => m.label)).toEqual(['Java', 'Python', 'Spring Boot', 'C++', 'C#'])
+  expect(result.sharedCount).toBe(2)
+  expect(result.mentions[0].quotes[0]).toMatchObject({ word: 'Ｊａｖａ', after: '＋Python+ SpringBoot' })
+  expect(result.mentions[1].quotes[0]).toMatchObject({ word: 'Python', before: '熟悉Ｊａｖａ＋' })
+  expect(names('用 Vue.js+JS+Node.js 开发')).toEqual(['Vue', 'JavaScript', 'Node.js'])
+  expect(names('使用 C++、C# 和 Java+Python')).toEqual(['C++', 'C#', 'Java', 'Python'])
+})
+it('保留加号后缀的边界，避免把不完整名称、网址和邮箱拆成技能', () => {
+  expect(names('C+、C++17、C#8、Java++、C+GitLab、Java+Pythonic')).toEqual([])
+  expect(names('联系 Java+Python@example.com 或打开 https://example.com/Vue+JS')).toEqual([])
+  expect(names('没有使用 Java+Python')).toEqual([])
+})
 it('排除常见否定、计划、他人经历、文件名和网址', () => {
   expect(names('尚未使用 Docker、Java，也没有学过 Redis。计划学习 Vue 3；队友负责 MySQL。')).toEqual([])
   expect(names('不熟悉 Go，使用 Java 搭建服务，未接触过 Docker。')).toEqual(['Java'])
