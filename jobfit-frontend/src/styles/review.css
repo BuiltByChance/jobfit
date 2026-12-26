@@ -192,6 +192,13 @@ dialog:has(.review .review-target) {
   color: #304b78;
   font-size: 13px;
 }
+.review-tip .coach-entry {
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #234db6;
+  font-weight: 600;
+}
 .review-actions {
   justify-content: space-between;
   margin-top: auto;
@@ -278,8 +285,8 @@ dialog:has(.review .review-target) {
     font-size: 13px;
   }
   .review-item {
-    padding: 14px;
-    gap: 12px;
+    padding: 12px;
+    gap: 10px;
   }
   .review-target strong {
     font-size: 14px;
@@ -289,11 +296,15 @@ dialog:has(.review .review-target) {
     padding: 0 8px;
   }
   .review-inputs {
-    margin: 10px 0 13px;
+    margin: 8px 0;
   }
   .review-summary {
     font-size: 12px;
     gap: 6px;
+    padding: 8px 0;
+  }
+  .review-tip {
+    padding: 10px 12px;
   }
   .review-actions {
     gap: 5px;

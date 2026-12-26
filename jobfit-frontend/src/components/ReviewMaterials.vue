@@ -105,7 +105,9 @@ onBeforeUnmount(cancelRead)
         :size="16"
       />原文件和粘贴内容只在当前页面处理。请检查个人信息，关闭对话框后清除本次材料。
     </p>
-    <p v-if="hasChecklist" class="hint">更换材料会清空本次修改清单，原简历和匹配分数保持不变。</p>
+    <p v-if="hasChecklist" class="hint">
+      更换材料会清空本次修改清单和自测题，原简历和匹配分数保持不变。
+    </p>
     <footer class="row wrap">
       <button class="outline" type="button" @click="emit('cancel')">返回</button>
       <button class="primary" type="submit" :disabled="reading">

@@ -14,6 +14,7 @@ import {
   Lightbulb,
   PencilLine,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-vue-next'
 import { options } from '../state'
 import type { Resume, Job } from '../types'
@@ -21,16 +22,20 @@ import { compareEvidence, fromJob, fromDescription, statusLabel } from '../revie
 import { advice, checklist, describeNeed, needLabel } from '../review/advice'
 import Modal from './Modal.vue'
 import ReviewMaterials from './ReviewMaterials.vue'
+import ReviewExercise from './ReviewExercise.vue'
+import { exerciseNotes, previewFor, type Practice, type Preview } from '../review/coach'
 import { originalLink } from '../lab'
 import '../styles/review.css'
 
 const props = defineProps<{ job: Job; resume: Resume }>()
 const emit = defineEmits<{ close: [] }>()
-const view = ref<'findings' | 'materials' | 'list'>('findings')
+const view = ref<'findings' | 'materials' | 'list' | 'exercise'>('findings')
 const localText = ref('')
 const pasting = ref('')
 const active = ref(0)
 const retained = ref<number[]>([])
+const exercises = ref<Record<number, { data: Practice; preview: Preview; pinned: boolean }>>({})
+const exercise = computed(() => exercises.value[active.value])
 const copyStatus = ref('')
 const source = computed(() => (props.job.sourceUrl ? originalLink(props.job.sourceUrl) : undefined))
 const savedName = computed(() => (props.resume.id === 0 ? '示例 · ' : '') + props.resume.title)
@@ -47,8 +52,16 @@ const findings = computed(() =>
 )
 const count = computed(() => findings.value.length)
 const current = computed(() => findings.value[active.value])
+const preview = computed(
+  () => exercise.value?.preview ?? (current.value && previewFor(current.value, terms.value)),
+)
 const tip = computed(() => current.value && advice(current.value))
 const selected = computed(() => findings.value.filter((_, idx) => retained.value.includes(idx)))
+const notes = computed(() => {
+  const saved = Object.values(exercises.value).filter((item) => item.pinned)
+  const more = saved.map((item) => exerciseNotes(item.preview.skill, item.data)).join('\n\n')
+  return checklist(selected.value) + (more ? '\n\nAI 自测题（模拟练习，不代表本人经历）\n' + more : '')
+})
 const applied = computed(() => findings.value.filter((f) => f.status === 'practice').length)
 const copyField = ref<HTMLTextAreaElement>()
 const header = ref<HTMLElement>()
@@ -56,14 +69,17 @@ const entry = ref<HTMLButtonElement[]>([])
 const reviewTitle = computed(() =>
   view.value === 'materials'
     ? '选择对照材料'
-    : view.value === 'list'
-      ? '我的修改清单'
-      : '差距分析与修改建议',
+    : view.value === 'exercise'
+      ? 'AI 技能自测'
+      : view.value === 'list'
+        ? '我的修改清单'
+        : '差距分析与修改建议',
 )
 const listed = computed(() => retained.value.includes(active.value))
 const supportsClipboard = () => typeof navigator.clipboard?.writeText === 'function'
 function reset() {
   retained.value = []
+  exercises.value = {}
   active.value = 0
   copyStatus.value = ''
 }
@@ -75,8 +91,18 @@ function apply(cv: string, target: string) {
 }
 function toggle() {
   const id = active.value
+  if (listed.value && exercise.value) exercise.value.pinned = false
   retained.value = listed.value ? retained.value.filter((n) => n !== id) : [...retained.value, id]
   copyStatus.value = ''
+}
+function saveExercise(data: Practice, preview: Preview) {
+  exercises.value[active.value] = { data, preview, pinned: false }
+}
+function pin() {
+  const item = exercise.value
+  if (!item) return
+  if (!listed.value) toggle()
+  item.pinned = !item.pinned
 }
 function revealCurrent() {
   const button = entry.value.find((b) => b.dataset.index === String(active.value))
@@ -97,7 +123,7 @@ function goTo(idx: number) {
   void nextTick(revealCurrent)
 }
 async function copy() {
-  const text = checklist(selected.value)
+  const text = notes.value
   try {
     if (!supportsClipboard()) throw new Error()
     await navigator.clipboard.writeText(text)
@@ -129,18 +155,28 @@ watch(view, async () => {
         </button>
       </div>
 
+      <ReviewExercise
+        v-if="view === 'exercise' && preview && current"
+        :finding="current"
+        :preview="preview"
+        :existing="exercise?.data"
+        :included="!!exercise?.pinned"
+        @back="view = 'findings'"
+        @generated="saveExercise"
+        @pin="pin"
+      />
       <ReviewMaterials
-        v-if="view === 'materials'"
+        v-else-if="view === 'materials'"
         :current-name="savedName"
         :local-text="localText"
         :posting="pasting"
-        :has-checklist="!!selected.length"
+        :has-checklist="!!selected.length || !!Object.keys(exercises).length"
         @cancel="view = 'findings'"
         @apply="apply"
       />
       <div v-else-if="view === 'list'" class="review-list">
-        <p>已选 {{ selected.length }} 项。清单只包含技能名称和修改建议，关闭窗口前请复制留存。</p>
-        <textarea aria-label="修改清单内容" ref="copyField" readonly :value="checklist(selected)" />
+        <p>已选 {{ selected.length }} 项。清单可包含修改建议和选中的自测题，关闭窗口前请复制留存。</p>
+        <textarea aria-label="修改清单内容" ref="copyField" readonly :value="notes" />
         <div class="row wrap between">
           <button class="link" @click="view = 'findings'"><ChevronLeft :size="15" />返回对照</button>
           <button class="primary" @click="copy"><Copy :size="16" />复制清单</button>
@@ -225,6 +261,10 @@ watch(view, async () => {
               <div class="review-tip">
                 <h4><Lightbulb :size="17" />{{ tip.title }}</h4>
                 <p>{{ tip.body }}</p>
+                <button v-if="preview" class="link coach-entry" @click="view = 'exercise'">
+                  <Sparkles :size="15" />{{ exercise ? '查看自测题' : 'AI 技能自测'
+                  }}<ChevronRight :size="14" />
+                </button>
               </div>
               <div class="review-actions">
                 <button class="outline" :aria-pressed="listed" @click="toggle">
