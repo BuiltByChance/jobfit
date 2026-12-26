@@ -41,6 +41,13 @@ import {
   type Model,
 } from '../lab'
 
+const props = defineProps<{
+  embedded?: boolean
+  initialQuery?: string
+  initialCity?: string
+  initialKind?: string
+}>()
+const emit = defineEmits<{ close: [] }>()
 const labPort = indexPort(location.origin)
 const defaultQuery = (): Query => ({
   query: 'Java 后端 Spring Boot',
@@ -51,7 +58,12 @@ const defaultQuery = (): Query => ({
   model: 'bm25f',
 })
 const info = ref<LabInfo>()
-const form = ref(defaultQuery())
+const form = ref<Query>({
+  ...defaultQuery(),
+  ...(props.initialQuery ? { query: props.initialQuery } : {}),
+  city: props.initialCity || '',
+  kind: props.initialKind || '',
+})
 const applied = ref<Query>()
 const results = ref<LabResult>()
 const index = ref(0)
@@ -96,7 +108,7 @@ async function connect() {
   try {
     const data = await loadLab()
     if (revision !== n) return
-    if (info.value?.catalog?.token !== data.catalog?.token) {
+    if (!info.value || info.value.catalog?.token !== data.catalog?.token) {
       results.value = undefined
       alternative.value = undefined
       applied.value = undefined
@@ -230,7 +242,10 @@ onUnmounted(() => revision++)
 <template>
   <div class="lab">
     <div class="lab-top">
-      <RouterLink to="/" class="plain"><ArrowLeft :size="16" />岗位发现</RouterLink>
+      <button v-if="embedded" class="plain" @click="emit('close')">
+        <ArrowLeft :size="16" />返回站内岗位
+      </button>
+      <RouterLink v-else to="/" class="plain"><ArrowLeft :size="16" />岗位发现</RouterLink>
       <span> / </span> 本机检索
     </div>
     <section v-if="!info" class="surface empty-state" :aria-busy="busy">

@@ -26,6 +26,9 @@ defineProps<{ item: Result; active: boolean }>()
           fill="currentColor"
           aria-label="已收藏"
         />
+        <span v-if="item.evidence?.length" class="card-relevance"
+          >相关度 {{ item.relevance.toFixed(4) }}</span
+        >
       </span>
     </span>
     <span class="card-foot row between">

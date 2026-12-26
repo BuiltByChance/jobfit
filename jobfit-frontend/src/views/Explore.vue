@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ArrowDownUp,
   Bookmark,
   Check,
   ChevronDown,
+  Database,
   RotateCcw,
   Search,
   SearchX,
@@ -27,13 +28,17 @@ import {
 } from '../state'
 import HeroArt from '../components/HeroArt.vue'
 import { canUseLab } from '../lab'
-import { Database } from 'lucide-vue-next'
 import JobCard from '../components/JobCard.vue'
 import JobDetail from '../components/JobDetail.vue'
 import Pager from '../components/Pager.vue'
 
+const LocalSearch = defineAsyncComponent(() => import('./SearchLab.vue'))
 const saved = useRoute().name === 'saved'
+const hasIndex = !saved && canUseLab()
+const local = ref(false)
+const hasRanker = !saved && options.value?.bm25f === true
 const initial: Filters = {
+  retrieval: hasRanker ? 'bm25f' : 'keyword',
   q: '',
   city: '',
   category: '',
@@ -43,6 +48,7 @@ const initial: Filters = {
   source: saved ? 'all' : options.value?.publicCount ? 'public' : 'sample',
 }
 const filters = reactive({ ...initial })
+const bm25f = computed(() => filters.retrieval === 'bm25f')
 const facets = computed(() =>
   filters.source === 'all' ? options.value : options.value?.bySource?.[filters.source],
 )
@@ -71,6 +77,7 @@ let timer: ReturnType<typeof setTimeout>
 
 async function fetchItems() {
   controller?.abort()
+  if (local.value) return
   if (loginNeeded.value) {
     result.value = undefined
     pending.value = false
@@ -99,6 +106,8 @@ async function fetchItems() {
     if (!data.items.length) mobileDetail.value = false
   } catch (e) {
     if (req.signal.aborted) return
+    result.value = undefined
+    mobileDetail.value = false
     if (e instanceof ApiError && e.status === 401) await recoverSession(e)
     error.value = messageOf(e)
   } finally {
@@ -150,6 +159,24 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
 })
 
+function changeMode(mode: 'keyword' | 'bm25f') {
+  clearTimeout(timer)
+  if (filters.q && filters.retrieval !== mode) result.value = undefined
+  filters.retrieval = mode
+  filters.q = input.value.trim()
+  if (filters.q) filters.sort = 'relevance'
+}
+function showLocal() {
+  clearTimeout(timer)
+  controller?.abort()
+  pending.value = false
+  local.value = true
+}
+function showCatalog() {
+  local.value = false
+  if (filters.q !== input.value.trim()) search()
+  else fetchItems()
+}
 function search() {
   clearTimeout(timer)
   if (filters.q === input.value.trim() && page.value === 1) fetchItems()
@@ -218,15 +245,23 @@ async function save(item: Result) {
     <p>登录后可以收藏岗位，随时用不同简历查看匹配度。</p>
     <button class="primary" @click="dialog = 'login'">登录 / 注册</button>
   </section>
+  <LocalSearch
+    v-else-if="hasIndex && local"
+    embedded
+    :initial-query="input.trim()"
+    :initial-city="filters.city"
+    :initial-kind="filters.type"
+    @close="showCatalog"
+  />
   <template v-else>
     <section class="search-box" :class="{ compact: saved }" aria-label="岗位筛选">
-      <div class="hero">
+      <div class="hero" :class="{ 'with-retrieval': hasRanker }">
         <HeroArt v-if="!saved" />
         <div class="hero-title">
           <h1>{{ saved ? '我的收藏' : '发现适合你的岗位' }}</h1>
-          <RouterLink v-if="!saved && canUseLab()" to="/lab" class="link lab-entry">
+          <button v-if="hasIndex" type="button" class="link lab-entry" @click="showLocal">
             <Database :size="15" />本机检索
-          </RouterLink>
+          </button>
         </div>
         <form role="search" @submit.prevent="search">
           <Search :size="21" />
@@ -249,6 +284,15 @@ async function save(item: Result) {
           </button>
           <button class="primary">搜索</button>
         </form>
+        <div v-if="hasRanker" class="retrieval">
+          <div class="retrieval-modes" role="group" aria-label="检索方式">
+            <button :aria-pressed="bm25f" @click="changeMode('bm25f')">BM25F</button>
+            <button :aria-pressed="!bm25f" @click="changeMode('keyword')">关键词全匹配</button>
+          </div>
+          <span>{{
+            bm25f ? '命中任一词即可，按职位、技能等字段加权' : '岗位须同时包含全部关键词'
+          }}</span>
+        </div>
       </div>
       <div class="filters">
         <span class="filter-caption row"><SlidersHorizontal :size="16" />筛选</span>
@@ -304,10 +348,9 @@ async function save(item: Result) {
         <div class="list-top row between">
           <div class="row">
             <h2>{{ filters.q ? '搜索结果' : saved ? '收藏岗位' : '推荐岗位' }}</h2>
-            <span aria-live="polite" class="result-count">{{ result?.total ?? '…' }}</span><span
-              v-if="pending"
-              class="loader tiny"
-            />
+            <span aria-live="polite" class="result-count">{{
+              error ? '' : (result?.total ?? '…')
+            }}</span><span v-if="pending" class="loader tiny" />
           </div>
           <label class="select-inline sort">
             <ArrowDownUp :size="15" />
@@ -318,6 +361,12 @@ async function save(item: Result) {
               <option v-if="canSortPay" value="salary">薪资上限优先</option></select
             ><ChevronDown :size="14" />
           </label>
+        </div>
+        <div v-if="result?.ranking && !pending && result.ranking.corpus" class="ranking-scope">
+          <b>BM25F</b> · 在 {{ result.ranking.candidates }} 个候选岗位中检索
+          <span v-if="result.ranking.unknown.length"
+            >词库未收录「{{ result.ranking.unknown.join('、') }}」</span
+          >
         </div>
         <div v-if="result?.items.length && !error" class="list-cards">
           <JobCard
@@ -332,7 +381,12 @@ async function save(item: Result) {
       </div>
       <div v-if="error" class="empty-state surface" role="alert">
         <p>{{ error }}</p>
-        <button class="outline" @click="fetchItems">重新加载</button>
+        <div class="row wrap">
+          <button class="outline" @click="fetchItems">重新加载</button>
+          <button v-if="bm25f && filters.q" class="primary" @click="changeMode('keyword')">
+            切换到关键词搜索
+          </button>
+        </div>
       </div>
       <div v-else-if="!result && pending" class="empty-state">
         <div class="loader" />

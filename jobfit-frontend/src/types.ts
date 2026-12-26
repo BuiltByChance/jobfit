@@ -56,11 +56,33 @@ export interface ResumeComparison {
   other: ScoredVersion
 }
 export type SearchHit = { term: string; field: string; text: string }
-export type Result = { job: Job; match: Match; saved: boolean; hits: SearchHit[]; relevance: number }
-export type Results = { items: Result[]; total: number; page: number; size: number; savedCount: number }
+export type Result = {
+  job: Job
+  match: Match
+  saved: boolean
+  hits: SearchHit[]
+  relevance: number
+  evidence?: import('./lab').Evidence[] | null
+}
+export type Ranking = {
+  model: 'bm25f'
+  corpus: number
+  candidates: number
+  terms: string[]
+  unknown: string[]
+}
+export type Results = {
+  items: Result[]
+  total: number
+  page: number
+  size: number
+  savedCount: number
+  ranking?: Ranking | null
+}
 type Facets = { cities: string[]; categories: string[] }
 export type SkillTerm = { label: string; aliases: string[] }
 export type Options = Facets & {
+  bm25f?: boolean
   skillDictionary?: SkillTerm[]
   sample: Resume
   publicCount: number
@@ -68,6 +90,7 @@ export type Options = Facets & {
 }
 export type Session = { user: User | null; csrfToken: string; guidedDemo?: boolean }
 export type Filters = {
+  retrieval?: 'bm25f' | 'keyword'
   q: string
   city: string
   type: string

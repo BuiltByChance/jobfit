@@ -75,6 +75,117 @@
   padding: 0 34px;
   font-size: 15px;
 }
+.retrieval {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 13px;
+  width: 69%;
+  font-size: 13px;
+  color: #405c86;
+}
+.retrieval-modes {
+  display: inline-flex;
+  background: #d8e5fc;
+  border-radius: 9px;
+  padding: 3px;
+}
+.retrieval-modes button {
+  min-height: 29px;
+  padding: 3px 12px;
+  color: #39557b;
+  border-radius: 7px;
+}
+.retrieval-modes button[aria-pressed='true'] {
+  background: #fff;
+  color: #224fc5;
+  font-weight: 650;
+  box-shadow: 0 1px 3px #234da824;
+}
+.ranking-scope {
+  margin: -5px 0 13px;
+  font-size: 13px;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.ranking-scope b,
+.card-relevance {
+  color: #2852c3;
+}
+.ranking-scope span {
+  display: block;
+  margin-top: 2px;
+  color: #865315;
+}
+.job-card .company-name {
+  flex-wrap: wrap;
+}
+.card-relevance {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score-details {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #f2f6ff;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--body);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.score-details summary {
+  cursor: pointer;
+  color: #2852c3;
+}
+.score-details summary strong {
+  margin-right: 12px;
+}
+.score-details summary span {
+  display: inline-block;
+}
+.score-details p {
+  margin: 9px 0 0;
+}
+.score-details ul {
+  padding: 0;
+  margin: 10px 0 0;
+}
+.score-details li {
+  display: grid;
+  grid-template-columns: minmax(44px, 19%) minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 9px 0;
+  border-top: 1px solid #dbe5fb;
+}
+.score-details li strong {
+  color: #2852c3;
+}
+.score-details small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #52647e;
+}
+@media (max-width: 740px) {
+  .with-retrieval .hero-art {
+    top: 0;
+    right: 5px;
+    height: 62px;
+  }
+  .retrieval {
+    width: 100%;
+    font-size: 12px;
+  }
+}
+@media (max-width: 500px) {
+  .with-retrieval .hero-art {
+    display: none;
+  }
+}
 .filters {
   padding: 16px 32px;
   display: flex;

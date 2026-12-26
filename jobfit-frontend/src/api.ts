@@ -51,6 +51,7 @@ export function query(filters: Filters, resumeId: number, saved: boolean, page: 
   const params = new URLSearchParams()
   for (const [name, value] of Object.entries({
     q: q.trim(),
+    retrieval: !saved && q.trim() && filters.retrieval === 'bm25f' ? 'bm25f' : undefined,
     city,
     type,
     category,

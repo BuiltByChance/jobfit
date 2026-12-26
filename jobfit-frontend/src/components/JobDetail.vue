@@ -81,7 +81,30 @@ const past = computed(() => {
         </button>
       </div>
     </div>
-    <div v-if="item.hits?.length" class="search-hits row wrap" aria-label="搜索命中">
+    <details v-if="item.evidence?.length" :key="job.id" class="score-details">
+      <summary>
+        <strong>BM25F 相关度 {{ item.relevance.toFixed(4) }}</strong>
+        <span>查看 {{ item.evidence.length }} 个词的得分</span>
+      </summary>
+      <p>相关度反映查询词与岗位内容的关系。下方的匹配度按简历单独计算。</p>
+      <ul>
+        <li v-for="term in item.evidence" :key="term.token">
+          <b>{{ term.token }}</b>
+          <span>{{
+            Object.entries(term.fields)
+              .map(([field, n]) => field + ' × ' + n)
+              .join(' · ')
+          }}</span>
+          <strong>+{{ term.contribution.toFixed(4) }}</strong>
+          <small
+            >在 {{ term.document_frequency }} 个岗位出现 · IDF {{ term.idf.toFixed(3) }} · 加权归一化词频
+            {{ term.adjusted_tf.toFixed(3) }}</small
+          >
+        </li>
+      </ul>
+      <p>各词贡献相加得到总分，显示值已四舍五入。只宜比较同一次查询中的岗位。</p>
+    </details>
+    <div v-else-if="item.hits?.length" class="search-hits row wrap" aria-label="搜索命中">
       <span class="row"><Search :size="14" />搜索命中</span>
       <span v-for="hit in item.hits" :key="hit.term" class="hit">
         {{ hit.field }}<b>{{ hit.text }}</b>

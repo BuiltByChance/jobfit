@@ -128,6 +128,64 @@ it('Explore 默认显示真实来源，筛选变化会废弃旧响应，允许�
   expect(fetch.mock.lastCall?.[0]).toContain('source=public')
   expect(fetch.mock.lastCall?.[0]).not.toContain('city=')
 })
+it('岗位发现只对非空查询启用 BM25F，变更排序时保留检索范围，服务不可用时可明确切换', async () => {
+  options.value = { ...optionsData, bm25f: true }
+  const evidence = [
+    {
+      token: 'java',
+      fields: { 职位: 1, 技能: 2 },
+      document_frequency: 2,
+      idf: 1.234,
+      adjusted_tf: 1.432,
+      contribution: 2.75,
+    },
+  ]
+  const ranked = {
+    ...pageData,
+    items: [{ ...intern, relevance: 2.75, evidence, hits: [] }],
+    ranking: { model: 'bm25f', corpus: 24, candidates: 6, terms: ['java', 'abcd'], unknown: ['abcd'] },
+  }
+  let offline = false
+  const fetch = vi.fn(async (url: string) =>
+    url.includes('retrieval=bm25f')
+      ? offline
+        ? response({ message: 'BM25F 检索暂时不可用' }, 503)
+        : response(ranked)
+      : response(pageData),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(Explore, { global: await routing() })
+  await flushPromises()
+  expect(fetch.mock.lastCall?.[0]).not.toContain('retrieval=')
+  await w.get('input[type=search]').setValue(' Java abcd ')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch.mock.lastCall?.[0]).toContain('retrieval=bm25f')
+  expect(fetch.mock.lastCall?.[0]).toContain('sort=relevance')
+  expect(w.get('.ranking-scope').text()).toContain('词库未收录「abcd」')
+  expect(w.get('.card-relevance').text()).toContain('2.7500')
+  expect(w.get('.score-details').text()).toContain('职位 × 1 · 技能 × 2')
+  expect(w.get('.score-details').text()).toContain('IDF 1.234')
+  await w.get('[aria-label=岗位排序]').setValue('match')
+  await flushPromises()
+  expect(fetch.mock.lastCall?.[0]).toContain('retrieval=bm25f')
+  expect(fetch.mock.lastCall?.[0]).toContain('sort=match')
+  offline = true
+  await w.get('[aria-label=岗位排序]').setValue('newest')
+  await flushPromises()
+  expect(w.find('.score-details').exists()).toBe(false)
+  expect(w.get('[role=alert]').text()).toContain('BM25F 检索暂时不可用')
+  await w.get('[role=alert] .primary').trigger('click')
+  await flushPromises()
+  expect(fetch.mock.lastCall?.[0]).not.toContain('retrieval=')
+  expect(fetch.mock.lastCall?.[0]).toContain('q=Java+abcd')
+  expect(w.find('.ranking-scope').exists()).toBe(false)
+  expect(w.find('.job-card').exists()).toBe(true)
+  await w.get('.reset').trigger('click')
+  await flushPromises()
+  expect(w.get('.retrieval-modes [aria-pressed=true]').text()).toBe('BM25F')
+  w.unmount()
+})
 it('Explore 访客访问收藏页时不请求私人内容', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)
