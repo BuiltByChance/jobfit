@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 e0954a5](https://github.com/BuiltByChance/jobfit/tree/e0954a53af519b2d72394c0722508ad7baf49bf0/jobfit-frontend)的 17 个测试文件共 129 项测试，全部通过。这一版增加了本机岗位批次和变更明细两个组件。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
+2026 年 12 月 27 日复验，[前端版本 378a611](https://github.com/BuiltByChance/jobfit/tree/378a6112dda25775ae11c6d4b8eb6b63618bae5e/jobfit-frontend)的 17 个测试文件共 130 项测试，全部通过。[岗位发现用例](../jobfit-frontend/tests/unit/pages.spec.ts)新增了非空查询默认使用 BM25F、重排时保留命中范围和服务异常时切换关键词的检查。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
 | 组件目录内的 Vue 和 React 组件 | 24 | 25 | 96.00% |
 | 再计入 App 和 5 个页面 | 30 | 31 | 96.77% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。另一项指标是 V8 行覆盖率，本轮为 1,650 / 1,875，即 88.00%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。另一项指标是 V8 行覆盖率，本轮为 1,682 / 1,903，即 88.38%。
 
 ## 组件目录
 

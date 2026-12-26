@@ -2,6 +2,8 @@
 
 这是一个可选的 Python 3.11+ 模块，标准库即可运行。它不会连接应用数据库、读取简历、登录招聘平台或代为投递。以下命令在 `jobfit-retrieval` 目录下运行。
 
+**在「岗位发现」使用 BM25F**　构建 Web JAR 后，运行 `python discovery.py demo`，也可以用 `python discovery.py mysql` 连接已配置的应用库。[启动器](discovery.py)负责启动 Java 应用和回环地址上的[排序服务](jobfit_ir/ranker.py)，退出应用时一并关闭。Spring 提供所选来源中的站内岗位，Python 使用同一个 [Index](jobfit_ir/search.py) 计算相关度和各词的贡献。[站内检索接口](../jobfit-backend/README.md#岗位发现的两种检索方式)与下面的大批量岗位快照检索分别维护语料。
+
 日常更新使用[岗位批次管理](../docs/job-catalog.md)，Windows 可双击 [Manage-JobData.cmd](../Manage-JobData.cmd)。可以先核对变化再启用，或恢复之前的批次。原有实验仍使用选定的固定文件。
 
 ```sh

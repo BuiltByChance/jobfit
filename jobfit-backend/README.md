@@ -53,7 +53,19 @@ spring.datasource.password=<开发库密码>
 
 旧客户端新增岗位时省略 `salaryUnit` 会按月薪处理。修改已有非月薪岗位时必须明确传入计薪方式，防止日薪被旧表单改成月薪。提交 JSON 时整数类型的字段请使用整数，服务端拒绝将小数截断为整数。
 
+### 岗位发现的两种检索方式
+
 例如 `/api/jobs?q=Java&city=广州&unit=DAY&minSalary=150&sort=match&page=1&size=8`。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。筛选区间含端点。sort 支持 match、relevance、salary、newest。size 范围为 1–50。
+
+**BM25F**　`GET /api/jobs/options` 中的 `bm25f` 表示已配置内部排序服务。发现页在配置可用且输入非空时，默认以 `retrieval=bm25f` 请求。可试 `/api/jobs?source=sample&q=云帆%20Java&retrieval=bm25f&sort=relevance&size=6`。兼容简写 `sort=bm25f`。空查询继续浏览原有的推荐列表。收藏页仅使用关键词搜索。
+
+Spring 在所选来源内读取岗位，先确定城市、类型、方向和薪资等条件允许的 ID。Python [倒排索引](../jobfit-retrieval/jobfit_ir/search.py)使用整个来源的统计量，命中一个词即可入选。职位、公司、技能、任职要求、岗位职责的权重依次为 3、1.5、2.5、1.8、1。接口的 `ranking` 给出语料量、筛选后候选数、分词和未收录词，`total` 为命中数，`relevance` 为原始得分，`evidence` 给出各词的字段、词频、IDF 和贡献。分值只宜在相同查询和同一语料中比较。
+
+更换展示顺序时保留 `retrieval=bm25f`，例如 `sort=match`。先按指定顺序排完所有命中结果再分页。Java 计算简历匹配度，内部服务仅接收站内岗位字段、查询、候选 ID 及分页参数，按匹配度排序时收到的是 ID 顺序。简历、收藏和会话均留在应用层。
+
+站内接口面向小型目录，每个来源最多 2,000 条、请求体最多 4 MiB，索引随岗位内容变化重建。超过限制或服务不可用返回 503，用户可选择重新加载或切换关键词。大批量快照走[本机索引](../docs/job-catalog.md)，不经此接口。
+
+**关键词全匹配**　省略 `retrieval` 或指定 `retrieval=keyword`，搭配常规排序参数即可使用。
 
 关键词可以用空格分隔，常见中英文组合也支持连写，如 `广州Java后端实习`。每个词都需命中一个字段，类型词检查岗位类型，常见方向词不会仅凭描述中出现的协作岗位就被匹配。技术名称按完整词项比较，区分 Java 和 JavaScript，支持 JS、K8s、Vue 3 等别名和全角输入。标点本身无法匹配岗位。
 

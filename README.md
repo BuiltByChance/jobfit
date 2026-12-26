@@ -1,6 +1,6 @@
 # JobFit · 简历与岗位匹配助手
 
-[在线体验](https://119.29.135.147/) · [设计文档（23 页）](docs/frontend-design.pdf) · [两分钟演示](docs/jobfit-tour.mp4) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt) · [组件测试清单](docs/component-tests.md)
+[在线体验](https://119.29.135.147/) · [BM25F 测试站](https://119.29.135.147/staging/) · [设计文档（23 页）](docs/frontend-design.pdf) · [两分钟演示](docs/jobfit-tour.mp4) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt) · [组件测试清单](docs/component-tests.md)
 
 一份简历能投哪些岗位？同一个岗位为什么给两份简历打出不同分数？JobFit 将匹配分拆成技能、学历、经验、城市和薪资五项，展示每一项的依据。分数用于比较岗位条件，不能预测录用概率。
 
@@ -17,14 +17,25 @@
 | 入口 | 可体验的功能 | 数据如何保存 |
 | --- | --- | --- |
 | [线上演示站](https://119.29.135.147/) | 24 个虚构岗位。访客可搜索、查看分数和对比。注册后可保存两版简历、收藏岗位、跟踪投递 | 独立 MySQL 保存账号和记录。请使用虚构资料和专用练习密码 |
+| [BM25F 测试站](https://119.29.135.147/staging/) | 同一组 24 个虚构岗位。输入查询后可切换 BM25F 和关键词全匹配，展开逐词得分 | 使用独立 H2 内存库，应用重启后清空练习账号和记录。请勿填写真实简历或复用密码 |
 | [跟着录屏练习](demo/tour/) | 24 个示例，加 1 个专为录屏准备的自建实习岗。支持载入练习简历 | 本机 18084 端口使用 H2 内存库，重启后练习记录清空 |
 
 视频从登录后开始。想复现 01:20 同一岗位下的 **90% 与 100%**，可按[操作步骤](#试一次可复现的匹配)为示例简历创建副本。录屏里的第三个岗位只在专用演练环境中预置。
 
+## 在「岗位发现」试用 BM25F
+
+在[测试站](https://119.29.135.147/staging/)搜索 **云帆 Java**。BM25F 找到 9 个至少命中一个词的岗位。选择广州后剩 4 个。切到「关键词全匹配」后只保留同时命中两个词的 1 个岗位。
+
+首位是「Java 后端开发工程师」。展开「查看 2 个词的得分」，可以看到「云帆」在公司字段贡献 2.8177，「Java」在职位、技能和要求中贡献 2.0144，相关度合计 **4.8321**。下方的 **90%** 来自简历匹配规则。换一份简历可以改变匹配度，同一查询下这个岗位的检索分数不变。
+
+![岗位发现中展开 BM25F 逐词得分](docs/discovery-bm25f.png)
+
+站内搜索使用当前所选来源。需要查本机保存的校招和实习快照时，可在本机「岗位发现」点击「本机检索」，带入关键词、城市和招聘类型。点「返回站内岗位」可回到先前的列表。公网测试站不会访问本机索引。[接口与计算方式](jobfit-backend/README.md#岗位发现的两种检索方式) · [测试站部署和复验](deploy/staging/)
+
 ## 技术与验证
 
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。
-- [Spring Boot 接口](jobfit-backend/)与前端分开开发。线上使用 [Docker Compose 与 MySQL](deploy/source/)，由 [Nginx 提供 HTTPS 入口](deploy/ip/)。[部署源码 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)。
+- [Spring Boot 接口](jobfit-backend/)与前端分开开发。[演示站 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)使用 [Docker Compose 与 MySQL](deploy/source/)，[测试站 2bf8a06](https://github.com/BuiltByChance/jobfit/tree/2bf8a0663d3fa3dae67f48d7cbefa67dee41606c)使用 H2 和独立的 Python 排序服务。两站通过 [Nginx 提供 HTTPS 入口](deploy/ip/)。
 - [本机岗位数据管理](docs/job-catalog.md)让校招与实习检索使用独立批次。可检查来源、预览差异、切换批次和恢复历史版本。线上演示仍使用虚构岗位，仓库不包含招聘原文和私人数据。
 - [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。当前开发版的 25 个组件中，24 个有针对性断言，占 **96.00%**。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留当时的统计。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
 
@@ -33,6 +44,8 @@
 ## 第一次运行
 
 本机验证使用 JDK 25、Maven 3.10、Node.js 24 和 pnpm 11。Java 代码的目标版本为 21。请先在终端确认 `java`、`mvn`、`node`、`pnpm` 可用。
+
+启用 BM25F 还需要 Python 3.11 或更高版本，只用标准库。Windows 上的 `Start-JobFit.cmd` 会检测 `python` 并一起启动排序服务。缺少 Python 或直接启动未配置排序服务的 JAR 时仍可用关键词全匹配。更新旧版本后先关闭正在使用该 JAR 的实例，运行 `.\Build-JobFit.cmd` 重新打包。
 
 ### Windows
 
@@ -70,6 +83,8 @@ cd ../jobfit-backend
 mvn -Pweb clean package
 java -jar target/web/jobfit.jar --spring.profiles.active=demo
 ```
+
+要同时启用 BM25F，可把最后一条启动命令换成 `python3 ../jobfit-retrieval/discovery.py demo`。启动器为排序服务分配临时回环端口，应用退出时一起关闭。
 
 平时开发可分别在后端目录运行 `mvn spring-boot:run`，在前端目录运行 `pnpm dev`。打开 [开发页面](http://127.0.0.1:5173/)，Vite 会把 `/api` 请求转发至本机 8080 端口。打包版和单独启动的后端共用默认端口，任选一种运行方式即可。
 
@@ -138,7 +153,7 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 
 **用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览优先读取[已启用的日常岗位批次](docs/job-catalog.md)，其次是本机的 `data/private/tech.jsonl`。两者都没有，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。选择深圳实习，展开「投递前核对」可看到标题中的毕业届别、实习时长和出勤天数。切回广州时，这些提示随之消失。预览不会改变原始样本和评测候选。
 
-预览使用独立的 H2 数据文件 `jobfit-backend/.jobfit/lab-preview.mv.db` 和单独的会话。账号与投递记录保存在这套预览库里。它只访问本机的 18082 和 18765 端口，不复用已有索引。按 Ctrl+C 退出整个预览。更新源码后重新构建 JAR。其他系统构建完成后，在项目根目录运行 `python3 jobfit-retrieval/preview.py`，也可加 `--demo` 或 `--memory` 使用虚构岗位或临时内存库。
+预览使用独立的 H2 数据文件 `jobfit-backend/.jobfit/lab-preview.mv.db` 和单独的会话。账号与投递记录保存在这套预览库里。浏览器使用本机的 18082 和 18765 端口，站内 BM25F 由应用调用独立的回环服务。按 Ctrl+C 退出整个预览。更新源码后重新构建 JAR。其他系统构建完成后，在项目根目录运行 `python3 jobfit-retrieval/preview.py`，也可加 `--demo` 或 `--memory` 使用虚构岗位或临时内存库。
 
 **在日常使用的 JobFit 中检索。** 需要使用原账号和简历时，按下面的步骤分开启动。
 
