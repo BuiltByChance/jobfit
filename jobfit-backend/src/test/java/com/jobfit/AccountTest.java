@@ -36,7 +36,8 @@ class AccountTest extends ApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.displayName").value("小林"));
         mvc.perform(get("/api/admin/jobs").session(session)).andExpect(status().isForbidden());
         mvc.perform(post("/api/auth/logout").session(session).header("X-CSRF-TOKEN", nextToken))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("JOBFIT_SESSION", 0));
         mvc.perform(put("/api/account").with(csrf())).andExpect(status().isUnauthorized());
     }
 

@@ -2,6 +2,32 @@ import { test, expect, type Request } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 
+test('演练版退出登录只清理自己的会话，保留同一主机上的日常版 Cookie', async ({ page, baseURL }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  // A synthetic marker stands in for a session on a different port. Never use a real profile.
+  await page
+    .context()
+    .addCookies([
+      { name: 'JOBFIT_SESSION', value: 'ordinary-demo-marker', url: baseURL!, httpOnly: true },
+    ])
+  await page.goto('/')
+  await button('登录 / 注册').click()
+  await button('填写练习资料').click()
+  await button('注册并登录').click()
+  await page.locator('.nickname').click()
+  const response = page.waitForResponse((r) => r.url() === baseURL + '/api/auth/logout')
+  await button('退出登录').click()
+  const cleared = (await (await response).headerValues('set-cookie'))
+    .filter((cookie) => /Max-Age=0(?:;|$)/i.test(cookie))
+    .map((cookie) => cookie.split('=')[0])
+  expect(cleared).toContain('JOBFIT_TOUR_TEST_SESSION')
+  expect(cleared).not.toContain('JOBFIT_SESSION')
+  await expect(page.locator('.signin')).toBeVisible()
+  const ordinary = (await page.context().cookies()).find((c) => c.name === 'JOBFIT_SESSION')
+  expect(ordinary?.value).toBe('ordinary-demo-marker')
+  expect((await page.request.get('/api/resumes')).status()).toBe(401)
+})
+
 test('用视频的三个岗位核对技能、出勤条件和一条投递计划', async ({ page, baseURL }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const link = (name: string) => page.getByRole('link', { name, exact: true })

@@ -29,7 +29,8 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, ObjectMapper json,
+            @Value("${server.servlet.session.cookie.name:JOBFIT_SESSION}") String sessionCookie) throws Exception {
         // CSRF is enabled. The Vue client refreshes its token after login and logout.
         return http
             .authorizeHttpRequests(auth -> auth
@@ -45,7 +46,8 @@ class SecurityConfig {
                 .failureHandler((req, res, ex) -> error(json, res, 401, "账号或密码不正确")))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
-                .deleteCookies("JOBFIT_SESSION")
+                // Cookies on the same host span ports. Clear only this instance's session.
+                .deleteCookies(sessionCookie)
                 .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((req, res, ex) -> error(json, res, 401, "请先登录"))
