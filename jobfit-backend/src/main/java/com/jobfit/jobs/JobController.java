@@ -29,6 +29,13 @@ class JobController {
         return service.get(id);
     }
 
+    // Keep private resume comparisons outside the public /jobs/** routes.
+    @GetMapping("/matches/{jobId}/compare")
+    JobService.Comparison compare(@PathVariable long jobId, @RequestParam long base,
+                                  @RequestParam long other, Principal principal) {
+        return service.compare(jobId, base, other, principal);
+    }
+
     @PutMapping("/favorites/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void save(@PathVariable long id, Principal principal) {

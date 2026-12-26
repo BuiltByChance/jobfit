@@ -35,6 +35,7 @@ spring.datasource.password=<开发库密码>
 | `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历、公开岗位数、按来源区分的 bySource 筛选项和公共技能词表 skillDictionary |
 | `/api/jobs` | GET | 搜索与排名，返回 items、total、page、size 和 savedCount |
 | `/api/jobs/{id}` | GET | 岗位详情 |
+| `/api/matches/{jobId}/compare?base=0&other=1` | GET | 登录后为同一岗位比较两份不同的简历。0 代表示例，其他编号须属于当前账号。两列返回编号、标题和评分明细，不返回简历正文 |
 | `/api/applications` | GET、POST | 列出本人投递记录，或按岗位 ID、本机索引元数据新建一条记录 |
 | `/api/applications/{id}` | PUT、DELETE | 核对账号和记录版本后修改或删除进度 |
 | `/api/favorites/{id}` | PUT / DELETE | 收藏或取消收藏岗位 |

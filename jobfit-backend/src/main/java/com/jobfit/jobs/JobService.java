@@ -24,6 +24,12 @@ public class JobService {
     record Result(Job job, MatchEngine.Breakdown match, boolean saved,
                   List<KeywordSearch.Hit> hits, int relevance) {}
     record Page(List<Result> items, int total, int page, int size, int savedCount) {}
+    record Version(long id, String title, MatchEngine.Breakdown match) {
+        static Version score(Resume resume, Job job) {
+            return new Version(resume.id(), resume.title(), MatchEngine.evaluate(resume, job));
+        }
+    }
+    record Comparison(long jobId, String title, String company, Version base, Version other) {}
     record Facets(List<String> cities, List<String> categories) {}
     record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
                    Map<String, Facets> bySource, List<SkillDictionary.Entry> skillDictionary) {}
@@ -63,6 +69,19 @@ public class JobService {
         var row = jobs.selectById(id);
         if (row == null) throw missing();
         return row.view();
+    }
+
+    @Transactional(readOnly = true)
+    Comparison compare(long jobId, long base, long other, Principal principal) {
+        if (jobId <= 0 || base < 0 || other < 0 || base == other) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效岗位和两份不同的简历");
+        }
+        Job job = get(jobId);
+        // Score the same job snapshot twice, even when it is outside the other resume's top page.
+        var left = resumes.find(base, principal);
+        var right = resumes.find(other, principal);
+        return new Comparison(job.id(), job.title(), job.company(),
+                Version.score(left, job), Version.score(right, job));
     }
 
     @Transactional(readOnly = true)
