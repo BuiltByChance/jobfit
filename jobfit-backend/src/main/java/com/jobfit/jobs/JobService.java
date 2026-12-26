@@ -28,9 +28,9 @@ public class JobService {
                   List<KeywordSearch.Hit> hits, Number relevance, List<DiscoveryRanker.Term> evidence) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Page(List<Result> items, int total, int page, int size, int savedCount,
-                DiscoveryRanker.Summary ranking) {
+                DiscoveryRanker.Summary ranking, String boardBatch) {
         Page(List<Result> items, int total, int page, int size, int savedCount) {
-            this(items, total, page, size, savedCount, null);
+            this(items, total, page, size, savedCount, null, null);
         }
     }
     record Version(long id, String title, MatchEngine.Breakdown match) {
@@ -43,7 +43,7 @@ public class JobService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
                    Map<String, Facets> bySource, List<SkillDictionary.Entry> skillDictionary,
-                   boolean bm25f, JobBoard.Info board) {}
+                   boolean bm25f, JobBoard.Info board, BoardCatalog.Update boardUpdate) {}
 
     private final JobMapper jobs;
     private final FavoriteMapper favorites;
@@ -73,7 +73,8 @@ public class JobService {
                 "board", board.facets(),
                 "public", facets(rows, "public"),
                 "sample", facets(rows, "sample"),
-                "custom", facets(rows, "custom")), SkillDictionary.TERMS, ranker.enabled(), board.info());
+                "custom", facets(rows, "custom")), SkillDictionary.TERMS, ranker.enabled(), board.info(),
+                boards.update());
     }
 
     private List<String> union(List<String> first, List<String> second) {
@@ -148,7 +149,7 @@ public class JobService {
         var board = boards.current();
         if (usesBoard(search, board)) {
             var eligible = board.all().stream().filter(search.boardFilter()).map(Job::id).toList();
-            return new DiscoveryRanker.Scope(board.all(), eligible, resume, ids, board.version());
+            return new DiscoveryRanker.Scope(board.all(), eligible, resume, ids, board.version(), board.batch());
         }
         if (board.present() && "all".equals(search.source())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "使用 BM25F 时请选定一个岗位来源");
@@ -162,7 +163,7 @@ public class JobService {
         if (jobs.selectCount(corpus) > DiscoveryRanker.MAX_JOBS) throw DiscoveryRanker.unavailable();
         var all = jobs.selectList(corpus.orderByAsc("id")).stream().map(JobRow::view).toList();
         var eligible = jobs.selectList(subset.select("id").orderByAsc("id")).stream().map(r -> r.id).toList();
-        return new DiscoveryRanker.Scope(all, eligible, resume, ids, null);
+        return new DiscoveryRanker.Scope(all, eligible, resume, ids, null, null);
     }
 
     private boolean usesBoard(JobSearch search, JobBoard board) {
@@ -228,7 +229,7 @@ public class JobService {
             default -> byMatch;
         };
         var ranked = candidates.stream().sorted(order).skip(offset).limit(size).toList();
-        return new Page(ranked, candidates.size(), page, size, ids.size());
+        return new Page(ranked, candidates.size(), page, size, ids.size(), null, includeBoard ? board.batch() : null);
     }
 
     private record Scored(Job job, KeywordSearch.Evidence evidence, int order) {}
@@ -255,7 +256,7 @@ public class JobService {
         var items = hits.stream().skip((long) (page - 1) * size).limit(size)
                 .map(h -> new Result(h.job(), scorer.score(h.job()), ids.contains(h.job().id()),
                         h.evidence().hits(), h.evidence().weight(), null)).toList();
-        return new Page(items, hits.size(), page, size, ids.size());
+        return new Page(items, hits.size(), page, size, ids.size(), null, board.batch());
     }
 
     private Result result(Job job, Resume resume, Set<Long> ids, KeywordSearch keywords) {

@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-vue-next'
-import type { Filters, Result, Results } from '../types'
+import type { Filters, Options, Result, Results } from '../types'
 import { salaryRanges } from '../types'
 import { useRoute, useRouter } from 'vue-router'
 import { refreshStages } from '../tracking'
@@ -38,6 +38,25 @@ const route = useRoute()
 const router = useRouter()
 const saved = route.name === 'saved'
 const board = computed(() => options.value?.board)
+const update = computed(() => options.value?.boardUpdate)
+const newBatch = ref(false)
+const beijing = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+const updateText = computed(() => {
+  const info = update.value
+  if (!info) return ''
+  if (info.state === 'checking') return '正在检查新岗位'
+  if (info.state === 'blocked') return '新批次待复核，暂用原数据'
+  if (info.state === 'failed') return '更新未完成，将自动重试'
+  if (info.state === 'delayed' || info.state === 'unavailable') return '更新延迟，暂用原数据'
+  return info.lastSuccess ? '上次检查 ' + beijing.format(new Date(info.lastSuccess)) : ''
+})
 const hasFixtures = computed(() => !board.value && !!options.value?.bySource?.sample?.cities.length)
 const hasCustom = computed(() => !!options.value?.bySource?.custom?.cities.length)
 const onlyBoard = computed(() => !!board.value && !options.value?.publicCount && !hasCustom.value)
@@ -111,6 +130,27 @@ let controller: AbortController | undefined
 let stopped = false
 let timer: ReturnType<typeof setTimeout>
 
+// A background check must not move a reader away from an open job description.
+let checkInProgress = false
+async function checkUpdate() {
+  const info = update.value
+  if (!info || saved || local.value || document.hidden || newBatch.value || checkInProgress) return
+  if (info.nextCheck && Date.parse(info.nextCheck) > Date.now()) return
+  checkInProgress = true
+  const previous = board.value
+  try {
+    const fresh = await api<Options>('/jobs/options')
+    if (stopped || !options.value || previous !== board.value) return
+    if (fresh.board?.batch !== previous?.batch) newBatch.value = true
+    else options.value.boardUpdate = fresh.boardUpdate
+  } catch {
+    // Leave the current results usable. Retry on the next visible interval.
+  } finally {
+    checkInProgress = false
+  }
+}
+const updateTimer = update.value && !saved ? setInterval(checkUpdate, 60000) : undefined
+
 async function fetchItems() {
   controller?.abort()
   if (local.value) return
@@ -135,6 +175,22 @@ async function fetchItems() {
       req.signal,
     )
     if (req.signal.aborted) return
+    if (data.boardBatch && data.boardBatch !== board.value?.batch) {
+      const fresh = await api<Options>('/jobs/options', 'GET', undefined, req.signal)
+      if (req.signal.aborted) return
+      if (fresh.board?.batch !== data.boardBatch) {
+        newBatch.value = true
+        return
+      }
+      // Keep the selected resume stable when replacing facets and counts.
+      options.value = { ...fresh, sample: options.value?.sample ?? fresh.sample }
+      newBatch.value = false
+      notify('岗位库已更新，已同步岗位和筛选条件')
+      if (page.value > 1) {
+        page.value = 1
+        return
+      }
+    }
     const maxPage = Math.max(1, Math.ceil(data.total / size))
     if (page.value > maxPage) {
       page.value = maxPage
@@ -257,6 +313,7 @@ onBeforeUnmount(() => {
   stopped = true
   controller?.abort()
   clearTimeout(timer)
+  clearInterval(updateTimer)
 })
 
 function changeMode(mode: 'keyword' | 'bm25f') {
@@ -457,6 +514,19 @@ async function save(item: Result) {
       <span
         >校招 {{ (board.count - board.interns).toLocaleString('zh-CN') }} · 实习
         {{ board.interns.toLocaleString('zh-CN') }}</span
+      >
+      <button v-if="newBatch" class="plain board-refresh" :disabled="pending" @click="fetchItems">
+        有新批次，刷新岗位
+      </button>
+      <span
+        v-else-if="updateText"
+        class="board-check"
+        :title="
+          update?.nextCheck
+            ? '下次检查（北京时间）' + beijing.format(new Date(update.nextCheck))
+            : undefined
+        "
+        >{{ updateText }}</span
       >
       <span>最近观察 {{ board.latest }}，在招状态请以招聘原文为准。</span>
     </div>

@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +43,37 @@ final class BoardCatalog {
     }
 
     JobBoard current() { return current; }
+
+    record Update(String state, OffsetDateTime lastSuccess, OffsetDateTime nextCheck) {}
+
+    Update update() {
+        if (root == null) return null;
+        Path status = root.resolve("files/status.json");
+        try {
+            if (Files.isRegularFile(status, LinkOption.NOFOLLOW_LINKS) && Files.size(status) <= 8192) {
+                var data = json.readTree(Files.readAllBytes(status));
+                var state = data.path("state").asText();
+                if (Set.of("activated", "unchanged", "checking", "failed", "blocked").contains(state)) {
+                    var success = data.path("lastSuccess").asText(null);
+                    var next = data.path("nextCheck").asText(null);
+                    var lastSuccess = success == null ? null : OffsetDateTime.parse(success);
+                    var nextCheck = next == null ? null : OffsetDateTime.parse(next);
+                    var now = OffsetDateTime.now();
+                    if ("checking".equals(state)) {
+                        if (OffsetDateTime.parse(data.path("startedAt").asText()).plusHours(1).isBefore(now)) {
+                            state = "delayed";
+                        }
+                    } else if (nextCheck == null || nextCheck.plusMinutes(2).isBefore(now)) {
+                        state = "delayed";
+                    }
+                    return new Update(state, lastSuccess, nextCheck);
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // An unavailable scheduler must never make the job list unavailable.
+        }
+        return new Update("unavailable", null, null);
+    }
 
     private String[] pointer(Path path) throws IOException {
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > 132) {

@@ -106,6 +106,28 @@ class BoardCatalogTest {
         assertEquals(2, probes.get());
     }
 
+    @Test void schedulerStatusExposesOnlyPublicFieldsAndNeverBlocksTheCatalog() throws Exception {
+        var report = root.resolve("files/status.json");
+        assertEquals("unavailable", catalog.update().state());
+        Files.writeString(report, """
+                {"state":"failed","reason":"internal diagnostics","nextCheck":"2099-01-01T13:30:00+08:00",
+                 "lastSuccess":"2026-12-27T09:00:00+08:00","sha256":"private"}
+                """);
+        assertEquals("failed", catalog.update().state());
+        assertNotNull(catalog.update().lastSuccess());
+        var value = json.writeValueAsString(catalog.update());
+        assertFalse(value.contains("private") || value.contains("diagnostics"));
+        Files.writeString(report, """
+                {"state":"unchanged","nextCheck":"2001-01-01T13:30:00+08:00"}
+                """);
+        assertEquals("delayed", catalog.update().state());
+        for (var invalid : List.of("broken", "x".repeat(9000), "{\"state\":\"internal\"}")) {
+            Files.writeString(report, invalid);
+            assertEquals("unavailable", catalog.update().state());
+            assertEquals(old, catalog.current().version());
+        }
+    }
+
     @Test void rejectsUnknownPathsCorruptBytesOldSnapshotsAndLargeRemovalsBeforeProbe() throws Exception {
         Files.writeString(pending, next + " " + old);
         assertFalse(catalog.refresh());

@@ -1,7 +1,8 @@
-"""Read-only HTTPS checks for a disposable JobFit staging site, using only the standard library."""
+"""Read-only HTTPS checks for a JobFit staging site, using only the standard library."""
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 from http.cookies import SimpleCookie
 from html.parser import HTMLParser
@@ -33,7 +34,7 @@ def check(ok, message):
 
 
 def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None,
-           persistent: bool = False):
+           persistent: bool = False, auto: bool = False):
     parsed = urlsplit(origin)
     check(parsed.scheme == "https" and parsed.hostname and not parsed.username
           and not parsed.password and not parsed.query and not parsed.fragment
@@ -79,6 +80,17 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
     check(options["bm25f"] and options["publicCount"] == 0 and board and board["count"] > 0,
           "请检查排序服务和两个容器的精简文件挂载")
     total = board["count"]
+    if auto:
+        update = options.get("boardUpdate") or {}
+        check(set(update) == {"state", "lastSuccess", "nextCheck"}
+              and update["state"] in ("activated", "unchanged"), "没有成功的自动更新检查")
+        last = datetime.fromisoformat(update["lastSuccess"])
+        upcoming = datetime.fromisoformat(update["nextCheck"])
+        now = datetime.now(timezone.utc)
+        check(last.tzinfo is not None and upcoming.tzinfo is not None
+              and last - timedelta(minutes=2) <= now <= upcoming + timedelta(minutes=2)
+              and timedelta(0) < upcoming - last <= timedelta(hours=24), "自动更新检查已过期")
+        print(f"通过  上次检查 {last.isoformat()}，下次检查 {upcoming.isoformat()}")
     check((expected is None or total == expected) and (batch is None or batch == board["batch"]),
           "线上岗位数量或批次与预期不一致")
     check(api("jobs?source=sample")["total"] == 0 and not options["bySource"]["sample"]["cities"]
@@ -100,6 +112,9 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
     check(basic["total"] > 0 and not basic.get("ranking"), "关键词全匹配结果异常")
     first = search(retrieval="bm25f")
     second = search(retrieval="bm25f", page=2)
+    if auto:
+        check(all(r.get("boardBatch") == board["batch"] for r in (basic, first, second, tagged, untagged)),
+              "检索响应的批次不同，请核对是否刚好切换了批次")
     combined = first["items"] + second["items"]
     check(first["ranking"]["model"] == "bm25f" and first["ranking"]["corpus"] == total
           and first["total"] == second["total"] and first["total"] > 6
@@ -144,5 +159,6 @@ if __name__ == "__main__":
     parser.add_argument("--expect-board", type=int, help="预期公开的岗位条数")
     parser.add_argument("--expect-batch", help="预期的岗位批次编号")
     parser.add_argument("--persistent", action="store_true", help="确认后端报告持久化存储")
+    parser.add_argument("--auto", action="store_true", help="核对上次成功检查、下次时间和检索批次")
     args = parser.parse_args()
-    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent)
+    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent, args.auto)

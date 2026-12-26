@@ -46,10 +46,12 @@ class JobBoardTest extends ApiTest {
     @Test void projectionAndSourceFiltersRetainUnscoredRecords() throws Exception {
         assertTrue(JAVA >= JobBoard.BASE && JAVA <= 9007199254740991L);
         mvc.perform(get("/api/jobs/options")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.boardUpdate").doesNotExist())
                 .andExpect(jsonPath("$.board.count").value(3))
                 .andExpect(jsonPath("$.board.tagged").value(2))
                 .andExpect(jsonPath("$.bySource.board.cities.length()").value(3));
         mvc.perform(get("/api/jobs")).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.boardBatch").value("00000000000000000001"))
                 .andExpect(jsonPath("$.items[0].job.id").value(VUE))
                 .andExpect(jsonPath("$.items[0].match.total").value(100))
                 .andExpect(jsonPath("$.items[0].match.available").value(60))

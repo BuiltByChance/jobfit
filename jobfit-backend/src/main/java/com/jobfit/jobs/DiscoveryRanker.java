@@ -35,7 +35,7 @@ final class DiscoveryRanker {
     private final URI endpoint;
 
     record Scope(List<Job> jobs, List<Long> eligible, com.jobfit.profile.Resume resume,
-                 Set<Long> saved, String board) {}
+                 Set<Long> saved, String board, String batch) {}
     record Summary(String model, int corpus, int candidates, List<String> terms, List<String> unknown) {}
     record Term(String token, @JsonProperty("document_frequency") int df, double idf,
                 Map<String, Integer> fields, @JsonProperty("adjusted_tf") double tf, double contribution) {}
@@ -76,7 +76,7 @@ final class DiscoveryRanker {
         var probe = new JobSearch("Java", null, null, null, "board", null, null, null,
                 0L, false, "relevance", 1, 1, null);
         var scope = new Scope(board.all(), board.all().stream().map(Job::id).toList(),
-                com.jobfit.profile.Resume.sample(), Set.of(), board.version());
+                com.jobfit.profile.Resume.sample(), Set.of(), board.version(), board.batch());
         if (search(probe, scope, Duration.ofSeconds(60)).items().isEmpty()) throw unavailable();
     }
 
@@ -96,7 +96,7 @@ final class DiscoveryRanker {
         int size = search.size() == null ? 8 : search.size();
         if (scope.jobs().isEmpty()) {
             return new JobService.Page(List.of(), 0, page, size, scope.saved().size(),
-                    new Summary("bm25f", 0, 0, List.of(), List.of()));
+                    new Summary("bm25f", 0, 0, List.of(), List.of()), scope.batch());
         }
         boolean keepOrder = "newest".equals(search.sort()) || "salary".equals(search.sort())
                 || "match".equals(search.sort());
@@ -191,7 +191,8 @@ final class DiscoveryRanker {
                     scope.saved().contains(job.id()), List.of(), hit.score(), hit.evidence()));
         }
         return new JobService.Page(items, result.total(), result.page(), result.size(), scope.saved().size(),
-                new Summary(result.model(), result.corpus(), result.candidates(), result.terms(), result.unknown()));
+                new Summary(result.model(), result.corpus(), result.candidates(), result.terms(), result.unknown()),
+                scope.batch());
     }
 
     private boolean positive(double value) { return value > 0 && Double.isFinite(value); }

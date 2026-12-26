@@ -300,6 +300,12 @@ select option {
 .board-notice span:last-child {
   margin-left: auto;
 }
+.board-notice .board-refresh {
+  color: var(--primary, #275eb5);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .board-explain,
 .focus-note {
   color: var(--muted);

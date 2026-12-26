@@ -139,6 +139,7 @@ final class JobBoard {
     boolean present() { return header != null; }
     List<Job> all() { return newest; }
     String version() { return version; }
+    String batch() { return header == null ? null : header.batch(); }
     Job lookup(long id) { return jobs.get(id); }
     String snapshot(long id) { return snapshots.get(id); }
     KeywordSearch.Evidence evidence(KeywordSearch search, Job job) {

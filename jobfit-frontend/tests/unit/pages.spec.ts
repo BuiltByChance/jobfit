@@ -240,6 +240,79 @@ it('真实岗位库直接展示原文和技能筛选，不提供示例岗位或�
   expect(w.find('.track-badge').exists()).toBe(false)
 })
 
+it('新批次不打断阅读，主动刷新后同步岗位和筛选项', async () => {
+  const original = {
+    batch: 'first',
+    count: 4,
+    tagged: 4,
+    interns: 1,
+    expired: 0,
+    asOf: '2026-12-24',
+    latest: '2026-12-23',
+  }
+  options.value = {
+    ...optionsData,
+    publicCount: 0,
+    board: original,
+    boardUpdate: {
+      state: 'unchanged',
+      lastSuccess: '2026-12-24T04:20:00Z',
+      nextCheck: '2026-12-24T05:30:00Z',
+    },
+    bySource: { ...optionsData.bySource, board: optionsData.bySource.public },
+  }
+  let newer = false
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/jobs/options'))
+      return response({
+        ...options.value,
+        board: { ...original, batch: 'next', count: 5, latest: '2026-12-25' },
+        bySource: {
+          ...options.value?.bySource,
+          board: { cities: ['广州', '上海'], categories: ['开发'] },
+        },
+        boardUpdate: { state: 'activated', lastSuccess: '2026-12-25T05:38:00Z', nextCheck: null },
+      })
+    return response({
+      ...pageData,
+      boardBatch: newer ? 'next' : 'first',
+      items: [
+        {
+          ...intern,
+          job: { ...intern.job, title: newer ? '新发布的岗位' : '正在阅读的岗位', board: true },
+        },
+      ],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const global = await routing()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const w = mount(Explore, { global })
+  try {
+    await flushPromises()
+    expect(w.get('.board-check').text()).toContain('12:20')
+    expect(w.get('.board-check').attributes('title')).toContain('13:30')
+    newer = true
+    await vi.advanceTimersByTimeAsync(60001)
+    await flushPromises()
+    expect(w.text()).toContain('正在阅读的岗位')
+    expect(w.get('.board-notice').text()).toContain('4 条')
+    await w.get('.board-refresh').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('新发布的岗位')
+    expect(w.find('.board-refresh').exists()).toBe(false)
+    expect(w.get('.board-notice').text()).toContain('5 条')
+    expect(w.get('.board-check').text()).toContain('13:38')
+    expect(w.get('[aria-label=城市]').text()).toContain('上海')
+    options.value!.boardUpdate!.state = 'failed'
+    await nextTick()
+    expect(w.get('.board-check').text()).toContain('自动重试')
+  } finally {
+    w.unmount()
+    vi.useRealTimers()
+  }
+})
+
 it('Explore 访客访问收藏页时不请求私人内容', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)

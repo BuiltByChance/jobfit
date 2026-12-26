@@ -73,6 +73,7 @@ export type Ranking = {
   unknown: string[]
 }
 export type Results = {
+  boardBatch?: string
   items: Result[]
   total: number
   page: number
@@ -83,6 +84,11 @@ export type Results = {
 type Facets = { cities: string[]; categories: string[] }
 export type SkillTerm = { label: string; aliases: string[] }
 export type Options = Facets & {
+  boardUpdate?: {
+    state: 'checking' | 'activated' | 'unchanged' | 'failed' | 'blocked' | 'delayed' | 'unavailable'
+    lastSuccess: string | null
+    nextCheck: string | null
+  }
   board?: {
     batch: string
     asOf: string
