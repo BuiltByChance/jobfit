@@ -21,21 +21,24 @@ class AuthController {
             @NotBlank(message = "请输入密码") String password) {}
 
     record Nickname(@NotBlank(message = "请输入昵称") @Size(max = 40, message = "昵称不能超过 40 字") String displayName) {}
-    record SessionInfo(Accounts.Profile user, String csrfToken, boolean guidedDemo) {}
+    record SessionInfo(Accounts.Profile user, String csrfToken, boolean guidedDemo, boolean persistent) {}
 
     private final Accounts accounts;
     private final boolean guidedDemo;
+    private final boolean persistent;
 
     AuthController(Accounts accounts, @Value("${jobfit.guided-demo:false}") boolean guidedDemo,
                    @Value("${spring.datasource.url:}") String jdbcUrl) {
         this.accounts = accounts;
         // Only the disposable tour may promise that the data disappears on shutdown.
         this.guidedDemo = guidedDemo && jdbcUrl.startsWith("jdbc:h2:mem:");
+        this.persistent = jdbcUrl.startsWith("jdbc:mysql:") || jdbcUrl.startsWith("jdbc:h2:file:");
     }
 
     @GetMapping("/session")
     SessionInfo session(Principal principal, CsrfToken csrf) {
-        return new SessionInfo(principal == null ? null : accounts.current(principal), csrf.getToken(), guidedDemo);
+        return new SessionInfo(principal == null ? null : accounts.current(principal), csrf.getToken(),
+                guidedDemo, persistent);
     }
 
     @PostMapping("/auth/register")

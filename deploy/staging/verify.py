@@ -32,7 +32,8 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None):
+def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None,
+           persistent: bool = False):
     parsed = urlsplit(origin)
     check(parsed.scheme == "https" and parsed.hostname and not parsed.username
           and not parsed.password and not parsed.query and not parsed.fragment
@@ -69,6 +70,10 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
           and c["samesite"].lower() == "lax" and not c["domain"], "会话 Cookie 作用域不符")
     session = json.loads(body)
     check(session["user"] is None and session["csrfToken"], "访客会话不符")
+    if persistent:
+        check(session.get("persistent") is True and session.get("guidedDemo") is False,
+              "测试站未连接持久化数据库")
+        print("通过  测试站使用持久化存储")
     options = api("jobs/options")
     board = options.get("board")
     check(options["bm25f"] and options["publicCount"] == 0 and board and board["count"] > 0,
@@ -138,5 +143,6 @@ if __name__ == "__main__":
     parser.add_argument("--ca", help="本机测试证书文件，默认使用系统证书库")
     parser.add_argument("--expect-board", type=int, help="预期公开的岗位条数")
     parser.add_argument("--expect-batch", help="预期的岗位批次编号")
+    parser.add_argument("--persistent", action="store_true", help="确认后端报告持久化存储")
     args = parser.parse_args()
-    verify(args.origin, args.ca, args.expect_board, args.expect_batch)
+    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent)

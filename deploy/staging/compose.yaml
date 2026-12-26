@@ -42,8 +42,6 @@ services:
       - -jar
       - /app/jobfit.jar
       - --spring.config.location=classpath:/
-      - --spring.profiles.active=demo
-      - --spring.datasource.url=jdbc:h2:mem:jobfit_stage;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
       - --server.address=0.0.0.0
       - --server.port=8080
       - --server.servlet.context-path=/staging
@@ -53,6 +51,10 @@ services:
       - --server.tomcat.threads.max=32
       - --server.tomcat.threads.min-spare=2
       - --jobfit.ranker.url=http://ranker:8767
+    # mysql.yaml replaces the complete command, including the in-memory URL.
+    command:
+      - --spring.profiles.active=demo
+      - --spring.datasource.url=jdbc:h2:mem:jobfit_stage;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     networks: [default, search]
     ports:
       - "127.0.0.1:${JOBFIT_STAGE_PORT:-18095}:8080"

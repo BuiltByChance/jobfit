@@ -1,0 +1,60 @@
+# Opt in explicitly. The account volume must already exist, even after a
+# release directory changes. A missing volume cannot silently create a new site.
+services:
+  db:
+    image: mysql:8.4
+    command:
+      - --innodb-buffer-pool-size=80M
+      - --max-connections=32
+      - --performance-schema=OFF
+      - --mysqlx=OFF
+      - --binlog-expire-logs-seconds=259200
+    restart: unless-stopped
+    mem_limit: 576m
+    cpus: 1
+    networks: [accounts]
+    environment:
+      MYSQL_DATABASE: jobfit_stage
+      MYSQL_USER: jobfit_stage
+      MYSQL_PASSWORD_FILE: /run/secrets/stage_app
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/stage_root
+      MYSQL_ROOT_HOST: localhost
+    secrets: [stage_app, stage_root]
+    volumes:
+      - accounts:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$$(cat /run/secrets/stage_app)" mysql --protocol=tcp -h127.0.0.1 -ujobfit_stage -Djobfit_stage -e "SELECT 1" >/dev/null'
+      start_period: 90s
+      interval: 5s
+      timeout: 5s
+      retries: 8
+  app:
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - --spring.profiles.active=mysql
+      - --spring.config.import=configtree:/run/secrets/
+      - --jobfit.guided-demo=false
+    environment:
+      JOBFIT_DB_URL: jdbc:mysql://db:3306/jobfit_stage?connectionTimeZone=UTC&characterEncoding=UTF-8
+      JOBFIT_DB_USER: jobfit_stage
+    networks: [default, search, accounts]
+    secrets:
+      - source: stage_app
+        target: JOBFIT_DB_PASSWORD
+
+networks:
+  accounts:
+    internal: true
+volumes:
+  accounts:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_accounts
+secrets:
+  stage_app:
+    file: ${JOBFIT_STAGE_SECRETS:?Set the absolute staging secrets directory}/app_password
+  stage_root:
+    file: ${JOBFIT_STAGE_SECRETS:?Set the absolute staging secrets directory}/root_password

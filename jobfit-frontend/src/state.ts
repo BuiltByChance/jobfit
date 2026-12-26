@@ -4,6 +4,7 @@ import type { User, Options, Resume, Results } from './types'
 
 export const user = ref<User | null>(null)
 export const guidedDemo = ref(false)
+export const persistent = ref(false)
 export const staging = import.meta.env.BASE_URL === '/staging/'
 export const options = ref<Options>()
 export const resumes = ref<Resume[]>([])
@@ -15,7 +16,8 @@ export const savedCount = ref(0)
 export const dialog = ref<'login' | 'register' | 'profile' | 'rules' | null>(null)
 export const feedback = ref('')
 export const authRevision = ref(0)
-const selectionKey = () => 'jobfit:resume:' + user.value?.id
+const selectionKey = () => (staging ? 'jobfit:staging:resume:' : 'jobfit:resume:') + user.value?.id
+const rememberResume = () => !guidedDemo.value && (!staging || persistent.value)
 let timer: ReturnType<typeof setTimeout>
 let loading = 0
 
@@ -29,7 +31,7 @@ export function notify(text: string) {
 
 export function selectResume(id: number) {
   selection.value = id
-  if (user.value && !guidedDemo.value && !staging) {
+  if (user.value && rememberResume()) {
     try {
       localStorage.setItem(selectionKey(), String(id))
     } catch {
@@ -46,7 +48,7 @@ export async function reloadResumes() {
   let preferred: number | undefined
   try {
     // Disposable demo accounts can reuse IDs after the server restarts.
-    const local = id && !guidedDemo.value && !staging ? localStorage.getItem(selectionKey()) : null
+    const local = id && rememberResume() ? localStorage.getItem(selectionKey()) : null
     if (local !== null) preferred = Number(local)
   } catch {
     /* storage may be unavailable */
@@ -64,6 +66,7 @@ export async function syncSession() {
   const current = await session()
   if (revision !== loading) return
   guidedDemo.value = current.guidedDemo
+  persistent.value = current.persistent
   user.value = current.user
   resumes.value = []
   selection.value = 0

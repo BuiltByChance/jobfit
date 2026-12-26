@@ -42,7 +42,7 @@ export async function api<T>(
 export async function session() {
   const data = await api<Session>('/session')
   csrf = data.csrfToken
-  return { user: data.user, guidedDemo: data.guidedDemo === true }
+  return { user: data.user, guidedDemo: data.guidedDemo === true, persistent: data.persistent === true }
 }
 
 export function query(filters: Filters, resumeId: number, saved: boolean, page: number, size = 6) {

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import Modal from './Modal.vue'
 import { api, ApiError, messageOf } from '../api'
-import { user, dialog, guidedDemo, staging, syncSession, notify } from '../state'
+import { user, dialog, guidedDemo, staging, persistent, syncSession, notify } from '../state'
 import type { User } from '../types'
 
 const username = ref('')
@@ -85,7 +85,10 @@ async function submit() {
 <template>
   <Modal :title="title" @close="!busy && (dialog = null)">
     <form class="stack account-form" @submit.prevent="submit" @input="practiceFilled = false">
-      <p v-if="!editing && (guidedDemo || staging)" class="hint">
+      <p v-if="!editing && staging && persistent" class="hint">
+        测试账号与课程站分开。请使用虚构资料和独立密码，重新登录后可以找回记录。
+      </p>
+      <p v-else-if="!editing && (guidedDemo || staging)" class="hint">
         请使用虚构账号和临时密码。停止演示服务后，账号和记录都会清空。
       </p>
       <p v-else-if="!editing" class="hint">登录后可以保存自己的简历，收藏感兴趣的岗位。</p>

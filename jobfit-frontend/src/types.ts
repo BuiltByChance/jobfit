@@ -98,7 +98,12 @@ export type Options = Facets & {
   publicCount: number
   bySource: Record<Exclude<Filters['source'], 'all' | 'board'>, Facets> & { board?: Facets }
 }
-export type Session = { user: User | null; csrfToken: string; guidedDemo?: boolean }
+export type Session = {
+  user: User | null
+  csrfToken: string
+  guidedDemo?: boolean
+  persistent?: boolean
+}
 export type Filters = {
   retrieval?: 'bm25f' | 'keyword'
   q: string
