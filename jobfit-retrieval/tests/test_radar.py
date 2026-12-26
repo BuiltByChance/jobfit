@@ -108,7 +108,13 @@ class RadarTest(unittest.TestCase):
             stream = b"text"
             output = radar.download(release, root, lambda _: None)
             self.assertEqual(output.read_bytes(), raw)
+            before = len(urls)
             radar.download(release, root, lambda _: None)
+            self.assertEqual(len(urls), before)
+            output.write_bytes(b"bad")
+            radar.download(release, root, lambda _: None)
+            self.assertEqual(len(urls), before + 1)
+            self.assertEqual(output.read_bytes(), raw)
             self.assertEqual(sum(url.endswith(".gz") for url in urls), 1)
             self.assertEqual(sum(url.endswith(".xz") for url in urls), 2)
             self.assertEqual(len(list(root.iterdir())), 3)

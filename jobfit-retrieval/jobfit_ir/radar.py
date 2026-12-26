@@ -135,9 +135,16 @@ def download(release: Release, folder: Path, progress=print) -> Path:
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)
         manifest = stage / release.name
-        with manifest.open("xb") as output:
-            fetch(BASE + release.name, output, MAX_MANIFEST)
-        for item in parse(manifest.read_bytes(), release.name):
+        try:
+            if target.is_symlink() or target.stat().st_size > MAX_MANIFEST:
+                raise ValueError("本地清单异常")
+            items = parse(target.read_bytes(), release.name)
+            progress("复用已验证清单 " + release.name)
+        except (FileNotFoundError, ValueError):
+            with manifest.open("xb") as output:
+                fetch(BASE + release.name, output, MAX_MANIFEST)
+            items = parse(manifest.read_bytes(), release.name)
+        for item in items:
             try:
                 verified_asset(folder, item)
                 progress("复用已验证文件 " + item["asset"])
@@ -150,7 +157,8 @@ def download(release: Release, folder: Path, progress=print) -> Path:
                 fetch(BASE + item["asset"], output, item["size"])
             verified_asset(stage, item)
             os.replace(asset, folder / item["asset"])
-        os.replace(manifest, target)
+        if manifest.exists():
+            os.replace(manifest, target)
     return target
 
 
