@@ -28,12 +28,14 @@ final class DiscoveryRanker {
     static final int MAX_JOBS = 2000;
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final Set<String> FIELDS = Set.of("职位", "公司", "技能", "要求", "职责");
+    private static final Set<String> BOARD_FIELDS = Set.of("职位", "公司", "技能", "方向与条件", "城市");
     private static final String INVALID = "请先输入技术词、公司名或至少两个连续汉字。";
     private final HttpClient http;
     private final ObjectMapper json;
     private final URI endpoint;
 
-    record Scope(List<Job> jobs, List<Long> eligible, com.jobfit.profile.Resume resume, Set<Long> saved) {}
+    record Scope(List<Job> jobs, List<Long> eligible, com.jobfit.profile.Resume resume,
+                 Set<Long> saved, String board) {}
     record Summary(String model, int corpus, int candidates, List<String> terms, List<String> unknown) {}
     record Term(String token, @JsonProperty("document_frequency") int df, double idf,
                 Map<String, Integer> fields, @JsonProperty("adjusted_tf") double tf, double contribution) {}
@@ -49,8 +51,9 @@ final class DiscoveryRanker {
                     parts[0].strip(), parts.length == 2 ? parts[1].strip() : "");
         }
     }
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private record Request(String q, List<Document> documents, List<Long> eligible,
-                           int page, int size, boolean keepOrder) {}
+                           int page, int size, boolean keepOrder, String board) {}
     private record Hit(long id, double score, List<Term> evidence) {}
     private record Response(String model, int page, int size, int corpus, int candidates, int total,
                             List<String> terms, List<String> unknown, List<Hit> items) {}
@@ -79,15 +82,15 @@ final class DiscoveryRanker {
         if (search.q() == null || search.q().isBlank()) throw Qualifications.invalid(INVALID);
         int page = search.page() == null ? 1 : search.page();
         int size = search.size() == null ? 8 : search.size();
-        var docs = scope.jobs().stream().map(Document::from).toList();
-        if (docs.isEmpty()) {
+        if (scope.jobs().isEmpty()) {
             return new JobService.Page(List.of(), 0, page, size, scope.saved().size(),
                     new Summary("bm25f", 0, 0, List.of(), List.of()));
         }
         boolean keepOrder = "newest".equals(search.sort()) || "salary".equals(search.sort())
                 || "match".equals(search.sort());
         var eligible = keepOrder ? orderedIds(search.sort(), scope) : scope.eligible();
-        var query = new Request(search.q().strip(), docs, eligible, page, size, keepOrder);
+        var docs = scope.board() == null ? scope.jobs().stream().map(Document::from).toList() : null;
+        var query = new Request(search.q().strip(), docs, eligible, page, size, keepOrder, scope.board());
         try {
             byte[] payload = json.writeValueAsBytes(query);
             if (payload.length > MAX_BYTES) throw unavailable();
@@ -111,6 +114,14 @@ final class DiscoveryRanker {
     // The ranker needs only the relative order of the filtered IDs. Never send
     // resumes, bookmarks or match scores, and always sort before pagination.
     private List<Long> orderedIds(String sort, Scope scope) {
+        if (scope.board() != null) {
+            // Board IDs are derived from URLs, so date order comes from the snapshot.
+            if (!"match".equals(sort)) return scope.eligible();
+            var scorer = new MatchEngine.BoardScorer(scope.resume());
+            var scores = new HashMap<Long, Integer>();
+            for (Job job : scope.jobs()) scores.put(job.id(), scorer.order(job));
+            return scope.eligible().stream().sorted(Comparator.<Long>comparingInt(scores::get).reversed()).toList();
+        }
         var newest = Comparator.<Long>reverseOrder();
         if ("newest".equals(sort)) return scope.eligible().stream().sorted(newest).toList();
         var eligible = new HashSet<>(scope.eligible());
@@ -118,7 +129,7 @@ final class DiscoveryRanker {
         for (var job : scope.jobs()) {
             if (eligible.contains(job.id())) {
                 values.put(job.id(), "salary".equals(sort) ? job.salaryMax()
-                        : MatchEngine.evaluate(scope.resume(), job).total());
+                        : MatchEngine.evaluate(scope.resume(), job).order());
             }
         }
         var order = Comparator.<Long>comparingInt(values::get).reversed().thenComparing(newest);
@@ -127,7 +138,7 @@ final class DiscoveryRanker {
 
     private JobService.Page combine(Request request, Scope scope, Response result) {
         if (result == null || !"bm25f".equals(result.model()) || result.page() != request.page()
-                || result.size() != request.size() || result.corpus() != request.documents().size()
+                || result.size() != request.size() || result.corpus() != scope.jobs().size()
                 || result.candidates() != request.eligible().size() || result.total() < 0
                 || result.total() > result.candidates() || result.terms() == null || result.terms().isEmpty()
                 || result.terms().stream().anyMatch(t -> t == null || t.isBlank())
@@ -158,7 +169,7 @@ final class DiscoveryRanker {
                         || !used.add(t.token()) || t.df() <= 0 || t.df() > result.corpus()
                         || !positive(t.idf()) || !positive(t.tf()) || !positive(t.contribution())
                         || t.fields() == null || t.fields().isEmpty()
-                        || !FIELDS.containsAll(t.fields().keySet())
+                        || !(scope.board() == null ? FIELDS : BOARD_FIELDS).containsAll(t.fields().keySet())
                         || t.fields().values().stream().anyMatch(n -> n == null || n < 1)) throw unavailable();
                 sum += t.contribution();
             }

@@ -16,9 +16,9 @@ final class KeywordSearch {
     private static final Set<String> ROLE = Set.of("前端", "后端", "全栈", "开发", "测试", "算法", "运维", "工程师", "数据分析", "研发");
     record Hit(String term, String field, String text) {}
     record Evidence(int weight, List<Hit> hits) {}
-    private record Field(String name, int weight, List<SkillText.Token> tokens) {
+    record Field(String name, int weight, List<SkillText.Token> tokens) {
         Field(String name, int weight, String text) {
-            this(name, weight, SkillText.tokens(text));
+            this(name, weight, List.copyOf(SkillText.tokens(text)));
         }
     }
     private final List<SkillText.Token> terms;
@@ -52,18 +52,24 @@ final class KeywordSearch {
         terms.putIfAbsent(key, new SkillText.Token(part, key, true));
     }
 
-    // Each term contributes once, in its highest-priority field.
-    Evidence evaluate(Job job) {
-        if (terms.isEmpty()) return null;
-        var fields = List.of(
+    static List<Field> fields(Job job) {
+        // The generated summary repeats the tags. Avoid matching its explanatory UI text.
+        return List.of(
                 new Field("岗位", 6, job.title()),
                 new Field("公司", 5, job.company()),
                 new Field("方向", 4, job.category()),
                 new Field("技能", 3, String.join(",", job.skills())),
                 new Field("城市", 2, job.city()),
                 new Field("类型", 2, job.jobType()),
-                new Field("行业", 1, job.industry()),
-                new Field("描述", 1, job.description()));
+                new Field(job.board() ? "学历" : "行业", 1, job.board() ? job.education() : job.industry()),
+                new Field("描述", 1, job.board() ? "" : job.description()));
+    }
+
+    Evidence evaluate(Job job) { return evaluate(fields(job)); }
+
+    // Each term contributes once, in its highest-priority field.
+    Evidence evaluate(List<Field> fields) {
+        if (terms.isEmpty()) return null;
         int score = 0;
         var hits = new ArrayList<Hit>();
         for (var term : terms) {

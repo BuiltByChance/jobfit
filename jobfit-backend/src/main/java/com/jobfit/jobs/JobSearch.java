@@ -8,7 +8,7 @@ import java.util.Set;
 record JobSearch(
         @Size(max = 80) String q, @Size(max = 24) String city, @Size(max = 32) String category,
         @Pattern(regexp = "校招|实习|", message = "招聘类型请选择校招或实习") String type,
-        @Pattern(regexp = "public|sample|custom|all", message = "请选择有效的岗位来源") String source,
+        @Pattern(regexp = "board|public|sample|custom|all", message = "请选择有效的岗位来源") String source,
         @Pattern(regexp = "MONTH|DAY|NEGOTIABLE|UNKNOWN", message = "计薪单位请选择月薪、日薪、面议或未披露") String unit,
         @Min(value = 0, message = "最低薪资不能低于 {value} 元")
         @Max(value = 200000, message = "最低薪资不能超过 {value} 元") Integer minSalary,
@@ -37,10 +37,23 @@ record JobSearch(
 
     QueryWrapper<JobRow> sourceScope() {
         QueryWrapper<JobRow> query = new QueryWrapper<>();
+        if ("board".equals(source)) query.apply("1 = 0");
         if ("public".equals(source)) query.isNotNull("source_url");
         if ("sample".equals(source)) query.eq("is_sample", true);
         if ("custom".equals(source)) query.eq("is_sample", false).isNull("source_url");
         return query;
+    }
+
+    java.util.function.Predicate<Job> boardFilter() {
+        if (minSalary != null && maxSalary != null && minSalary > maxSalary) {
+            throw Qualifications.invalid("薪资区间有误，请调整筛选条件");
+        }
+        String pay = effectiveUnit();
+        if (pay != null && !"UNKNOWN".equals(pay)) return job -> false;
+        String location = city == null ? "" : city.strip();
+        return job -> (type == null || type.isBlank() || type.equals(job.jobType()))
+                && (category == null || category.isBlank() || category.strip().equals(job.category()))
+                && (location.isEmpty() || java.util.Arrays.asList(job.city().split("、")).contains(location));
     }
 
     QueryWrapper<JobRow> filter(Set<Long> favorites) {

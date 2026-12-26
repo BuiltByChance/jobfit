@@ -43,8 +43,8 @@ class ApplicationService {
         var row = new ApplicationRow();
         row.accountId = accounts.current(principal).id();
         if (form.postingId() != null) {
-            // For catalog jobs take authoritative fields only from the database.
-            var job = jobs.get(form.postingId());
+            // Resolve the job from the server's catalog or the owner's saved snapshot.
+            var job = jobs.forAccount(form.postingId(), principal);
             row.postingId = job.id();
             row.title = job.title();
             row.company = job.company();

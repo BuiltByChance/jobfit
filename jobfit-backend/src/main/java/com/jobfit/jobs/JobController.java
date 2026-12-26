@@ -38,6 +38,12 @@ class JobController {
         return service.get(id);
     }
 
+    @GetMapping("/jobs/{id}/match")
+    JobService.Result match(@PathVariable long id, @RequestParam(defaultValue = "0") long resumeId,
+                            Principal principal) {
+        return service.single(id, resumeId, principal);
+    }
+
     // Keep private resume comparisons outside the public /jobs/** routes.
     @GetMapping("/matches/{jobId}/compare")
     JobService.Comparison compare(@PathVariable long jobId, @RequestParam long base,
