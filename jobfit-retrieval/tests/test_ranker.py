@@ -1,12 +1,16 @@
 import http.client
 import json
+import io
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+import discovery
 from jobfit_ir.corpus import load
 from jobfit_ir.ranker import CLIENT, Ranker, local_ranker
 from jobfit_ir.search import Index
@@ -114,3 +118,36 @@ class RankTests(unittest.TestCase):
             self.assertEqual(call(path, {}, **{"Content-Type": "text/plain"})[0], 415)
             self.assertEqual(call(path, {"q": "x"})[0], 400)
             self.assertEqual(call("/search", {})[0], 404)
+
+    def test_standard_launch_keeps_the_database_profile_and_owns_a_loopback_port(self):
+        ports = []
+
+        def java(command, *, cwd, check):
+            self.assertEqual(command[0:2], ["java", "-jar"])
+            self.assertIn("--spring.profiles.active=mysql", command)
+            address = urlsplit(command[-1].split("=", 1)[1])
+            self.assertEqual(address.hostname, "127.0.0.1")
+            conn = http.client.HTTPConnection(address.hostname, address.port, timeout=3)
+            ports.append(address.port)
+            try:
+                conn.request("GET", "/health")
+                self.assertEqual(conn.getresponse().status, 200)
+            finally:
+                conn.close()
+            return discovery.subprocess.CompletedProcess(command, 0)
+
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(discovery, "BACKEND", Path(folder)),
+              patch("sys.argv", ["discovery.py", "mysql"]),
+              patch.object(discovery.subprocess, "run", side_effect=java),
+              redirect_stdout(io.StringIO())):
+            jar = Path(folder) / "target/web/jobfit.jar"
+            jar.parent.mkdir(parents=True)
+            jar.touch()
+            self.assertEqual(discovery.main(), 0)
+        conn = http.client.HTTPConnection("127.0.0.1", ports[0], timeout=1)
+        try:
+            with self.assertRaises(OSError):
+                conn.request("GET", "/health")
+        finally:
+            conn.close()

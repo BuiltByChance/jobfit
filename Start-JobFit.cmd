@@ -15,8 +15,17 @@ if not defined JOBFIT_PORT set "JOBFIT_PORT=8080"
 echo Starting JobFit with profile %PROFILE%. Open http://127.0.0.1:%JOBFIT_PORT%/ after startup.
 echo Press Ctrl+C to stop the application.
 cd /d "jobfit-backend" || goto failed
+if defined JOBFIT_RANKER_URL goto java
+if not exist "..\jobfit-retrieval\discovery.py" goto java
+python -B -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1
+if errorlevel 1 goto java
+python -B -X utf8 "..\jobfit-retrieval\discovery.py" %PROFILE%
+if errorlevel 1 goto failed
+goto done
+:java
 java -jar "target\web\jobfit.jar" --spring.profiles.active=%PROFILE%
 if errorlevel 1 goto failed
+:done
 popd
 exit /b 0
 :failed
