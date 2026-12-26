@@ -87,7 +87,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-本机批次功能加入后，[1acc16d](https://github.com/BuiltByChance/jobfit/tree/1acc16df7158b89e6ec5a6607494165979e32f66) 的 127 项 Vitest 用例全部通过。组件目录为 24/25，加上 App 和 5 个页面后为 30/31，V8 行覆盖率为 1,638/1,861。只有装饰插图 HeroArt 没有单独的行为断言。
+本机批次功能加入后，[e0954a5](https://github.com/BuiltByChance/jobfit/tree/e0954a53af519b2d72394c0722508ad7baf49bf0) 的 129 项 Vitest 用例全部通过。组件目录为 24/25，加上 App 和 5 个页面后为 30/31，V8 行覆盖率为 1,650/1,875。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 
@@ -163,7 +163,7 @@ Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练�
 - 固定使用仓库的 24 条虚构样本和在内存里生成的 3 条外地岗位，验证组内按需加载、跨城切换、独立排名和城市过滤，覆盖 1280 和 320 像素宽度。
 - 同时选择广州和深圳两条同组记录，再从发现页加入一个站内岗位。检查隐藏相同条件、深圳实习的原句、列宽、移除后的焦点，以及展开对比时没有额外网络请求。
 - 检查回放使用专用会话，发往检索服务的请求不带登录 Cookie。验证检索服务拒绝日常站点和手动预览页面的来源，并检查三个模型都能显示分数明细。
-- [批次浏览器测试](../jobfit-frontend/tests/lab/catalog.spec.ts)只在回放端口模拟批次元数据和岗位。检查小屏与桌面翻页按钮、切换批次后的冲突提示、刷新后的版本和请求参数。
+- [批次浏览器测试](../jobfit-frontend/tests/lab/catalog.spec.ts)只在回放端口模拟批次元数据和岗位。检查小屏与桌面翻页按钮、切换批次后的冲突提示、刷新后的版本和请求参数。选择「本次新增」未命中时，再检查取消批次限制后能否保留城市和关键词。
 - 在检索模块目录运行 `python -m unittest discover -s tests`，可单独检查虚构样本的生成、数据库配置和预览来源隔离。[来源校验](../jobfit-retrieval/tests/test_radar.py)、[批次管理](../jobfit-retrieval/tests/test_batches.py)和[检索刷新](../jobfit-retrieval/tests/test_live.py)均用测试数据，复验时无需下载真实岗位。
 
 ## 离线复核的浏览器测试
