@@ -4,11 +4,15 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
+from http.client import IncompleteRead
 from http.cookies import SimpleCookie
 from html.parser import HTMLParser
 import json
 import math
 import ssl
+import sys
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener, HTTPSHandler
 
@@ -33,6 +37,23 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+def read_https(client, url):
+    """Retry interrupted, idempotent GETs only. Never retry HTTP or validation failures."""
+    for attempt in range(3):
+        try:
+            with client.open(url, timeout=20) as res:
+                check(res.status == 200, "测试站请求未成功")
+                return res.headers, res.read()
+        except (OSError, IncompleteRead) as error:
+            cause = error.reason if isinstance(error, URLError) else error
+            interrupted = isinstance(cause, (ssl.SSLEOFError, ConnectionResetError, ConnectionAbortedError,
+                                             BrokenPipeError, TimeoutError, IncompleteRead))
+            if isinstance(error, HTTPError) or not interrupted or attempt == 2:
+                raise
+            print(f"重试  只读连接中断（{type(cause).__name__}），第 {attempt + 1}/2 次", file=sys.stderr)
+            time.sleep(attempt + 1)
+
+
 def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None,
            persistent: bool = False, auto: bool = False):
     parsed = urlsplit(origin)
@@ -43,9 +64,7 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
     root = origin.rstrip("/") + "/staging/"
 
     def read(path):
-        with client.open(root + path, timeout=20) as res:
-            check(res.status == 200, "测试站请求未成功")
-            return res.headers, res.read()
+        return read_https(client, root + path)
 
     def api(path):
         headers, body = read("api/" + path)

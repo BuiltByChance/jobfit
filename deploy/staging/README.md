@@ -148,6 +148,8 @@ nginx -t && systemctl reload nginx
 
 用 Python 3.11+ 在客户端运行[只读检查](verify.py)，参数是 HTTPS 根地址。脚本会自动加上 `/staging/`，默认使用系统证书库。自行部署时替换下方地址。
 
+若 HTTPS 连接意外中断、读取超时或响应未读完，脚本会提示错误类型，间隔 1 秒、2 秒各重试一次相同的 GET。证书校验失败、HTTP 错误或内容不符合预期时会立即中止。可在仓库根目录用 `python -B -m unittest deploy.staging.test_verify` 离线复现这些情况。
+
 ```sh
 python -B -X utf8 deploy/staging/verify.py https://119.29.135.147
 ```
