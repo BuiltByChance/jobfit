@@ -1,6 +1,8 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, it, expect, vi } from 'vitest'
 import SearchLab from '../../src/views/SearchLab.vue'
+import CatalogStatus from '../../src/components/CatalogStatus.vue'
+import type { CatalogInfo } from '../../src/lab'
 import JobSkills from '../../src/components/JobSkills.vue'
 import { canUseLab, localDate, originalLink, loadLab, indexPort, type Query } from '../../src/lab'
 import { options, user, resumes, selection } from '../../src/state'
@@ -15,6 +17,33 @@ const meta = {
   latest: '2026-12-20',
   pageSize: 8,
   interns: 6,
+}
+const catalog: CatalogInfo = {
+  source: 'Job Radar',
+  revision: 2,
+  action: 'publish',
+  generation: 'example',
+  id: 'batch-b',
+  token: '2:batch-b:2026-12-21',
+  latest: '2026-12-20',
+  days: 7,
+  at: '2026-12-20T23:45:00Z',
+  asOf: '2026-12-21',
+  stale: false,
+  expired: 2,
+  unknownDeadline: 8,
+  refreshFailed: false,
+  summary: {
+    total: 24,
+    before: 25,
+    added: 2,
+    updated: 4,
+    observed: 17,
+    removed: 3,
+    same: 1,
+    fields: { title: 2, cities: 3 },
+    reasons: { 已标记关闭: 1, 最近采集中缺席: 2 },
+  },
 }
 function response(body: unknown, status = 200) {
   return { ok: status === 200, status, json: async () => body }
@@ -113,6 +142,63 @@ it('本机检索只向约定的本机端口发送请求，外部部署不访问�
   const api = stub()
   await expect(loadLab()).rejects.toThrow('仅在本机')
   expect(api).not.toHaveBeenCalled()
+})
+it('批次面板区分内容更新、时间刷新、退出及已过期，并提示恢复和失败状态', async () => {
+  const w = mount(CatalogStatus, { props: { batch: catalog, refreshing: false, disabled: false } })
+  const toggle = w.get('.batch-toggle')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(w.get('.notice').text()).toContain('隐藏 2 条')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(w.findAll('.delta dd').map((el) => el.text())).toEqual(['2', '4', '17', '3'])
+  expect(w.get('.reasons').text()).toContain('最近采集中缺席 2 条')
+  expect(w.text()).toContain('2026-12-21 启用')
+  expect(w.text()).toContain('8 条未注明截止日')
+  await w.get('.refresh').trigger('click')
+  expect(w.emitted('refresh')).toHaveLength(1)
+  await w.setProps({
+    batch: { ...catalog, action: 'rollback', stale: true, summary: { recovery: true, total: 24 } },
+  })
+  expect(toggle.text()).toContain('恢复历史批次')
+  expect(w.text()).toContain('超出 7 天窗口')
+  expect(w.text()).toContain('无法计算前后差异')
+  expect(w.find('.delta').exists()).toBe(false)
+  await w.setProps({ batch: { ...catalog, refreshFailed: true }, disabled: true, refreshing: true })
+  expect(w.get('[role="alert"]').text()).toContain('仍在使用第 2 版')
+  expect(w.get('.refresh').attributes('disabled')).toBeDefined()
+})
+it('批次刷新保存搜索词，清除已失效的城市并将搜索和名次绑定到同一批次', async () => {
+  const api = stub(true)
+  api.mockResolvedValueOnce(response({ ...meta, catalog, comparison: true }))
+  const w = await render()
+  const lastBody = () => JSON.parse(String(api.mock.calls.at(-1)![1].body))
+  expect(lastBody().snapshot).toBe(catalog.token)
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  expect(lastBody()).toMatchObject({ snapshot: catalog.token, jobId: 'a' })
+  await w.get('[aria-label="工作城市"]').setValue('广州')
+  await w.get('input[type="search"]').setValue('Vue')
+  api.mockResolvedValueOnce(
+    response({ ...meta, cities: ['深圳'], catalog: { ...catalog, token: 'next', revision: 3 } }),
+  )
+  await w.get('.refresh').trigger('click')
+  await flushPromises()
+  expect(lastBody()).toMatchObject({ snapshot: 'next', query: 'Vue', city: '', page: 1 })
+  api.mockResolvedValueOnce(response({}, 409))
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('.lab-error').text()).toContain('刷新批次')
+  expect(w.find('.lab-detail').exists()).toBe(false)
+})
+it('拒绝示例混用真实批次以及数量不一致的元数据', async () => {
+  const api = stub()
+  for (const bad of [
+    { ...meta, sample: true, catalog },
+    { ...meta, total: 26, catalog },
+  ]) {
+    api.mockResolvedValueOnce(response(bad))
+    await expect(loadLab()).rejects.toThrow('批次与本机索引不一致')
+  }
 })
 it.each([
   ['http://127.0.0.1:18082', 18765, 'Start-JobFitLab.cmd'],

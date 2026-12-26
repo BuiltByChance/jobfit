@@ -96,6 +96,15 @@ async function render() {
   await flushPromises()
   return w
 }
+it('同组展开沿用原查询的批次编号', async () => {
+  const api = stub()
+  await loadOpenings({ ...params, snapshot: 'batch-a' }, a, 1, 2)
+  expect(JSON.parse(String(api.mock.calls[0]![1].body))).toMatchObject({
+    snapshot: 'batch-a',
+    jobId: 'a',
+    page: 1,
+  })
+})
 async function click(w: ReturnType<typeof mount>, selector: string, index = 0) {
   await w.findAll(selector)[index].trigger('click')
   await flushPromises()

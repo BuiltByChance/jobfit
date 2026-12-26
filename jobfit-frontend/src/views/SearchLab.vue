@@ -25,6 +25,7 @@ import JobSkills from '../components/JobSkills.vue'
 import ApplicationChecks from '../components/ApplicationChecks.vue'
 import JobOpenings from '../components/JobOpenings.vue'
 import RankComparison from '../components/RankComparison.vue'
+import CatalogStatus from '../components/CatalogStatus.vue'
 import {
   loadLab,
   indexPort,
@@ -59,6 +60,7 @@ const active = computed(() => alternative.value ?? lead.value)
 const job = computed(() => active.value?.job)
 const link = computed(() => job.value && originalLink(job.value.url))
 const busy = ref(false)
+const refreshing = ref(false)
 const error = ref('')
 const filled = ref(false)
 const detail = ref<HTMLElement>()
@@ -83,19 +85,29 @@ function failure(e: unknown) {
 async function connect() {
   const n = ++revision
   busy.value = true
+  refreshing.value = true
   error.value = ''
   try {
     const data = await loadLab()
     if (revision !== n) return
+    if (info.value?.catalog?.token !== data.catalog?.token) {
+      results.value = undefined
+      alternative.value = undefined
+      applied.value = undefined
+      if (!data.cities.includes(form.value.city)) form.value.city = ''
+      if (!data.degrees.includes(form.value.degree)) form.value.degree = ''
+    }
     info.value = data
     await run()
   } catch (e) {
     if (revision === n) error.value = failure(e)
   } finally {
     if (revision === n) busy.value = false
+    if (revision === n) refreshing.value = false
   }
 }
 async function run(page = 1, model = form.value.model, locateId = '') {
+  refreshing.value = false
   const source = page === 1 || !applied.value ? form.value : applied.value
   if (!source.query.trim()) {
     error.value = '请先输入岗位关键词。'
@@ -103,7 +115,13 @@ async function run(page = 1, model = form.value.model, locateId = '') {
     return
   }
   const n = ++revision
-  const params = { ...source, query: source.query.trim(), title: source.title.trim(), model }
+  const params = {
+    ...source,
+    snapshot: info.value?.catalog?.token,
+    query: source.query.trim(),
+    title: source.title.trim(),
+    model,
+  }
   form.value = { ...params }
   error.value = ''
   filled.value = false
@@ -243,11 +261,18 @@ onUnmounted(() => revision++)
               >
             </p>
           </div>
-          <span class="lab-local"
+          <span v-if="!info.catalog" class="lab-local"
             ><Boxes :size="15" />{{ info.sample ? '示例数据' : '本机索引'
             }}{{ labPort === 8766 ? ' · 8766' : '' }}</span
           >
         </div>
+        <CatalogStatus
+          v-if="info.catalog"
+          :batch="info.catalog"
+          :refreshing="refreshing"
+          :disabled="busy"
+          @refresh="connect"
+        />
         <form role="search" @submit.prevent="run()">
           <div class="lab-query">
             <Search :size="20" />

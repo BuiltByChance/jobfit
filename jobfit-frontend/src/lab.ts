@@ -1,6 +1,37 @@
 export type Model = 'cosine' | 'bm25' | 'bm25f'
 export const modelNames: Record<Model, string> = { bm25f: 'BM25F', bm25: 'BM25', cosine: 'TF-IDF 余弦' }
 
+export interface CatalogInfo {
+  source: string
+  generation: string
+  id: string
+  revision: number
+  token: string
+  asOf: string
+  days: number
+  at: string
+  latest: string
+  action: 'publish' | 'rollback'
+  unknownDeadline: number
+  expired: number
+  stale: boolean
+  refreshFailed: boolean
+  summary:
+    | { recovery: true; total: number }
+    | {
+        recovery?: false
+        before: number
+        total: number
+        added: number
+        updated: number
+        observed: number
+        same: number
+        removed: number
+        reasons: Record<string, number>
+        fields: Record<string, number>
+      }
+}
+
 export interface LabInfo {
   version: number
   total: number
@@ -13,9 +44,11 @@ export interface LabInfo {
   models?: Model[]
   comparison?: boolean
   openings?: boolean
+  catalog?: CatalogInfo
 }
 
 export interface Query {
+  snapshot?: string
   query: string
   title: string
   city: string
@@ -120,8 +153,10 @@ async function request<T>(
     referrerPolicy: 'no-referrer',
     redirect: 'error',
     cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
+    // A local metadata refresh may be building the newly activated index.
+    signal: AbortSignal.timeout(path === '/meta' ? 120000 : 8000),
   })
+  if (response.status === 409) throw new Error('岗位批次或日期已变化，请刷新批次后重新搜索。')
   if (response.status === 400 && path !== '/search') throw new Error('请重新搜索并选择岗位。')
   if (response.status === 400) throw new Error('请检查关键词和职位名。中文请至少输入连续两个字。')
   if (!response.ok) throw new Error('本机检索服务未响应，请检查启动窗口并重试。')
@@ -132,6 +167,8 @@ export async function loadLab() {
   const info = await request<LabInfo>('/meta')
   if (info.version !== 1 || !(info.total > 0) || !info.pageSize)
     throw new Error('本机检索服务版本不匹配。')
+  if (info.catalog && (info.sample || !info.catalog.token || info.catalog.summary?.total !== info.total))
+    throw new Error('批次与本机索引不一致，请重新连接。')
   return info
 }
 
@@ -187,6 +224,7 @@ export async function loadOpenings(params: Query, lead: LabHit, page: number, pa
   const { query, title, city, kind, degree, model } = params
   const jobId = lead.job.id
   const result = await request<OpeningPage>('/openings', {
+    snapshot: params.snapshot,
     query,
     title,
     city,
@@ -218,6 +256,7 @@ export async function loadOpenings(params: Query, lead: LabHit, page: number, pa
 export async function compareJob(params: Query, jobId: string) {
   const { query, title, kind, city, degree } = params
   const result = await request<{ jobId: string; standings: Standing[] }>('/compare', {
+    snapshot: params.snapshot,
     query,
     title,
     kind,
