@@ -1,6 +1,7 @@
 """Exercise a new, disposable MySQL staging stack. Never point at an existing site."""
 
 import hashlib
+from datetime import datetime, timedelta, timezone
 import http.client
 from http.cookies import SimpleCookie
 import json
@@ -9,6 +10,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import tempfile
+import time
 from urllib.parse import urlencode
 
 from init_db import docker, provision
@@ -111,25 +113,66 @@ def exercise(port, recreate):
     return after, job
 
 
-def fixture(path):
-    url = "https://example.org/position/1"
-    key = (1 << 52) + (int.from_bytes(hashlib.sha256(url.encode()).digest()[:7], "big") >> 4)
-    header = dict(format="jobfit-board-v1", batch="1" * 20, asOf="2026-12-26", count=1)
-    row = dict(id=key, title="Java 开发", company="测试公司", cities=["广州"], category="后端",
-               jobType="校招", education="本科", requiredTags=["Java"], dutyTags=[], titleTags=[],
-               url=url, observed=header["asOf"], deadline=None)
-    path.write_text("".join(json.dumps(line) + "\n" for line in [header, row]), encoding="utf8")
+def fixture(work, version, retired=None):
+    day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+    rows = []
+    for index in range(4 if not retired else 6):
+        url = f"https://example.org/position/{index}"
+        if retired == url:
+            continue
+        key = (1 << 52) + (int.from_bytes(hashlib.sha256(url.encode()).digest()[:7], "big") >> 4)
+        rows.append(dict(id=key, title="Java 开发 " + version, company="测试公司", cities=["广州"],
+                         category="后端", jobType="校招", education="本科", requiredTags=["Java"],
+                         dutyTags=[], titleTags=[], url=url, observed=day, deadline=None))
+    header = dict(format="jobfit-board-v1", batch=version * 20, asOf=day, count=len(rows))
+    raw = "".join(json.dumps(line) + "\n" for line in [header, *rows]).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    (work / "files" / f"{digest}.board.jsonl").write_bytes(raw)
+    return digest
+
+
+def exercise_refresh(work, client, job, recreate, read_active):
+    current = work / "state/active"
+    previous = current.read_text().strip()
+    new = fixture(work, "2", job["sourceUrl"])
+    records = client.records()
+    (work / "files/candidate").write_text(f"{previous} {new}\n", encoding="ascii")
+    deadline = time.monotonic() + 65
+    while time.monotonic() < deadline:
+        found = client.call("jobs?source=board&q=Java&retrieval=bm25f&size=6")
+        count = found["ranking"]["corpus"]
+        check(count in (4, 5) and count == found["total"] == len(found["items"]),
+              "切换期间检索与岗位列表不一致")
+        check(all(r["job"]["title"] == ("Java 开发 1" if count == 4 else "Java 开发 2")
+                  for r in found["items"]), "响应混用两个批次")
+        if count == 5:
+            break
+        time.sleep(0.4)
+    else:
+        raise RuntimeError("新批次没有生效")
+    check(read_active().split() == [new, previous], "持久化指针不符")
+    resumes, saved, progress = client.records()
+    check(resumes == records[0] and progress == records[2], "会话、简历或投递丢失")
+    check(len(saved) == 1 and saved[0]["job"]["id"] == job["id"]
+          and "历史收藏" in saved[0]["job"]["sourceName"], "下架岗位的历史收藏丢失")
+    restarted = Client(recreate())
+    check(restarted.call("jobs/options")["board"]["batch"] == "2" * 20, "未恢复新批次")
+    check(restarted.call("jobs?q=Java&retrieval=bm25f")["ranking"]["corpus"] == 5, "索引未恢复")
+    print("通过  在线换批、同次查询版本一致、登录保持、下架收藏与投递快照、重建后恢复索引")
 
 
 def run(work):
     project = "jobfit-qa-" + secrets.token_hex(8)
     volume = project + "_accounts"
     folder = work / "secrets"
-    board = work / "qa.board.jsonl"
-    fixture(board)
+    # These two mounts live only inside the private temporary test directory.
+    (work / "files").mkdir()
+    (work / "state").mkdir()
+    (work / "state").chmod(0o733)
+    (work / "state/active").write_text(fixture(work, "1") + "\n", encoding="ascii")
     env = dict(os.environ, JOBFIT_STAGE_PORT="0", JOBFIT_STAGE_SECRETS=str(folder),
-               JOBFIT_BOARD_PATH=str(board))
-    args = ["docker", "compose", "-p", project, "-f", "compose.yaml", "-f", "mysql.yaml", "-f", "board.yaml"]
+               JOBFIT_STAGE_CATALOG=str(work))
+    args = ["docker", "compose", "-p", project, "-f", "compose.yaml", "-f", "mysql.yaml", "-f", "catalog.yaml"]
 
     def compose(*opts):
         return subprocess.check_output([*args, *opts], cwd=HERE, env=env, text=True).strip()
@@ -150,7 +193,9 @@ def run(work):
     check(volume not in docker("volume", "ls", "-q").splitlines(), "测试卷已存在")
     provision(project, folder)
     try:
-        exercise(start("--build"), recreate)
+        client, posting = exercise(start("--build"), recreate)
+        exercise_refresh(work, client, posting, recreate,
+                         lambda: compose("exec", "-T", "app", "cat", "/catalog/state/active"))
     finally:
         compose("down", "--rmi", "local")
         check(docker("volume", "inspect", "-f", '{{index .Labels "jobfit.accounts"}}', volume) == project,

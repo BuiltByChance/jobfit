@@ -50,20 +50,21 @@ public class JobService {
     private final ResumeService resumes;
     private final Accounts accounts;
     private final DiscoveryRanker ranker;
-    private final JobBoard board;
+    private final BoardCatalog boards;
 
     JobService(JobMapper jobs, FavoriteMapper favorites, ResumeService resumes, Accounts accounts,
-               DiscoveryRanker ranker, JobBoard board) {
+               DiscoveryRanker ranker, BoardCatalog boards) {
         this.jobs = jobs;
         this.favorites = favorites;
         this.resumes = resumes;
         this.accounts = accounts;
         this.ranker = ranker;
-        this.board = board;
+        this.boards = boards;
     }
 
     @Transactional(readOnly = true)
     Options options() {
+        var board = boards.current();
         var rows = jobs.filterOptions();
         var all = facets(rows, "all");
         long count = jobs.selectCount(new QueryWrapper<JobRow>().isNotNull("source_url"));
@@ -88,6 +89,10 @@ public class JobService {
     }
 
     public Job get(long id) {
+        return get(id, boards.current());
+    }
+
+    private Job get(long id, JobBoard board) {
         if (JobBoard.isBoard(id)) {
             Job current = board.lookup(id);
             if (current == null) throw missing();
@@ -100,11 +105,12 @@ public class JobService {
 
     /** Retired entries remain available only via the owner's saved snapshot. */
     public Job forAccount(long id, Principal principal) {
+        var board = boards.current();
         if (JobBoard.isBoard(id) && board.lookup(id) == null && principal != null) {
             String saved = favorites.archived(accounts.current(principal).id(), id);
             if (saved != null) return board.resolve(id, saved);
         }
-        return get(id);
+        return get(id, board);
     }
 
     private Set<Long> savedIds(Principal principal) {
@@ -139,7 +145,8 @@ public class JobService {
         Resume resume = resumes.find(search.resumeId() == null ? 0 : search.resumeId(), principal);
         Set<Long> ids = savedIds(principal);
         if (!ranker.enabled()) throw DiscoveryRanker.unavailable();
-        if (usesBoard(search)) {
+        var board = boards.current();
+        if (usesBoard(search, board)) {
             var eligible = board.all().stream().filter(search.boardFilter()).map(Job::id).toList();
             return new DiscoveryRanker.Scope(board.all(), eligible, resume, ids, board.version());
         }
@@ -158,7 +165,7 @@ public class JobService {
         return new DiscoveryRanker.Scope(all, eligible, resume, ids, null);
     }
 
-    private boolean usesBoard(JobSearch search) {
+    private boolean usesBoard(JobSearch search, JobBoard board) {
         return "board".equals(search.source()) || (board.present() && search.source() == null
                 && !Boolean.TRUE.equals(search.saved()));
     }
@@ -174,10 +181,11 @@ public class JobService {
         int size = search.size() == null ? 8 : search.size();
         int page = search.page() == null ? 1 : search.page();
         var keywords = search.q() == null || search.q().isBlank() ? null : new KeywordSearch(search.q());
-        if (!saved && usesBoard(search)) {
-            return boardPage(search, resume, ids, keywords, page, size);
+        var board = boards.current();
+        if (!saved && usesBoard(search, board)) {
+            return boardPage(board, search, resume, ids, keywords, page, size);
         }
-        boolean includeBoard = usesBoard(search) || search.source() == null || "all".equals(search.source());
+        boolean includeBoard = usesBoard(search, board) || search.source() == null || "all".equals(search.source());
         var ordinaryIds = saved ? ids.stream().filter(id -> !JobBoard.isBoard(id))
                 .collect(java.util.stream.Collectors.toSet()) : Set.<Long>of();
         var query = search.filter(ordinaryIds);
@@ -225,7 +233,7 @@ public class JobService {
 
     private record Scored(Job job, KeywordSearch.Evidence evidence, int order) {}
 
-    private Page boardPage(JobSearch search, Resume resume, Set<Long> ids, KeywordSearch keywords,
+    private Page boardPage(JobBoard board, JobSearch search, Resume resume, Set<Long> ids, KeywordSearch keywords,
                            int page, int size) {
         var scorer = new MatchEngine.BoardScorer(resume);
         var matching = search.boardFilter();
@@ -291,7 +299,7 @@ public class JobService {
         long owner = accounts.current(principal).id();
         try {
             if (JobBoard.isBoard(jobId)) {
-                String snapshot = board.snapshot(jobId);
+                String snapshot = boards.current().snapshot(jobId);
                 if (snapshot == null) throw missing();
                 favorites.saveBoard(owner, jobId, snapshot);
             } else favorites.save(owner, jobId);

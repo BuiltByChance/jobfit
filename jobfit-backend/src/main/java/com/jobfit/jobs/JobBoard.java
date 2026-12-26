@@ -17,11 +17,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /** Immutable projection supplied by the operator, never a path from an HTTP request. */
-@Component
 final class JobBoard {
     static final long BASE = 1L << 52;
     static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
@@ -78,7 +75,7 @@ final class JobBoard {
     private final int tagged;
     private final ObjectMapper json;
 
-    JobBoard(ObjectMapper json, @Value("${jobfit.board.file:}") String file) throws IOException {
+    JobBoard(ObjectMapper json, String file) throws IOException {
         this.json = json;
         Map<Long, Job> records = new HashMap<>();
         Map<Long, String> inputs = new HashMap<>();

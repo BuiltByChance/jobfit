@@ -1,4 +1,4 @@
-"""Private BM25F adapter. The optional reviewed board is indexed once at startup."""
+"""Private BM25F adapter. Pin each query to one immutable, verified index."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .corpus import Job
+from .catalog_io import board_path, references
 from .search import Index
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -39,16 +40,56 @@ def document(row: dict) -> Job:
 class Ranker:
     """Keep the read-only board independent of the small mutable site catalog."""
 
-    def __init__(self, board: Path | None = None):
+    def __init__(self, board: Path | None = None, *, catalog: Path | None = None):
         self._index: Index | None = None
         self._lock = threading.Lock()
-        self.board = None
-        self.version = None
+        self._load = threading.Lock()
+        self._boards: dict[str, tuple[Index, frozenset[str]]] = {}
+        self._fixed = None
+        self._catalog = catalog
+        if catalog and board:
+            raise ValueError("只能指定固定文件或动态目录中的一种")
         if board:
             from .board import read_board
-            self.version, jobs = read_board(board)
-            self.board = Index(jobs)
-            self.ids = frozenset(job.id for job in jobs)
+            self._fixed, jobs = read_board(board)
+            self._boards[self._fixed] = (Index(jobs), frozenset(job.id for job in jobs))
+        elif catalog:
+            self._projection(self.version)
+
+    @property
+    def version(self):
+        return references(self._catalog / "state/active")[0] if self._catalog else self._fixed
+
+    def _projection(self, digest):
+        if not isinstance(digest, str):
+            raise BoardChanged()
+        cached = self._boards.get(digest)
+        if cached is not None:
+            return cached
+        if not self._catalog:
+            raise BoardChanged()
+        # The Java publisher warms a candidate while active queries continue
+        # without taking this lock. Only local pointers authorize a disk read.
+        with self._load:
+            if digest in self._boards:
+                return self._boards[digest]
+            from .board import read_board
+            try:
+                current, *previous = references(self._catalog / "state/active")
+                if digest != current and digest not in previous:
+                    proposed = references(self._catalog / "files/candidate")
+                    if proposed != (current, digest):
+                        raise BoardChanged()
+                actual, jobs = read_board(board_path(self._catalog, digest))
+                if actual != digest:
+                    raise BoardChanged()
+                entry = (Index(jobs), frozenset(job.id for job in jobs))
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise BoardChanged() from exc
+            # Bounded copy-on-write. A running request still owns its old index.
+            self._boards = {k: v for k, v in self._boards.items() if k == current or k in previous} | {
+                digest: entry}
+            return entry
 
     def _get(self, jobs: tuple[Job, ...]) -> Index:
         with self._lock:
@@ -71,10 +112,7 @@ class Ranker:
                 or not all(type(key) is int for key in eligible)):
             raise ValueError("invalid query or limits")
         if use_board:
-            if self.board is None or data["board"] != self.version:
-                raise BoardChanged()
-            index = self.board
-            ids = self.ids
+            index, ids = self._projection(data["board"])
         else:
             if not isinstance(rows, list) or not 0 < len(rows) <= MAX_RECORDS:
                 raise ValueError("invalid site documents")
@@ -116,8 +154,8 @@ class RankServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     request_queue_size = 16
 
-    def __init__(self, port: int, *, container=False, board=None):
-        self.ranker = Ranker(board)
+    def __init__(self, port: int, *, container=False, board=None, catalog=None):
+        self.ranker = Ranker(board, catalog=catalog)
         self.capacity = threading.BoundedSemaphore(3)
         super().__init__(("0.0.0.0" if container else "127.0.0.1", port), Handler)
 
@@ -144,8 +182,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health" or "Origin" in self.headers:
             return self.send_json(404, {})
         status = {"service": CLIENT}
-        if self.server.ranker.version:
-            status["board"] = self.server.ranker.version
+        try:
+            version = self.server.ranker.version
+        except (OSError, ValueError):
+            return self.send_json(503, {})
+        if version:
+            status["board"] = version
         self.send_json(200, status)
 
     def body_size(self):
@@ -221,7 +263,9 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     args = parser.parse_args()
     board = os.environ.get("JOBFIT_BOARD_FILE")
-    with RankServer(args.port, container=args.container, board=Path(board) if board else None) as server:
+    catalog = os.environ.get("JOBFIT_BOARD_DIR")
+    with RankServer(args.port, container=args.container, board=Path(board) if board else None,
+                    catalog=Path(catalog) if catalog else None) as server:
         print(f"JobFit BM25F ready on {server.server_address}", flush=True)
         try:
             server.serve_forever()

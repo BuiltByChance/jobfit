@@ -1,0 +1,29 @@
+# Use instead of board.yaml. Both readers see identical, immutable files.
+# Only the app can commit the tiny state/active pointer after a BM25F probe.
+x-files: &files
+  type: bind
+  source: ${JOBFIT_STAGE_CATALOG:?Set the absolute staging catalog directory}/files
+  target: /catalog/files
+  read_only: true
+  bind:
+    create_host_path: false
+x-state: &state
+  type: bind
+  source: ${JOBFIT_STAGE_CATALOG:?Set the absolute staging catalog directory}/state
+  target: /catalog/state
+  read_only: true
+  bind:
+    create_host_path: false
+services:
+  app:
+    environment:
+      JOBFIT_BOARD_DIR: /catalog
+    volumes:
+      - *files
+      - <<: *state
+        read_only: false
+  ranker:
+    environment:
+      JOBFIT_BOARD_DIR: /catalog
+    volumes: [*files, *state]
+    mem_limit: 384m

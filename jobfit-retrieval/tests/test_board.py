@@ -87,6 +87,41 @@ class BoardTest(TestCase):
             with self.assertRaises(ValueError):
                 read_board(self.target)
 
+    def test_catalog_warms_only_a_verified_candidate_and_keeps_old_requests_consistent(self):
+        root = self.target.parent
+        (root / "state").mkdir()
+        (root / "files").mkdir()
+        active, candidate = root / "state/active", root / "files/candidate"
+        versions = []
+        for count in [1, 2, 3]:
+            with patch("jobfit_ir.board.labels", return_value=[[["Java"], [], []]] * count):
+                digest = export([make_job(i) for i in range(count)], self.target, **self.options)["sha256"]
+            self.target.rename(root / "files" / f"{digest}.board.jsonl")
+            versions.append(digest)
+        old, new, other = versions
+        active.write_text(old)
+        reader = Ranker(catalog=root)
+        request = dict(q="Java", board=old, eligible=[board_id(make_job(0).url)], page=1, size=1)
+        for invalid in [new, "../file", 8, None, [], "0" * 64]:
+            with self.assertRaises(BoardChanged):
+                reader.rank(dict(request, board=invalid))
+        candidate.write_text(f"{other} {new}")
+        with self.assertRaises(BoardChanged):
+            reader.rank(dict(request, board=new))
+        candidate.write_text(f"{old} {new}")
+        self.assertEqual(reader.rank(dict(request, board=new))["corpus"], 2)
+        self.assertEqual(reader.version, old)
+        active.write_text(f"{new} {old}")
+        self.assertEqual(reader.version, new)
+        self.assertEqual(reader.rank(request)["corpus"], 1)
+        self.assertEqual(Ranker(catalog=root).rank(request)["corpus"], 1)
+        (root / "files" / f"{other}.board.jsonl").write_bytes(
+            (root / "files" / f"{new}.board.jsonl").read_bytes())
+        candidate.write_text(f"{new} {other}")
+        with self.assertRaises(BoardChanged):
+            reader.rank(dict(request, board=other))
+        self.assertEqual(reader.rank(dict(request, board=new))["corpus"], 2)
+
     def test_preloaded_index_exceeds_inline_limit_without_job_text_in_requests(self):
         size = 2003
         jobs = [make_job(i) for i in range(size)]

@@ -33,7 +33,7 @@ class JobBoardTest extends ApiTest {
         """.formatted(JAVA, URL, VUE, URL, NONE, URL);
 
     private static Path path;
-    @Autowired private JobBoard board;
+    @Autowired private BoardCatalog catalog;
     @Autowired private FavoriteMapper favorites;
 
     @DynamicPropertySource static void setup(DynamicPropertyRegistry properties) throws IOException {
@@ -138,6 +138,7 @@ class JobBoardTest extends ApiTest {
     }
 
     @Test void retirementKeepsAnOwnersSnapshotOnly(@TempDir Path dir) throws Exception {
+        var board = catalog.current();
         var changed = FILE.replace("Java 研发实习", "调整后的名称");
         var refreshed = new JobBoard(json, Files.writeString(dir.resolve("new"),changed).toString());
         assertEquals("调整后的名称", refreshed.resolve(JAVA, board.snapshot(JAVA)).title());

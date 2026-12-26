@@ -72,12 +72,24 @@ final class DiscoveryRanker {
 
     boolean enabled() { return endpoint != null; }
 
+    void verify(JobBoard board) {
+        var probe = new JobSearch("Java", null, null, null, "board", null, null, null,
+                0L, false, "relevance", 1, 1, null);
+        var scope = new Scope(board.all(), board.all().stream().map(Job::id).toList(),
+                com.jobfit.profile.Resume.sample(), Set.of(), board.version());
+        if (search(probe, scope, Duration.ofSeconds(60)).items().isEmpty()) throw unavailable();
+    }
+
     static ResponseStatusException unavailable() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "BM25F 检索暂时不可用，请重试或切换到关键词搜索。");
     }
 
     JobService.Page search(JobSearch search, Scope scope) {
+        return search(search, scope, Duration.ofSeconds(5));
+    }
+
+    private JobService.Page search(JobSearch search, Scope scope, Duration timeout) {
         if (!enabled()) throw unavailable();
         if (search.q() == null || search.q().isBlank()) throw Qualifications.invalid(INVALID);
         int page = search.page() == null ? 1 : search.page();
@@ -95,7 +107,7 @@ final class DiscoveryRanker {
             byte[] payload = json.writeValueAsBytes(query);
             if (payload.length > MAX_BYTES) throw unavailable();
             var request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("X-JobFit-Client", "jobfit-discovery-v1")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(payload)).build();
