@@ -1,0 +1,73 @@
+name: jobfit-web
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: jobfit_web
+      MYSQL_USER: jobfit_app
+      MYSQL_PASSWORD_FILE: /run/secrets/app_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    secrets:
+      - app_password
+      - root_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--protocol=tcp", "--host=127.0.0.1", "--silent"]
+      start_period: 90s
+      interval: 5s
+      timeout: 5s
+      retries: 8
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/source/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JOBFIT_MODE: mysql
+      JOBFIT_DB_URL: "jdbc:mysql://db:3306/jobfit_web?connectionTimeZone=UTC&characterEncoding=UTF-8"
+      JOBFIT_DB_USER: jobfit_app
+      JOBFIT_DB_PASSWORD_FILE: /run/secrets/app_password
+    secrets:
+      - app_password
+    ports:
+      - "127.0.0.1:${JOBFIT_LOCAL_PORT:-18094}:8080"
+    networks:
+      - default
+      - database
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /api/jobs/options HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r protocol code status <&3
+          test "$$code" = 200
+      start_period: 90s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+networks:
+  database:
+    internal: true
+volumes:
+  mysql_data:
+secrets:
+  app_password:
+    file: ${JOBFIT_SECRETS_DIR:-../../.secrets/web}/app_password
+  root_password:
+    file: ${JOBFIT_SECRETS_DIR:-../../.secrets/web}/root_password

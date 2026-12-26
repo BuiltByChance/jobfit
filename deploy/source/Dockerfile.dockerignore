@@ -20,3 +20,4 @@
 !deploy/tour/start.sh
 !demo/tour/db/R__tour_opening.sql
 !demo/tour/练习简历.txt
+!deploy/source/serve.sh

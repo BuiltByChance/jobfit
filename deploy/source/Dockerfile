@@ -1,4 +1,4 @@
-# Context: a clean repository root. Builds the temporary tour with fictional data.
+# Context: a clean repository root. Run a disposable tour or connect to MySQL.
 FROM node:24-bookworm-slim AS ui
 WORKDIR /build/jobfit-frontend
 COPY jobfit-frontend/package.json jobfit-frontend/pnpm-lock.yaml jobfit-frontend/pnpm-workspace.yaml ./
@@ -22,9 +22,9 @@ RUN mvn -B -ntp -Pweb -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=api /build/jobfit-backend/target/web/jobfit.jar ./
-COPY deploy/tour/start.sh ./
+COPY deploy/tour/start.sh deploy/source/serve.sh ./
 COPY demo/tour/db/R__tour_opening.sql ./db/
 ENV JOBFIT_LISTEN=0.0.0.0
 USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["/bin/sh", "/app/start.sh"]
+ENTRYPOINT ["/bin/sh", "/app/serve.sh"]
