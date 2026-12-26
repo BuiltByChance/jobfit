@@ -16,6 +16,8 @@ export interface CatalogInfo {
   expired: number
   stale: boolean
   refreshFailed: boolean
+  canInspect?: boolean
+  today?: string
   summary:
     | { recovery: true; total: number }
     | {
@@ -30,6 +32,22 @@ export interface CatalogInfo {
         reasons: Record<string, number>
         fields: Record<string, number>
       }
+}
+
+export type ChangeKind = 'added' | 'updated' | 'removed'
+type ChangeParams = { state: ChangeKind; snapshot: string; page: number; query: string; reason: string }
+export interface ChangePage {
+  state: ChangeKind
+  page: number
+  total: number
+  pageSize: number
+  items: (Pick<
+    LabHit['job'],
+    'id' | 'company' | 'title' | 'cities' | 'kind' | 'deadline' | 'seen' | 'url'
+  > & {
+    reason: string
+    changes: string[]
+  })[]
 }
 
 export interface LabInfo {
@@ -141,7 +159,7 @@ export function localDate(timestamp: string) {
 
 async function request<T>(
   path: string,
-  data?: (Query & { page: number; jobId?: string }) | RankQuery,
+  data?: (Query & { page: number; jobId?: string }) | RankQuery | ChangeParams,
 ): Promise<T> {
   const port = indexPort(location.origin)
   if (!port) throw new Error('该入口仅在本机 JobFit 中可用。')
@@ -157,6 +175,7 @@ async function request<T>(
     signal: AbortSignal.timeout(path === '/meta' ? 120000 : 8000),
   })
   if (response.status === 409) throw new Error('岗位批次或日期已变化，请刷新批次后重新搜索。')
+  if (response.status === 400 && path === '/changes') throw new Error('请重新核对变更筛选条件。')
   if (response.status === 400 && path !== '/search') throw new Error('请重新搜索并选择岗位。')
   if (response.status === 400) throw new Error('请检查关键词和职位名。中文请至少输入连续两个字。')
   if (!response.ok) throw new Error('本机检索服务未响应，请检查启动窗口并重试。')
@@ -174,6 +193,26 @@ export async function loadLab() {
 
 export const queryLab = (params: Query, page: number) =>
   request<LabResult>('/search', { ...params, page })
+
+export async function changePage(params: ChangeParams) {
+  const data = await request<ChangePage>('/changes', params)
+  if (
+    data.state !== params.state ||
+    data.page !== params.page ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    !Number.isSafeInteger(data.pageSize) ||
+    data.pageSize < 1 ||
+    !Array.isArray(data.items) ||
+    data.items.length !== Math.min(data.pageSize, data.total - (data.page - 1) * data.pageSize) ||
+    data.items.some(
+      (item) => !item?.id || !Array.isArray(item.cities) || !Array.isArray(item.changes),
+    ) ||
+    new Set(data.items.map((item) => item.id)).size !== data.items.length
+  )
+    throw new Error('明细与本次查询不一致，请刷新批次。')
+  return data
+}
 
 function validOpening(hit: LabHit, lead: LabHit, params: Query) {
   const j = hit?.job

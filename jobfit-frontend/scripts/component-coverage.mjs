@@ -9,6 +9,7 @@ const evidence = {
   'components/AccountDialog.vue': ['pages', 'AccountDialog 阻止超长'],
   'components/ApplicationChecks.vue': ['conditions-panel', '长句保留每处命中'],
   'components/ApplicationEditor.vue': ['tracking', '结束时清除跟进日'],
+  'components/CatalogChanges.vue': ['lab', '变更明细按需'],
   'components/CatalogStatus.vue': ['lab', '批次面板区分'],
   'components/CompanyTile.vue': ['controls', '图标是装饰'],
   'components/CompareAction.vue': ['compare-panel', '重复点击切换入选状态'],

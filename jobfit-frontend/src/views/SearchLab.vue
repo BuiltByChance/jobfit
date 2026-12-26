@@ -268,6 +268,7 @@ onUnmounted(() => revision++)
         </div>
         <CatalogStatus
           v-if="info.catalog"
+          :key="user?.id"
           :batch="info.catalog"
           :refreshing="refreshing"
           :disabled="busy"

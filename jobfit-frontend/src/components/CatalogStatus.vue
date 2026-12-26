@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { ChevronDown, Database, RefreshCw } from 'lucide-vue-next'
 import { localDate, type CatalogInfo } from '../lab'
+import CatalogChanges from './CatalogChanges.vue'
 
 const props = defineProps<{ batch: CatalogInfo; refreshing: boolean; disabled: boolean }>()
 defineEmits<{ refresh: [] }>()
@@ -79,6 +80,12 @@ const label = computed(() =>
       <p>
         共 {{ number(batch.unknownDeadline) }} 条未注明截止日。采集缺席不等于招聘结束，请以原文为准。
       </p>
+      <CatalogChanges
+        v-if="open && batch.canInspect && changes"
+        :key="batch.token"
+        :batch="batch"
+        :change-counts="changes"
+      />
       <div class="how">
         <p>双击项目中的 <code>Manage-JobData.cmd</code> 获取并启用新数据，再点「刷新批次」。</p>
         <small>来源批次 {{ batch.generation }} · 本机编号 {{ batch.id }}</small>

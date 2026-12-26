@@ -190,6 +190,85 @@ it('批次刷新保存搜索词，清除已失效的城市并将搜索和名次�
   expect(w.get('.lab-error').text()).toContain('刷新批次')
   expect(w.find('.lab-detail').exists()).toBe(false)
 })
+it('变更明细按需加载、携带批次与原因并忽略上一组的迟到响应', async () => {
+  const api = stub()
+  const batch = { ...catalog, canInspect: true, today: '2026-12-22' }
+  const w = mount(CatalogStatus, { props: { batch, refreshing: false, disabled: false } })
+  const job = { ...hit.job, id: 'z', title: '接口开发', changes: [], reason: '最近采集中缺席' }
+  const change = { state: 'removed', page: 1, pageSize: 1, total: 2, items: [job] }
+  await w.get('.batch-toggle').trigger('click')
+  expect(api).not.toHaveBeenCalled()
+  let done!: (r: ReturnType<typeof response>) => void
+  api.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        done = resolve
+      }),
+  )
+  await w.findAll('.kind')[0]!.trigger('click')
+  api.mockResolvedValueOnce(response(change))
+  await w.findAll('.kind')[2]!.trigger('click')
+  await flushPromises()
+  done(response({ ...change, state: 'added', items: [{ ...job, title: '过期响应' }] }))
+  await flushPromises()
+  expect(w.get('.inspector').text()).not.toContain('过期响应')
+  expect(w.get('li').text()).toContain('最近采集中缺席')
+  expect(w.get('li a').text()).toContain('历史原文')
+  await w.get('input').setValue('广州')
+  expect(w.get('[aria-label="明细下一页"]').attributes('disabled')).toBeDefined()
+  api.mockResolvedValueOnce(response(change))
+  await w.get('select').setValue('最近采集中缺席')
+  await flushPromises()
+  const [url, req] = api.mock.calls.at(-1)!
+  expect(url).toBe('http://127.0.0.1:8765/changes')
+  expect(JSON.parse(String(req.body))).toEqual({
+    state: 'removed',
+    snapshot: batch.token,
+    page: 1,
+    query: '广州',
+    reason: '最近采集中缺席',
+  })
+  api.mockResolvedValueOnce(
+    response({ ...change, page: 2, items: [{ ...job, url: 'javascript:alert(1)' }] }),
+  )
+  await w.get('[aria-label="明细下一页"]').trigger('click')
+  await flushPromises()
+  expect(w.find('li a').exists()).toBe(false)
+  expect(w.get('.change-pages').text()).toContain('第 2 / 2 页')
+  await w.setProps({ batch: { ...batch, token: 'new' } })
+  expect(w.find('.inspector').exists()).toBe(false)
+})
+it('变更明细显示截止日变化并拒绝混用批次、重复行或错误页码', async () => {
+  const api = stub()
+  const batch = { ...catalog, canInspect: true, today: '2027-01-03' }
+  const w = mount(CatalogStatus, { props: { batch, refreshing: false, disabled: false } })
+  const row = { ...hit.job, changes: ['截止日 未注明 → 2027-01-01'], reason: '' }
+  const page = { state: 'updated', total: 1, page: 1, pageSize: 5, items: [row] }
+  await w.get('.batch-toggle').trigger('click')
+  api.mockResolvedValueOnce(response(page))
+  await w.findAll('.kind')[1]!.trigger('click')
+  await flushPromises()
+  expect(w.get('li').text()).toContain('未注明 → 2027-01-01')
+  expect(w.get('li').text()).toContain('已过截止日')
+  for (const invalid of [
+    { ...page, total: 2, items: [row, row] },
+    { ...page, page: 2 },
+  ]) {
+    api.mockResolvedValueOnce(response(invalid))
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.get('.error').text()).toContain('不一致')
+    expect(w.find('li').exists()).toBe(false)
+  }
+  api.mockResolvedValueOnce(response({}, 409))
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('.error').text()).toContain('刷新批次')
+  api.mockResolvedValueOnce(response({ ...page, total: 0, items: [] }))
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('.status').text()).toContain('没有符合条件')
+})
 it('拒绝示例混用真实批次以及数量不一致的元数据', async () => {
   const api = stub()
   for (const bad of [
