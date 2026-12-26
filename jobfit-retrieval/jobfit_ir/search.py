@@ -231,7 +231,8 @@ class Index(PostingIndex):
     def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
                city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
                offset: int = 0, title: str = "", group_id: str | None = None,
-               not_before: date | None = None, allowed_ids: frozenset[str] | None = None) -> Result:
+               not_before: date | None = None, allowed_ids: frozenset[str] | None = None,
+               display_order: dict[str, int] | None = None) -> Result:
         if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
             raise ValueError("不支持的检索模型、条数或起始位置")
         terms, candidates = self._scope(query, title, city, kind, degree, not_before, allowed_ids)
@@ -252,9 +253,16 @@ class Index(PostingIndex):
                 raise ValueError("岗位已不是当前分组的首条结果，请重新搜索")
         elif collapse:
             scores = {i: -neg for neg, _, i in self._representatives(scores).values()}
-        top = heapq.nsmallest(
-            offset + limit, scores, key=lambda i: (-scores[i], self.jobs[i].id)
-        )[offset:]
+        if display_order is not None:
+            # A database-owned order (matching, salary, latest) changes presentation
+            # only. Score the same filtered set and paginate after applying the order.
+            if collapse or not all(self.jobs[i].id in display_order for i in scores):
+                raise ValueError("自定义顺序需要覆盖未合并的候选岗位")
+            top = sorted(scores, key=lambda i: display_order[self.jobs[i].id])[offset:offset + limit]
+        else:
+            top = heapq.nsmallest(
+                offset + limit, scores, key=lambda i: (-scores[i], self.jobs[i].id)
+            )[offset:]
         hits = tuple(
             Hit(self.jobs[i], scores[i], self._explain(i, model, idfs, q_norm),
                 sizes.get(self.body_keys[i], 1)) for i in top

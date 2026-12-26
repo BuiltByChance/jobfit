@@ -10,6 +10,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,7 +49,8 @@ final class DiscoveryRanker {
                     parts[0].strip(), parts.length == 2 ? parts[1].strip() : "");
         }
     }
-    private record Request(String q, List<Document> documents, List<Long> eligible, int page, int size) {}
+    private record Request(String q, List<Document> documents, List<Long> eligible,
+                           int page, int size, boolean keepOrder) {}
     private record Hit(long id, double score, List<Term> evidence) {}
     private record Response(String model, int page, int size, int corpus, int candidates, int total,
                             List<String> terms, List<String> unknown, List<Hit> items) {}
@@ -81,7 +84,10 @@ final class DiscoveryRanker {
             return new JobService.Page(List.of(), 0, page, size, scope.saved().size(),
                     new Summary("bm25f", 0, 0, List.of(), List.of()));
         }
-        var query = new Request(search.q().strip(), docs, scope.eligible(), page, size);
+        boolean keepOrder = "newest".equals(search.sort()) || "salary".equals(search.sort())
+                || "match".equals(search.sort());
+        var eligible = keepOrder ? orderedIds(search.sort(), scope) : scope.eligible();
+        var query = new Request(search.q().strip(), docs, eligible, page, size, keepOrder);
         try {
             byte[] payload = json.writeValueAsBytes(query);
             if (payload.length > MAX_BYTES) throw unavailable();
@@ -102,6 +108,23 @@ final class DiscoveryRanker {
         }
     }
 
+    // The ranker needs only the relative order of the filtered IDs. Never send
+    // resumes, bookmarks or match scores, and always sort before pagination.
+    private List<Long> orderedIds(String sort, Scope scope) {
+        var newest = Comparator.<Long>reverseOrder();
+        if ("newest".equals(sort)) return scope.eligible().stream().sorted(newest).toList();
+        var eligible = new HashSet<>(scope.eligible());
+        var values = new HashMap<Long, Integer>();
+        for (var job : scope.jobs()) {
+            if (eligible.contains(job.id())) {
+                values.put(job.id(), "salary".equals(sort) ? job.salaryMax()
+                        : MatchEngine.evaluate(scope.resume(), job).total());
+            }
+        }
+        var order = Comparator.<Long>comparingInt(values::get).reversed().thenComparing(newest);
+        return scope.eligible().stream().sorted(order).toList();
+    }
+
     private JobService.Page combine(Request request, Scope scope, Response result) {
         if (result == null || !"bm25f".equals(result.model()) || result.page() != request.page()
                 || result.size() != request.size() || result.corpus() != request.documents().size()
@@ -113,16 +136,21 @@ final class DiscoveryRanker {
                         Math.max(0, result.total() - (request.page() - 1) * request.size()))) {
             throw unavailable();
         }
-        var eligible = new HashSet<>(request.eligible());
+        var positions = new HashMap<Long, Integer>();
+        for (int i = 0; i < request.eligible().size(); ++i) positions.put(request.eligible().get(i), i);
+        int previous = -1;
         var records = new LinkedHashMap<Long, Job>();
         scope.jobs().forEach(j -> records.put(j.id(), j));
         var items = new ArrayList<JobService.Result>();
         double last = Double.POSITIVE_INFINITY;
         for (var hit : result.items()) {
-            if (hit == null || !eligible.remove(hit.id()) || !records.containsKey(hit.id())
-                    || !Double.isFinite(hit.score()) || hit.score() <= 0 || hit.score() > last
+            Integer position = hit == null ? null : positions.remove(hit.id());
+            if (position == null || !records.containsKey(hit.id())
+                    || !Double.isFinite(hit.score()) || hit.score() <= 0
+                    || (request.keepOrder() ? position <= previous : hit.score() > last)
                     || hit.evidence() == null || hit.evidence().isEmpty()) throw unavailable();
             last = hit.score();
+            previous = position;
             double sum = 0;
             var used = new HashSet<String>();
             for (var t : hit.evidence()) {

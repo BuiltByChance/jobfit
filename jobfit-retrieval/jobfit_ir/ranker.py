@@ -48,7 +48,9 @@ class Ranker:
             return self._index
 
     def rank(self, data: dict) -> dict:
-        if not isinstance(data, dict) or set(data) != {"q", "documents", "eligible", "page", "size"}:
+        if (not isinstance(data, dict) or set(data) - {"keepOrder"} !=
+                {"q", "documents", "eligible", "page", "size"}
+                or not isinstance(data.get("keepOrder", False), bool)):
             raise ValueError("unexpected request")
         rows, eligible = data["documents"], data["eligible"]
         q, page, size = data["q"], data["page"], data["size"]
@@ -66,7 +68,8 @@ class Ranker:
         index = self._get(jobs)
         # Apply SQL filters before paging. Distinct database rows have their own
         # pay, location, bookmarks and applications, so never merge equal text.
-        result = index.search(q, model="bm25f", collapse=False, allowed_ids=allowed,
+        order = {key_for(key): n for n, key in enumerate(eligible)} if data.get("keepOrder") else None
+        result = index.search(q, model="bm25f", collapse=False, allowed_ids=allowed, display_order=order,
                               limit=size, offset=(page - 1) * size)
         return {
             "model": result.model, "page": page, "size": size,

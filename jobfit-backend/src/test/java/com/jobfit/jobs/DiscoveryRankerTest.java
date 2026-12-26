@@ -95,7 +95,8 @@ class DiscoveryRankerTest extends ApiTest {
                 .andExpect(jsonPath("$.items[0].evidence[0].fields.职位").value(1))
                 .andExpect(jsonPath("$.savedCount").value(1));
         assertEquals(1, calls.get());
-        assertEquals(Set.of("q","page","size","documents","eligible"), names(request));
+        assertEquals(Set.of("q","page","size","documents","eligible","keepOrder"), names(request));
+        assertFalse(request.get("keepOrder").asBoolean());
         assertEquals(24, request.get("documents").size());
         assertTrue(request.get("eligible").size() < 24);
         var seed = request.at("/documents/23");
@@ -112,7 +113,19 @@ class DiscoveryRankerTest extends ApiTest {
         return Set.copyOf(names);
     }
 
+    @Test void switchingDisplayOrderKeepsTheOriginalRetrievalMethod() throws Exception {
+        for (String order : List.of("match", "newest", "salary", "relevance")) {
+            mvc.perform(get("/api/jobs").param("retrieval", "bm25f").param("sort", order)
+                            .param("q", "云帆 Java").param("source", "sample"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.ranking.model").value("bm25f"))
+                    .andExpect(jsonPath("$.items[0].relevance").value(2.75));
+            assertEquals(!order.equals("relevance"), request.get("keepOrder").asBoolean());
+            if (order.equals("newest")) assertEquals(24, request.at("/eligible/0").asInt());
+        }
+    }
+
     @Test void rejectsInvalidInputsBeforeCallingTheRanker() throws Exception {
+        mvc.perform(get("/api/jobs").param("retrieval", "unknown")).andExpect(status().isBadRequest());
         mvc.perform(ranked().param("resumeId", "8")).andExpect(status().isUnauthorized());
         mvc.perform(ranked().param("saved", "true")).andExpect(status().isBadRequest());
         mvc.perform(ranked().param("minSalary", "9").param("maxSalary", "8")).andExpect(status().isBadRequest());

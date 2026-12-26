@@ -22,8 +22,14 @@ class JobController {
     }
 
     @GetMapping("/jobs")
-    JobService.Page search(@Valid @ModelAttribute JobSearch filter, Principal principal) {
-        if ("bm25f".equals(filter.sort())) return ranker.search(filter, service.discovery(filter, principal));
+    JobService.Page search(@Valid @ModelAttribute JobSearch filter,
+                           @RequestParam(defaultValue = "keyword") String retrieval, Principal principal) {
+        if (!"keyword".equals(retrieval) && !"bm25f".equals(retrieval)) {
+            throw com.jobfit.profile.Qualifications.invalid("请选择有效的检索方式");
+        }
+        if ("bm25f".equals(retrieval) || "bm25f".equals(filter.sort())) {
+            return ranker.search(filter, service.discovery(filter, principal));
+        }
         return service.search(filter, principal);
     }
 

@@ -74,6 +74,20 @@ class RankTests(unittest.TestCase):
             self.assertEqual(index.call_count, 2)
             self.assertEqual(self.ranker.rank({**self.data, "q": new["q"]})["total"], 0)
 
+    def test_ordering_by_application_fields_never_changes_recall_or_scores(self):
+        baseline = self.ranker.rank(self.data)
+        sequence = list(reversed(self.data["eligible"]))
+        positions = {key: i for i, key in enumerate(sequence)}
+        result = []
+        for page in range(1, 5):
+            view = self.ranker.rank({**self.data, "keepOrder": True, "eligible": sequence,
+                                     "page": page, "size": 3})
+            self.assertEqual(view["total"], baseline["total"])
+            result.extend(view["items"])
+        self.assertEqual(result, sorted(baseline["items"], key=lambda item: positions[item["id"]]))
+        with self.assertRaises(ValueError):
+            self.ranker.rank({**self.data, "keepOrder": "true"})
+
     def test_concurrent_requests_keep_their_own_jobs(self):
         def request(n):
             updated = {**self.rows[0], "id": n, "title": "Term" + str(n)}
