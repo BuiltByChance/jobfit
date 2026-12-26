@@ -106,6 +106,19 @@ function* mentions(clause: string, dict: Vocabulary) {
   }
 }
 
+// Match aliases without moving offsets. Quotes must always point back to the visible line.
+export function skillMentions(line: string, terms?: readonly SkillTerm[]) {
+  const searchable = line
+    .replace(/[！-～　]/gu, (s) => s.normalize('NFKC'))
+    .replace(/(?:https?:\/\/|www\.)[^\s,。;]+|[\w.+-]{1,128}@[\w.-]{1,253}/gi, (s) =>
+      ' '.repeat(s.length),
+    )
+  return Array.from(mentions(maskNonSkills(searchable), vocabulary(terms)), (hit) => ({
+    ...hit,
+    word: line.slice(hit.index, hit.index + hit.word.length),
+  }))
+}
+
 type JobQuote = {
   field: '任职要求' | '岗位职责'
   before: string
@@ -140,14 +153,8 @@ export function compareJobSkills(
       const line = source.trim()
       if (!line || seen.has(line)) continue
       seen.add(line)
-      // Only fold full-width ASCII here. Offsets must still address the original text.
-      const searchable = line
-        .replace(/[！-～　]/gu, (s) => s.normalize('NFKC'))
-        .replace(/(?:https?:\/\/|www\.)[^\s,。;]+|[\w.+-]{1,128}@[\w.-]{1,253}/gi, (s) =>
-          ' '.repeat(s.length),
-        )
       const quoted = new Set<string>()
-      for (const { label, word, index } of mentions(maskNonSkills(searchable), dict)) {
+      for (const { label, word, index } of skillMentions(line, terms)) {
         // A repeated name or alias in one clause counts once. Keep other clauses and fields.
         if (quoted.has(label)) continue
         quoted.add(label)

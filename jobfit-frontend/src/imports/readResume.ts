@@ -23,11 +23,18 @@ function decodeText(bytes: Uint8Array) {
 }
 
 export function maskDetails(text: string) {
-  return text
-    .replace(/[０-９Ｘｘ＠．－　]/g, (s) => s.normalize('NFKC'))
-    .replace(/[a-z0-9._%+-]{1,128}@[a-z0-9.-]{1,253}\.[a-z]{2,63}/gi, '[邮箱已隐藏]')
-    .replace(/(?<!\d)\d{17}[\dXx](?!\d)/g, '[证件号已隐藏]')
-    .replace(/(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/g, '[手机号已隐藏]')
+  // Normalize for detection only. A quoted version number must keep its original spelling.
+  const folded = text.replace(/[！-～　]/gu, (s) => s.normalize('NFKC'))
+  const personal =
+    /([a-z0-9._%+-]{1,128}@[a-z0-9.-]{1,253}\.[a-z]{2,63})|(?<!\d)(\d{17}[\dXx])(?!\d)|(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/gi
+  let start = 0
+  let masked = ''
+  for (const m of folded.matchAll(personal)) {
+    masked +=
+      text.slice(start, m.index) + (m[1] ? '[邮箱已隐藏]' : m[2] ? '[证件号已隐藏]' : '[手机号已隐藏]')
+    start = m.index + m[0].length
+  }
+  return masked + text.slice(start)
 }
 
 export function validateText(raw: string) {
