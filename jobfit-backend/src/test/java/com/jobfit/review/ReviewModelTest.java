@@ -93,7 +93,7 @@ class ReviewModelTest {
 
     // Explicit, billable evaluation. Never enabled in the ordinary test suite, regardless of installed keys.
     @Test
-    @EnabledIfEnvironmentVariable(named = "JOBFIT_RUN_MODEL_EVAL", matches = "compare|coach|holdout")
+    @EnabledIfEnvironmentVariable(named = "JOBFIT_RUN_MODEL_EVAL", matches = "compare|coach|scenario|record|holdout")
     void runSyntheticEvaluation() throws Exception {
         var key = System.getenv("DASHSCOPE_API_KEY");
         assertTrue(key != null && !key.isBlank(), "需要本机百炼密钥");
@@ -103,7 +103,11 @@ class ReviewModelTest {
         boolean holdout = mode.equals("holdout");
         var scenarios = fixture("inputs", Scenario[].class);
         var versions = compare ? List.of(ReviewPrompt.Version.v1, ReviewPrompt.Version.v2) :
-                List.of(ReviewPrompt.Version.v3);
+                List.of(switch (mode) {
+                    case "coach" -> ReviewPrompt.Version.v3;
+                    case "scenario" -> ReviewPrompt.Version.v4;
+                    default -> ReviewPrompt.Version.v5;
+                });
         var models = !holdout ? List.of(ReviewModel.Model.values()) :
                 List.of(ReviewModel.Model.valueOf(System.getenv("JOBFIT_EVAL_MODEL")));
         for (var version : versions) {
@@ -122,8 +126,9 @@ class ReviewModelTest {
                     System.out.printf("EVAL %s %s %s %s %d %d %d%n", version, model.id, scenario.id(),
                             result.state(), result.inputTokens(), result.outputTokens(), elapsed);
                     if (result.advice() != null && "true".equals(System.getenv("JOBFIT_EVAL_QUESTIONS"))) {
+                        var advice = result.advice();
                         System.out.printf("ACCEPTED %s %s %s %s%n", version, model, scenario.id(),
-                                result.advice().question());
+                                advice.scene() + advice.question() + advice.check());
                     }
                     if (List.of(State.NO_KEY, State.ACCESS, State.CONNECTION, State.LIMIT, State.UPSTREAM,
                             State.TIMEOUT).contains(result.state())) fail("模型评测暂停 " + result.state());

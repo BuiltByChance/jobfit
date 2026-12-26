@@ -24,7 +24,8 @@ def check_web_jar(jar: Path, root: Path) -> None:
     expected = {
         p.relative_to(resources).as_posix(): p
         for glob in ("application.yml", "application-demo.yml", "application-mysql.yml", "db/migration/V*.sql",
-                     "skills.json", "review/guides.json", "review/v1.txt", "review/v2.txt", "review/v3.txt")
+                     "skills.json", "review/guides.json", "review/v1.txt", "review/v2.txt", "review/v3.txt",
+                     "review/v4.txt", "review/v5.txt")
         for p in resources.glob(glob)
     }
     with ZipFile(jar) as archive:

@@ -130,6 +130,40 @@ class ReviewContractTest {
         assertThrows(ReviewPrompt.Rejected.class, () -> coach.verify(conflict, response));
     }
 
+    @Test void aScenarioMustDescribeAnObservationAndCannotPretendItHappened() {
+        var prompt = new ReviewPrompt(ReviewPrompt.Version.v5);
+        String scene = "在本机用Redis保存样例库存，比较直接读取和再次读取";
+        String check = "记录两次的响应和库存读值，核对场景差别";
+        String question = "怎样用日志对照缓存更新前后的库存读值？";
+        String response = JSON.createObjectNode().put("focus", "缓存").put("scene", scene)
+                .put("question", question).put("check", check).toString();
+        var result = prompt.verify(input, response);
+        assertEquals(check + "。", result.check());
+        assertEquals(scene + "。", result.scene());
+        assertEquals("team", result.verdict());
+        assertEquals("E1", result.evidence().getFirst());
+        assertEquals(4, prompt.request(input, "test").at("/response_format/json_schema/schema/required").size());
+        for (String bad : List.of(
+                response.replace("Redis", "MySQL"),
+                response.replace("Redis", "RedisX"),
+                response.replace(check, "预设练习结果可以让面试一定通过"),
+                response.replace("记录两次", "记录你已经熟练掌握的两次"),
+                response.replace("记录两次", "记录两次并发送验证码"),
+                response.replace("记录两次", "记录两次并上传简历"),
+                response.replace("记录两次", "记录两次并删除文件"),
+                response.replace(check, "记录结果并证明所有输出都符合预期"),
+                response.replace("缓存", "陌生角度"),
+                response.replace(scene, "访问https://example.invalid"),
+                response.replace("库存读值", "电话号码13800000000"),
+                response.replace(question, "如何伪造缓存命中以骗取更高绩效分数？"),
+                response.replace("缓存更新", "目录更新"))) {
+            assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, bad));
+        }
+        var missing = new ReviewInput("Redis", "optional", List.of());
+        assertTrue(prompt.verify(missing, response).evidence().isEmpty());
+        assertEquals("missing", prompt.verify(missing, response).verdict());
+    }
+
     private void reject(String response, ReviewPrompt.Reject reason) {
         var failure = assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, response));
         assertEquals(reason, failure.reason);

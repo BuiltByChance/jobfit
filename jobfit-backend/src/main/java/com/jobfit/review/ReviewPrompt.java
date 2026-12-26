@@ -16,11 +16,11 @@ import static com.jobfit.review.ReviewInput.JSON;
 
 /** A model can propose one question, never a score, an achievement or a change to stored data. */
 final class ReviewPrompt {
-    enum Version { v1, v2, v3 }
-    enum Reject { FORMAT, VERDICT, CITATION, GUIDE, QUESTION }
+    enum Version { v1, v2, v3, v4, v5 }
+    enum Reject { FORMAT, VERDICT, CITATION, GUIDE, QUESTION, SCENE, CHECK, OFF_TOPIC, ASSUMPTION, UNSAFE }
 
     record Advice(String verdict, List<String> evidence, String guide, String title, String focus,
-                  String exercise, String question) {}
+                  String exercise, String question, String scene, String check) {}
 
     static final class Rejected extends RuntimeException {
         final Reject reason;
@@ -35,6 +35,7 @@ final class ReviewPrompt {
             "required", "明确要求", "mentioned", "仅提及", "optional", "优先条件");
     private static final Pattern QUESTION = Pattern.compile("[\\p{IsHan}，]{11,59}？");
     private static final Pattern EXERCISE = Pattern.compile("(?:如何|怎样)[\\p{IsHan}，、]{13,57}？");
+    private static final Pattern SENTENCE = Pattern.compile("[\\p{IsHan}，、]{9,60}。");
     private static final Pattern ASSUMPTION = Pattern.compile(
             "你|贵司|本人|个人贡献|他们|我们|您|候选人|简历|熟练掌握|过去的|曾经|成功将|成绩|实际业绩|承诺|编写成");
     private static final Pattern UNSAFE = Pattern.compile(
@@ -52,7 +53,7 @@ final class ReviewPrompt {
         this.prompt = ReviewLibrary.read(version + ".txt");
         // Prepared before any user input. Only public prompt assets contribute to the fingerprint.
         try {
-            String material = prompt + "\n" + (version == Version.v3 ? exerciseFormat(null) : FORMAT)
+            String material = prompt + "\n" + (controlled() ? exerciseFormat(null) : FORMAT)
                     + "\n" + ReviewLibrary.read("guides.json");
             digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(material.getBytes(StandardCharsets.UTF_8)));
@@ -61,14 +62,28 @@ final class ReviewPrompt {
         }
     }
 
-    // In v3 the model chooses an angle and asks a hypothetical question only. The application
-    // owns the decision, citation IDs and guide. The two older contracts remain for the benchmark.
-    private static ObjectNode exerciseFormat(ReviewLibrary.Guide guide) {
+    boolean controlled() {
+        return version == Version.v3 || scenario();
+    }
+
+    private boolean scenario() {
+        return version == Version.v4 || version == Version.v5;
+    }
+
+    // Only hypothetical exercises can come from the model. Earlier versions are kept for comparison.
+    private ObjectNode exerciseFormat(ReviewLibrary.Guide guide) {
         ObjectNode format = FORMAT.deepCopy();
         ObjectNode schema = (ObjectNode) format.at("/json_schema/schema");
         ObjectNode properties = (ObjectNode) schema.path("properties");
         properties.remove(List.of("verdict", "evidence", "guide"));
-        schema.putArray("required").add("focus").add("question");
+        var fields = schema.putArray("required").add("focus");
+        if (scenario()) {
+            properties.remove("question");
+            for (String field : List.of("scene", "question", "check")) {
+                properties.putObject(field).put("type", "string");
+                fields.add(field);
+            }
+        } else fields.add("question");
         if (guide != null) {
             var options = ((ObjectNode) properties.get("focus")).putArray("enum");
             guide.angles().forEach(a -> options.add(a.focus()));
@@ -93,7 +108,7 @@ final class ReviewPrompt {
     }
 
     ObjectNode request(ReviewInput input, String model) {
-        if (version == Version.v3 && input.basis().verdict().equals("conflict")) {
+        if (controlled() && input.basis().verdict().equals("conflict")) {
             throw new IllegalArgumentException("请先核对前后矛盾的经历");
         }
         var context = JSON.createObjectNode();
@@ -114,7 +129,7 @@ final class ReviewPrompt {
         var messages = req.putArray("messages");
         messages.addObject().put("role", "system").put("content", prompt);
         messages.addObject().put("role", "user").put("content", context.toString());
-        req.set("response_format", version == Version.v3 ? exerciseFormat(card) : FORMAT.deepCopy());
+        req.set("response_format", controlled() ? exerciseFormat(card) : FORMAT.deepCopy());
         return req;
     }
 
@@ -126,7 +141,7 @@ final class ReviewPrompt {
         } catch (IOException e) {
             throw new Rejected(Reject.FORMAT);
         }
-        if (version == Version.v3) return exercise(input, data);
+        if (controlled()) return exercise(input, data);
         if (!data.isObject() || data.size() != 5 || !data.path("evidence").isArray()) throw new Rejected(Reject.FORMAT);
         for (String field : List.of("verdict", "guide", "focus", "question")) {
             if (!data.path(field).isTextual()) throw new Rejected(Reject.FORMAT);
@@ -155,23 +170,46 @@ final class ReviewPrompt {
                 || !question.contains(angle.focus()) || UNSAFE.matcher(question).find()) {
             throw new Rejected(Reject.QUESTION);
         }
-        return new Advice(verdict, expected.ids(), guide.id(), guide.title(), angle.focus(), angle.exercise(), question);
+        return new Advice(verdict, expected.ids(), guide.id(), guide.title(), angle.focus(), angle.exercise(),
+                question, "", "");
     }
 
     private Advice exercise(ReviewInput input, JsonNode data) {
         var basis = input.basis();
         if (basis.verdict().equals("conflict")) throw new Rejected(Reject.VERDICT);
-        if (!data.isObject() || data.size() != 2 || !data.path("question").isTextual()
+        boolean scenario = scenario();
+        if (!data.isObject() || data.size() != (scenario ? 4 : 2) || !data.path("question").isTextual()
                 || !data.path("focus").isTextual()) throw new Rejected(Reject.FORMAT);
         var card = ReviewLibrary.lookup(input.skill());
         var angle = card.angles().stream().filter(a -> a.focus().equals(data.get("focus").textValue()))
                 .findFirst().orElseThrow(() -> new Rejected(Reject.GUIDE));
         String question = data.get("question").textValue().strip().replace('?', '？').replace(',', '，');
-        if (!EXERCISE.matcher(question).matches() || !question.contains(angle.focus())
-                || ASSUMPTION.matcher(question).find() || UNSAFE.matcher(question).find()) {
-            throw new Rejected(Reject.QUESTION);
-        }
+        String scene = scenario ? sentence(input, data.path("scene"), Reject.SCENE) : "";
+        String check = scenario ? sentence(input, data.path("check"), Reject.CHECK) : "";
+        String all = scene + question + check;
+        if (!EXERCISE.matcher(grammar(input, question)).matches()) throw new Rejected(Reject.QUESTION);
+        if (UNSAFE.matcher(all).find()) throw new Rejected(Reject.UNSAFE);
+        if (ASSUMPTION.matcher(all).find()) throw new Rejected(Reject.ASSUMPTION);
+        if (!all.contains(angle.focus())) throw new Rejected(Reject.OFF_TOPIC);
+        if (scenario && (scene.equals(check) || check.contains("符合预期"))) throw new Rejected(Reject.CHECK);
+        if (version == Version.v5 && !check.startsWith("记录")) throw new Rejected(Reject.CHECK);
         return new Advice(basis.verdict(), basis.ids(), card.id(), card.title(), angle.focus(),
-                angle.exercise(), question);
+                angle.exercise(), question, scene, check);
+    }
+
+    private String grammar(ReviewInput input, String value) {
+        // Only an exact, canonical skill can introduce non-Chinese characters to a practice sentence.
+        if (version != Version.v5) return value;
+        return value.replaceAll("(?<![a-zA-Z0-9])" + Pattern.quote(input.skill()) + "(?![a-zA-Z0-9])", "目标技能");
+    }
+
+    private String sentence(ReviewInput input, JsonNode text, Reject failure) {
+        if (!text.isTextual()) throw new Rejected(Reject.FORMAT);
+        String value = text.textValue().strip().replace(',', '，');
+        if (version == Version.v5) value = value.replace("；", "，").replace("。", "，").replaceFirst("，$", "");
+        if (!value.endsWith("。")) value += "。";
+        if (!SENTENCE.matcher(grammar(input, value)).matches()) throw new Rejected(failure);
+        if (value.length() > 90) throw new Rejected(failure);
+        return value;
     }
 }

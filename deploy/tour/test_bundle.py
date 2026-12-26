@@ -69,7 +69,8 @@ class BundleTest(unittest.TestCase):
     def test_only_tracked_review_templates_and_dictionary_are_accepted(self):
         resources = self.conf.parent
         (resources / "review").mkdir()
-        files = ("skills.json", "review/guides.json", "review/v1.txt", "review/v2.txt", "review/v3.txt")
+        files = ("skills.json", "review/guides.json", "review/v1.txt", "review/v2.txt",
+                 "review/v3.txt", "review/v4.txt", "review/v5.txt")
         self.build()
         with ZipFile(self.jar, "a") as z:
             for name in files:
