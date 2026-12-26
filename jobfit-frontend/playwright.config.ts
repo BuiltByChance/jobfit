@@ -46,6 +46,8 @@ export default defineConfig({
       url: api + '/api/jobs/options',
       env: {
         SPRING_PROFILES_ACTIVE: 'demo',
+        JOBFIT_FIXTURES: 'true',
+        JOBFIT_BOARD_FILE: '',
         SPRING_DATASOURCE_URL:
           'jdbc:h2:mem:jobfit_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1',
         SPRING_DATASOURCE_USERNAME: 'sa',

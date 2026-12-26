@@ -52,6 +52,7 @@ def isolated_app(jar: Path, output: Path):
     with tempfile.TemporaryDirectory(prefix="jobfit-qa-") as home, (output / "app.log").open("wb") as log:
         proc = subprocess.Popen([
             java, "-jar", str(jar.resolve()), "--spring.profiles.active=demo",
+            "--jobfit.fixtures=true",
             "--server.address=127.0.0.1", f"--server.port={port}",
             "--spring.config.location=classpath:/", "--spring.main.banner-mode=off",
         ], cwd=home, env=env, stdout=log, stderr=subprocess.STDOUT)

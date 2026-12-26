@@ -69,7 +69,11 @@ def preview_env() -> dict[str, str]:
 
 def start(jobs: list[Job] | Catalog, sample: bool, *, temporary: bool = False, replay: bool = False) -> int:
     web, port = (REPLAY_WEB, REPLAY_INDEX) if replay else (PREVIEW_WEB, PREVIEW_INDEX)
+    # Never persist training data into a database reused by the real board.
+    temporary = temporary or sample
     command = java_command(temporary, replay=replay)
+    if sample:
+        command.append("--jobfit.fixtures=true")
     if not (BACKEND / "target/web/jobfit.jar").is_file():
         raise ValueError("找不到打包后的程序。请在项目根目录运行 Build-JobFit.cmd。")
     with socket.socket() as probe:

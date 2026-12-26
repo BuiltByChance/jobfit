@@ -5,6 +5,8 @@ spring:
     default: demo
   flyway:
     locations: classpath:db/migration
+    placeholders:
+      fixtures: ${jobfit.fixtures:${jobfit.guided-demo:false}}
   jackson:
     deserialization:
       fail-on-unknown-properties: true

@@ -19,6 +19,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@org.springframework.test.context.jdbc.Sql(statements = "DELETE FROM job_posting WHERE is_sample = TRUE")
 class JobBoardTest extends ApiTest {
     private static final String URL = "https://careers.example.org/item/A1";
     private static final long JAVA = JobBoard.key(URL);
@@ -63,8 +64,9 @@ class JobBoardTest extends ApiTest {
                 .andExpect(jsonPath("$.items[0].match.available").value(85))
                 .andExpect(jsonPath("$.items[0].match.missing[0]").value("Go"))
                 .andExpect(jsonPath("$.items[0].job.sourceUrl").value(URL));
-        mvc.perform(get("/api/jobs").param("source", "sample")).andExpect(jsonPath("$.total").value(24));
-        mvc.perform(get("/api/jobs").param("source", "all")).andExpect(jsonPath("$.total").value(27));
+        mvc.perform(get("/api/jobs").param("source", "sample")).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/jobs/1")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/jobs").param("source", "all")).andExpect(jsonPath("$.total").value(3));
         mvc.perform(get("/api/jobs").param("source","board").param("tagged","false"))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].job.id").value(NONE));
@@ -102,12 +104,12 @@ class JobBoardTest extends ApiTest {
         var bob = newUser();
         mvc.perform(put("/api/favorites/{id}", JAVA).with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/favorites/{id}", JAVA).session(alice)).andExpect(status().isForbidden());
-        for (long id : new long[]{JAVA, JAVA, 24}) {
+        for (long id : new long[]{JAVA, JAVA, NONE}) {
             mvc.perform(put("/api/favorites/{id}", id).session(alice).with(csrf())).andExpect(status().isNoContent());
         }
         mvc.perform(get("/api/jobs").session(alice).param("saved","true")).andExpect(jsonPath("$.total").value(2));
         mvc.perform(get("/api/jobs").session(alice).param("source","board").param("saved","true"))
-                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.savedCount").value(2))
+                .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.savedCount").value(2))
                 .andExpect(jsonPath("$.items[0].job.id").value(JAVA));
         mvc.perform(get("/api/jobs").session(bob).param("saved","true")).andExpect(jsonPath("$.total").value(0));
         var progress = Map.of("stage","PLANNED","note","保留笔记","resumeTitle","对照版");
