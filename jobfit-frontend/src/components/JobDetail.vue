@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Bookmark,
   ArrowUpRight,
@@ -15,10 +15,11 @@ import {
 } from 'lucide-vue-next'
 import type { Result, Resume } from '../types'
 import { salary, months } from '../api'
-import { selectResume, resumes, options, dialog } from '../state'
+import { authRevision, selectResume, resumes, options, dialog, user } from '../state'
 import CompanyTile from './CompanyTile.vue'
 import ApplicationChecks from './ApplicationChecks.vue'
 import MatchBridge from './MatchBridge.vue'
+import ResumeComparison from './ResumeComparison.vue'
 import CompareAction from './CompareAction.vue'
 import { catalogChoice } from '../comparison'
 import TrackAction from './TrackAction.vue'
@@ -26,6 +27,14 @@ import { targetFor } from '../tracking'
 const props = defineProps<{ item: Result; resume: Resume; saving: boolean }>()
 const emit = defineEmits<{ save: []; back: [] }>()
 const job = computed(() => props.item.job)
+const comparing = ref(false)
+const alternatives = computed(() => {
+  if (!user.value || !options.value || !resumes.value.length) return []
+  return [...resumes.value, options.value.sample].filter((r) => r.id !== props.resume.id)
+})
+watch([() => job.value.id, () => props.resume.id, authRevision, user], () => {
+  comparing.value = false
+})
 const past = computed(() => {
   const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
   return !!job.value.deadline && job.value.deadline < date
@@ -99,7 +108,20 @@ const past = computed(() => {
         }}</RouterLink>
       </div>
     </div>
-    <MatchBridge :item="item" :resume="resume" @rules="dialog = 'rules'" />
+    <MatchBridge
+      :item="item"
+      :resume="resume"
+      :can-compare="!!alternatives.length && !saving"
+      @rules="dialog = 'rules'"
+      @compare="comparing = true"
+    />
+    <ResumeComparison
+      v-if="comparing && alternatives.length"
+      :job="job"
+      :base="resume"
+      :choices="alternatives"
+      @close="comparing = false"
+    />
     <ApplicationChecks :job="job" />
     <div class="section-title"><h3>岗位描述</h3></div>
     <p class="description">{{ job.description }}</p>

@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { Result, Resume } from '../types'
 import { months, salary } from '../api'
 
-type Props = { item: Result; resume: Resume; onRules: () => void }
+type Props = { item: Result; resume: Resume; onRules: () => void; onCompare?: () => void }
 
-export default function MatchPanel({ item: { job, match }, resume, onRules }: Props) {
+export default function MatchPanel({ item: { job, match }, resume, onRules, onCompare }: Props) {
   const [expanded, toggle] = useState(false)
   const city = resume.city || '不限城市'
   const detail = [
@@ -60,19 +60,26 @@ export default function MatchPanel({ item: { job, match }, resume, onRules }: Pr
         <div className="insight">
           <div className="panel-caption">
             <h3>{title}</h3>
-            <button className="link" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-              {expanded ? '收起明细' : '评分明细'}
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-                style={{ transform: expanded ? 'rotate(180deg)' : '' }}
-              >
-                <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-            </button>
+            <div className="match-actions">
+              {onCompare && (
+                <button type="button" className="link" aria-haspopup="dialog" onClick={onCompare}>
+                  对比简历
+                </button>
+              )}
+              <button className="link" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+                {expanded ? '收起明细' : '评分明细'}
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                  style={{ transform: expanded ? 'rotate(180deg)' : '' }}
+                >
+                  <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
           </div>
           <div className="skills">
             {match.covered.map((skill) => (

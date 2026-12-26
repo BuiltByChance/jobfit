@@ -47,6 +47,14 @@ export interface Match {
   covered: string[]
   missing: string[]
 }
+type ScoredVersion = Pick<Resume, 'id' | 'title'> & { match: Match }
+export interface ResumeComparison {
+  jobId: number
+  company: string
+  title: string
+  base: ScoredVersion
+  other: ScoredVersion
+}
 export type SearchHit = { term: string; field: string; text: string }
 export type Result = { job: Job; match: Match; saved: boolean; hits: SearchHit[]; relevance: number }
 export type Results = { items: Result[]; total: number; page: number; size: number; savedCount: number }

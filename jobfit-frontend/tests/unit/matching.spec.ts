@@ -5,6 +5,21 @@ import JobDetail from '../../src/components/JobDetail.vue'
 import { candidate, intern, optionsData } from './fixtures'
 import { options, resumes, selection } from '../../src/state'
 
+it('React 评分卡只在有对照版时回传对比事件，开关入口保留已展开的明细', async () => {
+  const w = mount(MatchBridge, { props: { item: intern, resume: candidate } })
+  await vi.waitFor(() => expect(w.find('button[aria-expanded]').exists()).toBe(true))
+  expect(w.find('[aria-haspopup="dialog"]').exists()).toBe(false)
+  await w.get('button[aria-expanded]').trigger('click')
+  await vi.waitFor(() => expect(w.find('.score-details').exists()).toBe(true))
+  await w.setProps({ canCompare: true })
+  await vi.waitFor(() => expect(w.find('[aria-haspopup="dialog"]').exists()).toBe(true))
+  await w.get('[aria-haspopup="dialog"]').trigger('click')
+  expect(w.emitted('compare')).toEqual([[]])
+  await w.setProps({ canCompare: false })
+  await vi.waitFor(() => expect(w.find('[aria-haspopup="dialog"]').exists()).toBe(false))
+  expect(w.find('.score-details').exists()).toBe(true)
+})
+
 it('MatchBridge 挂载 React 评分卡，明细区分不适用和 0 分，并回传查看规则事件', async () => {
   const w = mount(MatchBridge, { props: { item: intern, resume: candidate } })
   await vi.waitFor(() => expect(w.findAll('.has')).toHaveLength(2))

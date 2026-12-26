@@ -566,6 +566,15 @@ select option {
 .panel-caption .link {
   font-size: 13px;
 }
+.match-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+}
+.match-actions .link {
+  min-height: 26px;
+}
 .skills {
   display: flex;
   align-items: center;
