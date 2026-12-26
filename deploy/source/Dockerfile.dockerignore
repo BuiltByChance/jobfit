@@ -1,0 +1,22 @@
+# Only public build inputs. Do not send local imports, documents or .env files.
+**
+!jobfit-frontend/package.json
+!jobfit-frontend/pnpm-lock.yaml
+!jobfit-frontend/pnpm-workspace.yaml
+!jobfit-frontend/index.html
+!jobfit-frontend/vite.config.ts
+!jobfit-frontend/tsconfig.json
+!jobfit-frontend/public/jobfit.svg
+!jobfit-frontend/src/**/*.vue
+!jobfit-frontend/src/**/*.tsx
+!jobfit-frontend/src/**/*.ts
+!jobfit-frontend/src/**/*.css
+!jobfit-backend/pom.xml
+!jobfit-backend/src/main/java/**/*.java
+!jobfit-backend/src/main/resources/application.yml
+!jobfit-backend/src/main/resources/application-demo.yml
+!jobfit-backend/src/main/resources/application-mysql.yml
+!jobfit-backend/src/main/resources/db/migration/V*.sql
+!deploy/tour/start.sh
+!demo/tour/db/R__tour_opening.sql
+!demo/tour/练习简历.txt
