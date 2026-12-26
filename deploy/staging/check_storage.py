@@ -206,12 +206,54 @@ def sandbox(work):
     check(volume not in docker("volume", "ls", "-q").splitlines(), "测试卷已存在")
     provision(project, folder)
     try:
-        yield start, recreate, compose, mysql
+        yield start, recreate, compose, mysql, folder
     finally:
         compose("down", "--rmi", "local")
         check(docker("volume", "inspect", "-f", '{{index .Labels "jobfit.accounts"}}', volume) == project,
               "仅清理本次新建的临时测试卷")
         docker("volume", "rm", volume)
+
+
+def exercise_coach(folder, compose, client, owner, second, records):
+    """Mount a synthetic placeholder. Only GET the options endpoint. Never contact a model."""
+    uid = client.call("session")["user"]["id"]
+    check(not client.call("review/options")["available"], "未配置时不应允许模型调用")
+    db = compose("ps", "-q", "db")
+    ranker = compose("ps", "-q", "ranker")
+    fake = "fixture-only-" + secrets.token_hex(12)
+    settings = folder / "coach"
+    settings.mkdir(mode=0o700)
+    (settings / "access.env").write_text(f"JOBFIT_AI_ACCOUNT_IDS={uid}\n", encoding="ascii")
+    (settings / "key").write_text(fake, encoding="ascii")
+    if os.name == "posix":
+        # Fake key only, test host may be running rootless Docker.
+        (settings / "key").chmod(0o444)
+
+    for on in (True, False):
+        overlay = ("-f", "ai.yaml") if on else ()
+        compose(*overlay, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate",
+                "--wait", "--wait-timeout", "160", "app")
+        check(db == compose("ps", "-q", "db") and ranker == compose("ps", "-q", "ranker"),
+              "切换模型配置不能重启数据库或检索服务")
+        for service in ("app", "db", "ranker"):
+            container = compose("ps", "-q", service)
+            details = json.loads(docker("inspect", container))[0]
+            check(fake not in json.dumps(details), "模型密钥不应出现在容器配置或命令里")
+            mounts = [m for m in details["Mounts"] if m["Destination"] == "/run/secrets/coach_key"]
+            check(len(mounts) == int(on and service == "app") and all(not m["RW"] for m in mounts),
+                  "密钥只能只读挂载给启用后的应用")
+        host, port = compose("port", "app", "8080").split(":")
+        check(host == "127.0.0.1", "仅允许回环地址")
+        allowed = Client(port)
+        allowed.login(owner)
+        options = allowed.call("review/options")
+        check(options["available"] == on and options["remaining"] == (12 if on else 0),
+              "授权账号的模型状态或额度不正确")
+        check(allowed.records() == records and fake not in str(options), "已有记录发生变化或密钥泄露")
+        visitor = Client(port)
+        visitor.login(second)
+        check(not visitor.call("review/options")["available"], "未授权账号获得模型使用权")
+    print("通过  无模型调用、只读密钥挂载、单账号权限、启停后记录不变、数据库与索引服务持续运行")
 
 
 def run(work):
@@ -220,7 +262,7 @@ def run(work):
     (work / "state").mkdir()
     (work / "state").chmod(0o733)
     (work / "state/active").write_text(fixture(work, "1") + "\n", encoding="ascii")
-    with sandbox(work) as (start, recreate, compose, mysql):
+    with sandbox(work) as (start, recreate, compose, mysql, _):
         client, posting, owner, second = exercise(start("--build"), recreate)
         records = exercise_refresh(work, client, posting, recreate,
                                    lambda: compose("exec", "-T", "app", "cat", "/catalog/state/active"))
@@ -230,7 +272,7 @@ def run(work):
               and b"DROP TABLE" not in backup, "导出不完整或包含删表指令")
 
     # The old containers and volume no longer exist. Restore before Flyway starts.
-    with sandbox(work) as (start, _, compose, mysql):
+    with sandbox(work) as (start, _, compose, mysql, folder):
         compose("up", "-d", "--wait", "--wait-timeout", "200", "db")
         check(not mysql("mysql", "-BN", "-e", "SHOW TABLES").strip(), "还原目标必须是空库")
         mysql("mysql", "--binary-mode", data=backup)
@@ -241,6 +283,7 @@ def run(work):
         other.login(second)
         check(other.records() == ([], [], []), "还原后两账号的记录未隔离")
         print("通过  独立空卷、全新数据库密钥、逻辑备份还原、重新登录、历史快照和账号隔离")
+        exercise_coach(folder, compose, restored, owner, second, records)
 
 
 if __name__ == "__main__":

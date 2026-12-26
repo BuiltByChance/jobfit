@@ -1,0 +1,17 @@
+# Optional fifth overlay for the persistent staging site. API key material is never an environment variable.
+services:
+  app:
+    env_file:
+      - ${JOBFIT_STAGE_SECRETS:?Set the absolute staging secrets directory}/coach/access.env
+    environment:
+      JOBFIT_AI_ENABLED: "true"
+      JOBFIT_AI_KEY_FILE: /run/secrets/coach_key
+      JOBFIT_AI_MODEL: PLUS
+      JOBFIT_AI_PER_USER: "12"
+      JOBFIT_AI_PER_SITE: "60"
+    secrets:
+      - source: coach_key
+        target: coach_key
+secrets:
+  coach_key:
+    file: ${JOBFIT_STAGE_SECRETS:?Set the absolute staging secrets directory}/coach/key
