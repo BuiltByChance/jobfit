@@ -9,9 +9,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 class JobController {
     private final JobService service;
+    private final DiscoveryRanker ranker;
 
-    JobController(JobService service) {
+    JobController(JobService service, DiscoveryRanker ranker) {
         this.service = service;
+        this.ranker = ranker;
     }
 
     @GetMapping("/jobs/options")
@@ -21,6 +23,7 @@ class JobController {
 
     @GetMapping("/jobs")
     JobService.Page search(@Valid @ModelAttribute JobSearch filter, Principal principal) {
+        if ("bm25f".equals(filter.sort())) return ranker.search(filter, service.discovery(filter, principal));
         return service.search(filter, principal);
     }
 

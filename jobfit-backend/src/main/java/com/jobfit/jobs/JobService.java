@@ -1,6 +1,7 @@
 package com.jobfit.jobs;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jobfit.account.Accounts;
 import com.jobfit.profile.Resume;
 import com.jobfit.profile.ResumeService;
@@ -21,9 +22,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class JobService {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Result(Job job, MatchEngine.Breakdown match, boolean saved,
-                  List<KeywordSearch.Hit> hits, int relevance) {}
-    record Page(List<Result> items, int total, int page, int size, int savedCount) {}
+                  List<KeywordSearch.Hit> hits, Number relevance, List<DiscoveryRanker.Term> evidence) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Page(List<Result> items, int total, int page, int size, int savedCount,
+                DiscoveryRanker.Summary ranking) {
+        Page(List<Result> items, int total, int page, int size, int savedCount) {
+            this(items, total, page, size, savedCount, null);
+        }
+    }
     record Version(long id, String title, MatchEngine.Breakdown match) {
         static Version score(Resume resume, Job job) {
             return new Version(resume.id(), resume.title(), MatchEngine.evaluate(resume, job));
@@ -32,18 +40,22 @@ public class JobService {
     record Comparison(long jobId, String title, String company, Version base, Version other) {}
     record Facets(List<String> cities, List<String> categories) {}
     record Options(List<String> cities, List<String> categories, Resume sample, long publicCount,
-                   Map<String, Facets> bySource, List<SkillDictionary.Entry> skillDictionary) {}
+                   Map<String, Facets> bySource, List<SkillDictionary.Entry> skillDictionary,
+                   boolean bm25f) {}
 
     private final JobMapper jobs;
     private final FavoriteMapper favorites;
     private final ResumeService resumes;
     private final Accounts accounts;
+    private final DiscoveryRanker ranker;
 
-    JobService(JobMapper jobs, FavoriteMapper favorites, ResumeService resumes, Accounts accounts) {
+    JobService(JobMapper jobs, FavoriteMapper favorites, ResumeService resumes, Accounts accounts,
+               DiscoveryRanker ranker) {
         this.jobs = jobs;
         this.favorites = favorites;
         this.resumes = resumes;
         this.accounts = accounts;
+        this.ranker = ranker;
     }
 
     @Transactional(readOnly = true)
@@ -54,7 +66,7 @@ public class JobService {
         return new Options(all.cities(), all.categories(), Resume.sample(), count, Map.of(
                 "public", facets(rows, "public"),
                 "sample", facets(rows, "sample"),
-                "custom", facets(rows, "custom")), SkillDictionary.TERMS);
+                "custom", facets(rows, "custom")), SkillDictionary.TERMS, ranker.enabled());
     }
 
     private Facets facets(List<JobMapper.FilterRow> rows, String source) {
@@ -82,6 +94,27 @@ public class JobService {
         var right = resumes.find(other, principal);
         return new Comparison(job.id(), job.title(), job.company(),
                 Version.score(left, job), Version.score(right, job));
+    }
+
+    // Read both ID sets in one snapshot. Release the database connection before invoking Python.
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    DiscoveryRanker.Scope discovery(JobSearch search, Principal principal) {
+        if (Boolean.TRUE.equals(search.saved())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BM25F 仅用于岗位发现");
+        }
+        Resume resume = resumes.find(search.resumeId() == null ? 0 : search.resumeId(), principal);
+        Set<Long> ids = principal == null ? Set.of() : Set.copyOf(favorites.ids(accounts.current(principal).id()));
+        if (!ranker.enabled()) throw DiscoveryRanker.unavailable();
+        var corpus = search.sourceScope();
+        var subset = search.filter(Set.of());
+        if (search.source() == null && jobs.exists(new QueryWrapper<JobRow>().isNotNull("source_url"))) {
+            corpus.eq("is_sample", false);
+            subset.eq("is_sample", false);
+        }
+        if (jobs.selectCount(corpus) > DiscoveryRanker.MAX_JOBS) throw DiscoveryRanker.unavailable();
+        var all = jobs.selectList(corpus.orderByAsc("id")).stream().map(JobRow::view).toList();
+        var eligible = jobs.selectList(subset.select("id").orderByAsc("id")).stream().map(r -> r.id).toList();
+        return new DiscoveryRanker.Scope(all, eligible, resume, ids);
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +149,8 @@ public class JobService {
         var order = switch (search.sort() == null ? "match" : search.sort()) {
             case "newest" -> newest;
             case "salary" -> Comparator.comparingInt((Result item) -> item.job().salaryMax()).reversed().thenComparing(newest);
-            case "relevance" -> Comparator.comparingInt(Result::relevance).reversed().thenComparing(byMatch);
+            case "relevance" -> Comparator.comparingDouble((Result r) -> r.relevance().doubleValue())
+                    .reversed().thenComparing(byMatch);
             default -> byMatch;
         };
         var ranked = candidates.stream().sorted(order).skip(offset).limit(size).toList();
@@ -127,7 +161,8 @@ public class JobService {
         var job = row.view();
         var evidence = keywords == null ? new KeywordSearch.Evidence(0, List.of()) : keywords.evaluate(job);
         if (evidence == null) return null;
-        return new Result(job, MatchEngine.evaluate(resume, job), ids.contains(job.id()), evidence.hits(), evidence.weight());
+        return new Result(job, MatchEngine.evaluate(resume, job), ids.contains(job.id()),
+                evidence.hits(), evidence.weight(), null);
     }
 
     Job create(JobInput form) {

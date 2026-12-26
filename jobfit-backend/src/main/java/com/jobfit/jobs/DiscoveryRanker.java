@@ -1,0 +1,147 @@
+package com.jobfit.jobs;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobfit.profile.Qualifications;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The ranker sees the site corpus and query only. Java retains resumes, ownership and scores. */
+@Component
+final class DiscoveryRanker {
+    static final int MAX_JOBS = 2000;
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private static final Set<String> FIELDS = Set.of("职位", "公司", "技能", "要求", "职责");
+    private static final String INVALID = "请先输入技术词、公司名或至少两个连续汉字。";
+    private final HttpClient http;
+    private final ObjectMapper json;
+    private final URI endpoint;
+
+    record Scope(List<Job> jobs, List<Long> eligible, com.jobfit.profile.Resume resume, Set<Long> saved) {}
+    record Summary(String model, int corpus, int candidates, List<String> terms, List<String> unknown) {}
+    record Term(String token, @JsonProperty("document_frequency") int df, double idf,
+                Map<String, Integer> fields, @JsonProperty("adjusted_tf") double tf, double contribution) {}
+    private record Document(long id, String title, String company, String kind, List<String> skills,
+                            String duties, String requirements) {
+        static Document from(Job job) {
+            // The seed corpus uses two lines. For an unstructured posting keep the
+            // whole description in duties unless it has an explicit heading.
+            var text = job.description().replace("\r\n", "\n");
+            var parts = job.sample() ? text.split("\n", 2)
+                    : text.split("(?m)^\\s*(?:任职要求|岗位要求|任职资格|职位要求)\\s*[：:]?\\s*", 2);
+            return new Document(job.id(), job.title(), job.company(), job.jobType(), job.skills(),
+                    parts[0].strip(), parts.length == 2 ? parts[1].strip() : "");
+        }
+    }
+    private record Request(String q, List<Document> documents, List<Long> eligible, int page, int size) {}
+    private record Hit(long id, double score, List<Term> evidence) {}
+    private record Response(String model, int page, int size, int corpus, int candidates, int total,
+                            List<String> terms, List<String> unknown, List<Hit> items) {}
+
+    DiscoveryRanker(ObjectMapper json, @Value("${jobfit.ranker.url:}") String base) {
+        this.json = json;
+        if (!base.isBlank() && !base.matches("http://(?:127\\.0\\.0\\.1|ranker):[1-9][0-9]{0,4}")) {
+            throw new IllegalArgumentException("BM25F 服务只接受本机或隔离的 ranker 服务地址");
+        }
+        endpoint = base.isBlank() ? null : URI.create(base + "/v1/bm25f");
+        if (endpoint != null && endpoint.getPort() > 65535) throw new IllegalArgumentException("无效端口");
+        http = enabled() ? HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .proxy(HttpClient.Builder.NO_PROXY).followRedirects(HttpClient.Redirect.NEVER)
+                .connectTimeout(Duration.ofSeconds(2)).build() : null;
+    }
+
+    boolean enabled() { return endpoint != null; }
+
+    static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "BM25F 检索暂时不可用，请重试或切换到关键词搜索。");
+    }
+
+    JobService.Page search(JobSearch search, Scope scope) {
+        if (!enabled()) throw unavailable();
+        if (search.q() == null || search.q().isBlank()) throw Qualifications.invalid(INVALID);
+        int page = search.page() == null ? 1 : search.page();
+        int size = search.size() == null ? 8 : search.size();
+        var docs = scope.jobs().stream().map(Document::from).toList();
+        if (docs.isEmpty()) {
+            return new JobService.Page(List.of(), 0, page, size, scope.saved().size(),
+                    new Summary("bm25f", 0, 0, List.of(), List.of()));
+        }
+        var query = new Request(search.q().strip(), docs, scope.eligible(), page, size);
+        try {
+            byte[] payload = json.writeValueAsBytes(query);
+            if (payload.length > MAX_BYTES) throw unavailable();
+            var request = HttpRequest.newBuilder(endpoint)
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .header("X-JobFit-Client", "jobfit-discovery-v1")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload)).build();
+            var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() == 400) throw Qualifications.invalid(INVALID);
+            if (response.statusCode() != 200 || response.body().length > MAX_BYTES) throw unavailable();
+            return combine(query, scope, json.readValue(response.body(), Response.class));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (IOException | IllegalArgumentException ex) {
+            throw unavailable();
+        }
+    }
+
+    private JobService.Page combine(Request request, Scope scope, Response result) {
+        if (result == null || !"bm25f".equals(result.model()) || result.page() != request.page()
+                || result.size() != request.size() || result.corpus() != request.documents().size()
+                || result.candidates() != request.eligible().size() || result.total() < 0
+                || result.total() > result.candidates() || result.terms() == null || result.terms().isEmpty()
+                || result.terms().stream().anyMatch(t -> t == null || t.isBlank())
+                || result.unknown() == null || !result.terms().containsAll(result.unknown())
+                || result.items() == null || result.items().size() != Math.min(request.size(),
+                        Math.max(0, result.total() - (request.page() - 1) * request.size()))) {
+            throw unavailable();
+        }
+        var eligible = new HashSet<>(request.eligible());
+        var records = new LinkedHashMap<Long, Job>();
+        scope.jobs().forEach(j -> records.put(j.id(), j));
+        var items = new ArrayList<JobService.Result>();
+        double last = Double.POSITIVE_INFINITY;
+        for (var hit : result.items()) {
+            if (hit == null || !eligible.remove(hit.id()) || !records.containsKey(hit.id())
+                    || !Double.isFinite(hit.score()) || hit.score() <= 0 || hit.score() > last
+                    || hit.evidence() == null || hit.evidence().isEmpty()) throw unavailable();
+            last = hit.score();
+            double sum = 0;
+            var used = new HashSet<String>();
+            for (var t : hit.evidence()) {
+                if (t == null || !result.terms().contains(t.token()) || result.unknown().contains(t.token())
+                        || !used.add(t.token()) || t.df() <= 0 || t.df() > result.corpus()
+                        || !positive(t.idf()) || !positive(t.tf()) || !positive(t.contribution())
+                        || t.fields() == null || t.fields().isEmpty()
+                        || !FIELDS.containsAll(t.fields().keySet())
+                        || t.fields().values().stream().anyMatch(n -> n == null || n < 1)) throw unavailable();
+                sum += t.contribution();
+            }
+            if (Math.abs(sum - hit.score()) > 1e-8) throw unavailable();
+            var job = records.get(hit.id());
+            items.add(new JobService.Result(job, MatchEngine.evaluate(scope.resume(), job),
+                    scope.saved().contains(job.id()), List.of(), hit.score(), hit.evidence()));
+        }
+        return new JobService.Page(items, result.total(), result.page(), result.size(), scope.saved().size(),
+                new Summary(result.model(), result.corpus(), result.candidates(), result.terms(), result.unknown()));
+    }
+
+    private boolean positive(double value) { return value > 0 && Double.isFinite(value); }
+}
