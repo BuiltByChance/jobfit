@@ -1,5 +1,6 @@
 """Exercise a new, disposable MySQL staging stack. Never point at an existing site."""
 
+from contextlib import contextmanager
 import hashlib
 from datetime import datetime, timedelta, timezone
 import http.client
@@ -95,7 +96,7 @@ def exercise(port, recreate):
     job = before.call("jobs?size=1")["items"][0]["job"]
     check(job["board"] and not job["sample"], "需要精简岗位")
     before.call(f"favorites/{job['id']}", "PUT")
-    progress = dict(stage="INTERVIEW", note="保留面试笔记", resumeTitle="后端方向",
+    progress = dict(stage="INTERVIEW", note="保留面试笔记\n复习 SQL 'JOIN' 和索引", resumeTitle="后端方向",
                     appliedOn="2026-01-12", followUp="2026-01-15")
     before.call("applications", "POST", dict(postingId=job["id"], progress=progress))
     snapshot = before.records()
@@ -107,10 +108,11 @@ def exercise(port, recreate):
     check(actual["id"] == profile["id"] and actual["displayName"] == "复测同学", "账号未保留")
     check(after.records() == snapshot, "重建后简历、收藏、匹配或投递记录有变化")
     outsider = Client(after.port)
-    outsider.login(account(), create=True)
+    second = account()
+    outsider.login(second, create=True)
     check(outsider.records() == ([], [], []), "其他用户可见个人记录")
     print("通过  会话失效、重新登录、昵称、两份简历、收藏、投递日期与笔记、账号隔离")
-    return after, job
+    return after, job, owner, second
 
 
 def fixture(work, version, retired=None):
@@ -159,17 +161,14 @@ def exercise_refresh(work, client, job, recreate, read_active):
     check(restarted.call("jobs/options")["board"]["batch"] == "2" * 20, "未恢复新批次")
     check(restarted.call("jobs?q=Java&retrieval=bm25f")["ranking"]["corpus"] == 5, "索引未恢复")
     print("通过  在线换批、同次查询版本一致、登录保持、下架收藏与投递快照、重建后恢复索引")
+    return resumes, saved, progress
 
 
-def run(work):
+@contextmanager
+def sandbox(work):
     project = "jobfit-qa-" + secrets.token_hex(8)
     volume = project + "_accounts"
-    folder = work / "secrets"
-    # These two mounts live only inside the private temporary test directory.
-    (work / "files").mkdir()
-    (work / "state").mkdir()
-    (work / "state").chmod(0o733)
-    (work / "state/active").write_text(fixture(work, "1") + "\n", encoding="ascii")
+    folder = work / project
     env = dict(os.environ, JOBFIT_STAGE_PORT="0", JOBFIT_STAGE_SECRETS=str(folder),
                JOBFIT_STAGE_CATALOG=str(work))
     args = ["docker", "compose", "-p", project, "-f", "compose.yaml", "-f", "mysql.yaml", "-f", "catalog.yaml"]
@@ -190,17 +189,58 @@ def run(work):
               "应用与数据库容器必须重建")
         return port
 
+    def mysql(*command, data=b""):
+        # Never use a user-supplied project, a published port or the host's MySQL.
+        db = compose("ps", "-q", "db")
+        mounted = '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}'
+        check(db and docker("inspect", "-f", mounted, db) == volume, "数据库挂载与临时卷不符")
+        check(docker("volume", "inspect", "-f", '{{index .Labels "jobfit.accounts"}}', volume) == project,
+              "拒绝读写非本次创建的数据库")
+        script = 'export MYSQL_PWD="$(cat /run/secrets/stage_app)"; exec "$@"'
+        # Keep the SQL in memory, including on Windows. Do not log credential hashes.
+        call = [*args, "exec", "-T", "db", "sh", "-ec", script, "qa", *command,
+                "--default-character-set=utf8mb4", "-ujobfit_stage", "jobfit_stage"]
+        return subprocess.run(call, input=data, capture_output=True, check=True,
+                              timeout=60, cwd=HERE, env=env).stdout
+
     check(volume not in docker("volume", "ls", "-q").splitlines(), "测试卷已存在")
     provision(project, folder)
     try:
-        client, posting = exercise(start("--build"), recreate)
-        exercise_refresh(work, client, posting, recreate,
-                         lambda: compose("exec", "-T", "app", "cat", "/catalog/state/active"))
+        yield start, recreate, compose, mysql
     finally:
         compose("down", "--rmi", "local")
         check(docker("volume", "inspect", "-f", '{{index .Labels "jobfit.accounts"}}', volume) == project,
               "仅清理本次新建的临时测试卷")
         docker("volume", "rm", volume)
+
+
+def run(work):
+    # Only the public-format synthetic job snapshot is shared between sandboxes.
+    (work / "files").mkdir()
+    (work / "state").mkdir()
+    (work / "state").chmod(0o733)
+    (work / "state/active").write_text(fixture(work, "1") + "\n", encoding="ascii")
+    with sandbox(work) as (start, recreate, compose, mysql):
+        client, posting, owner, second = exercise(start("--build"), recreate)
+        records = exercise_refresh(work, client, posting, recreate,
+                                   lambda: compose("exec", "-T", "app", "cat", "/catalog/state/active"))
+        backup = mysql("mysqldump", "--single-transaction", "--no-tablespaces", "--set-gtid-purged=OFF",
+                       "--skip-add-drop-table", "--skip-add-locks", "--hex-blob")
+        check(b"flyway_schema_history" in backup and b"candidate_resume" in backup
+              and b"DROP TABLE" not in backup, "导出不完整或包含删表指令")
+
+    # The old containers and volume no longer exist. Restore before Flyway starts.
+    with sandbox(work) as (start, _, compose, mysql):
+        compose("up", "-d", "--wait", "--wait-timeout", "200", "db")
+        check(not mysql("mysql", "-BN", "-e", "SHOW TABLES").strip(), "还原目标必须是空库")
+        mysql("mysql", "--binary-mode", data=backup)
+        restored = Client(start("--build"))
+        check(restored.login(owner)["displayName"] == "复测同学", "还原后的昵称发生变化")
+        check(restored.records() == records, "还原后简历、历史收藏或投递记录发生变化")
+        other = Client(restored.port)
+        other.login(second)
+        check(other.records() == ([], [], []), "还原后两账号的记录未隔离")
+        print("通过  独立空卷、全新数据库密钥、逻辑备份还原、重新登录、历史快照和账号隔离")
 
 
 if __name__ == "__main__":
