@@ -29,6 +29,7 @@ class Snapshot:
             **self.details, "token": self.token(day), "today": day.isoformat(),
             "expired": bisect_left(self.deadlines, day), "stale": age >= self.details["days"],
             "canInspect": self.changes is not None,
+            "changeFilters": list(self.changes.searchable) if self.changes else [],
         }
 
 

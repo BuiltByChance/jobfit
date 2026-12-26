@@ -161,6 +161,61 @@ class LiveTests(unittest.TestCase):
                     {"reason": "最近采集中缺席"}, {"file": "/tmp/job"}]:
             self.assertEqual(self.call("/changes", {**query, **bad})[0], 400)
 
+    @patch("jobfit_ir.server.today", return_value=DAY)
+    def test_change_scope_precedes_grouping_and_applies_to_all_rankings(self, _):
+        jobs = {"A": {"apply_end": DAY.isoformat()}, "B": {"title": "新职位名"},
+                "C": {"miss_count": 1}, "D": {"cities": '["深圳"]'},
+                "E": {"recruit_type": "intern"}, "F": {"apply_end": DAY.isoformat()}}
+        key = self.store.stage(fixture(self.root, 4, jobs), DAY)
+        self.store.activate(key, 1, allow_large_removal=True)
+        meta = self.call("/meta")[1]["catalog"]
+        self.assertEqual(meta["changeFilters"], ["added", "updated"])
+        query = {"query": "Java", "snapshot": meta["token"]}
+        added = {**query, "change": "added"}
+        changed = {**query, "change": "updated"}
+        for model in ("cosine", "bm25", "bm25f"):
+            with self.subTest(model=model):
+                full = self.call("/search", {**query, "model": model})[1]
+                result = self.call("/search", {**added, "model": model})[1]
+                self.assertEqual((result["candidates"], result["matches"], result["matched_records"]),
+                                 (3, 1, 3))
+                first = result["hits"][0]
+                self.assertEqual((first["job"]["id"], first["group_size"]), ("D", 3))
+                # Filtering changes the pool, never corpus IDF or the score for the same job.
+                complete = self.call("/openings", {**query, "model": model,
+                                                   "jobId": full["hits"][0]["job"]["id"]})[1]
+                prior = next(hit for hit in complete["hits"] if hit["job"]["id"] == "D")
+                self.assertEqual(first["score"], prior["score"])
+                subset = self.call("/openings", {**added, "model": model, "jobId": "D"})[1]
+                self.assertEqual([h["job"]["id"] for h in subset["hits"]], ["D", "E", "F"])
+        self.assertEqual(self.call("/search", changed)[1]["hits"][0]["job"]["id"], "B")
+        self.assertEqual(self.call("/search", {**added, "kind": "实习"})[1]["candidates"], 1)
+        self.assertEqual(self.call("/search", {**added, "city": "杭州"})[1]["hits"], [])
+        for route in ("/compare", "/openings"):
+            self.assertEqual(self.call(route, {**added, "jobId": "B"})[0], 400)
+            self.assertEqual(self.call(route, {**changed, "jobId": "B"})[0], 200)
+        ranks = self.call("/compare", {**added, "jobId": "D"})[1]["standings"]
+        self.assertEqual([s["rank"] for s in ranks], [1, 1, 1])
+        with patch("jobfit_ir.server.today", return_value=DAY + timedelta(days=1)):
+            self.assertEqual(self.call("/search", added)[0], 409)
+            token = self.call("/meta")[1]["catalog"]["token"]
+            self.assertEqual(self.call("/search", {**added, "snapshot": token})[1]["candidates"], 2)
+
+    def test_change_scope_requires_a_known_filter_and_current_token(self):
+        initial = self.call("/meta")[1]["catalog"]
+        self.assertEqual(initial["changeFilters"], [])
+        query = {"query": "Java", "change": "added"}
+        self.assertEqual(self.call("/search", query)[0], 409)
+        self.assertEqual(self.call("/search", {**query, "snapshot": initial["token"]})[0], 400)
+        self.store.activate(self.second, 1)
+        current = self.call("/meta")[1]["catalog"]
+        self.assertEqual(current["changeFilters"], ["added"])
+        self.assertEqual(self.call("/search", {**query, "snapshot": initial["token"]})[0], 409)
+        for invalid in ("updated", "removed", "observed", 0, None, ["added"]):
+            self.assertEqual(self.call("/search", {**query, "change": invalid,
+                                                  "snapshot": current["token"]})[0], 400)
+        self.assertEqual(self.call("/search", {"query": "Java", "allowed_ids": ["A"]})[0], 400)
+
     def test_startup_modes_are_explicit(self):
         with patch("jobfit_ir.__main__.Catalog", return_value=self.store), \
                 patch("jobfit_ir.__main__.serve") as serve, \

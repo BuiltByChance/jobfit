@@ -49,6 +49,9 @@ class Changes:
                 "kind": job.kind, "url": job.url, "deadline": job.deadline, "seen": job.seen,
                 "changes": highlights, "reason": change.reason,
             }))
+        # Exits are historical records. They must never become search candidates.
+        self.searchable = {kind: frozenset(row.data["id"] for row in self.rows[kind])
+                           for kind in ("added", "updated") if self.rows[kind]}
 
     def page(self, params: dict) -> dict:
         if set(params) - {"state", "query", "page", "reason"}:

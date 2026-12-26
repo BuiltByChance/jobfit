@@ -177,7 +177,7 @@ class Index(PostingIndex):
                 inverted[token].extend((ordinal, *(c.get(token, 0) for c in counts)))
         super().__init__(inverted, lengths)
 
-    def _scope(self, query, title, city, kind, degree, not_before=None):
+    def _scope(self, query, title, city, kind, degree, not_before=None, allowed_ids=None):
         if len(query) > 500 or len(title) > 80:
             raise ValueError("查询最多 500 个字符，职位名条件最多 80 个字符")
         required = set(tokens(title))
@@ -187,7 +187,8 @@ class Index(PostingIndex):
         if not terms:
             raise ValueError("请输入技术词、公司名或至少两个连续汉字")
         candidates = {i for i, j in enumerate(self.jobs)
-                      if (not city or city in j.cities)
+                      if (allowed_ids is None or j.id in allowed_ids)
+                      and (not city or city in j.cities)
                       and (not kind or kind == j.kind)
                       and (not degree or degree == j.degree)
                       and (not not_before or not j.deadline or date.fromisoformat(j.deadline) >= not_before)
@@ -204,10 +205,11 @@ class Index(PostingIndex):
         return best
 
     def standings(self, query: str, job_id: str, *, city: str = "", kind: str = "",
-                  degree: str = "", title: str = "", not_before: date | None = None
+                  degree: str = "", title: str = "", not_before: date | None = None,
+                  allowed_ids: frozenset[str] | None = None
                   ) -> tuple[Standing, ...]:
         """Locate one job in each complete filtered result, not just the current page."""
-        terms, candidates = self._scope(query, title, city, kind, degree, not_before)
+        terms, candidates = self._scope(query, title, city, kind, degree, not_before, allowed_ids)
         i = self.ordinals.get(job_id)
         if i is None or i not in candidates:
             raise ValueError("岗位不在当前查询结果中")
@@ -229,10 +231,10 @@ class Index(PostingIndex):
     def search(self, query: str, *, model: str = "bm25f", limit: int = 5,
                city: str = "", kind: str = "", degree: str = "", collapse: bool = True,
                offset: int = 0, title: str = "", group_id: str | None = None,
-               not_before: date | None = None) -> Result:
+               not_before: date | None = None, allowed_ids: frozenset[str] | None = None) -> Result:
         if model not in MODELS or not 1 <= limit <= 100 or offset < 0:
             raise ValueError("不支持的检索模型、条数或起始位置")
-        terms, candidates = self._scope(query, title, city, kind, degree, not_before)
+        terms, candidates = self._scope(query, title, city, kind, degree, not_before, allowed_ids)
         if group_id is not None:
             anchor = self.ordinals.get(group_id)
             if not collapse or anchor not in candidates:

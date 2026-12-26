@@ -43,7 +43,7 @@ def metadata(index: Index, sample: bool) -> dict:
 
 
 def respond(index: Index, params: dict, *, route: str = "/search",
-            not_before: date | None = None) -> dict:
+            not_before: date | None = None, allowed_ids: frozenset[str] | None = None) -> dict:
     if route not in SEARCH_ROUTES:
         raise ValueError("未知检索接口")
     allowed = {"query", "title", "kind", "city", "degree"}
@@ -63,6 +63,8 @@ def respond(index: Index, params: dict, *, route: str = "/search",
         raise ValueError("请输入有效的查询词和招聘类型")
     if not_before:
         kwargs["not_before"] = not_before
+    if allowed_ids is not None:
+        kwargs["allowed_ids"] = allowed_ids
     if route != "/search":
         job_id = kwargs.pop("jobId", "")
         if not job_id.strip():
@@ -116,8 +118,9 @@ class LabServer(ThreadingHTTPServer):
         if not self.live:
             return respond(self.fixed[0], params, route=route)
         view, day = self.live.current, today()
+        allowed_ids = None
         if isinstance(params, dict):
-            if route == CHANGE_ROUTE or "snapshot" in params:
+            if route == CHANGE_ROUTE or "snapshot" in params or "change" in params:
                 if params.get("snapshot") != view.token(day):
                     return None
                 params = {key: val for key, val in params.items() if key != "snapshot"}
@@ -125,7 +128,13 @@ class LabServer(ThreadingHTTPServer):
                 if not view.changes:
                     raise ValueError("此批次没有可对照的历史明细")
                 return view.changes.page(params)
-        return respond(view.index, params, route=route, not_before=day)
+            if "change" in params:
+                kind = params.pop("change")
+                if (not isinstance(kind, str) or not view.changes
+                        or kind not in view.changes.searchable):
+                    raise ValueError("此批次没有对应的岗位变更范围")
+                allowed_ids = view.changes.searchable[kind]
+        return respond(view.index, params, route=route, not_before=day, allowed_ids=allowed_ids)
 
 
 class LabHandler(BaseHTTPRequestHandler):
