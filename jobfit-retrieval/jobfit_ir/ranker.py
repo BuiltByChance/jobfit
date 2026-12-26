@@ -1,4 +1,4 @@
-"""Private BM25F adapter for the small site database. No disk or network data loading."""
+"""Private BM25F adapter. The optional reviewed board is indexed once at startup."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .corpus import Job
 from .search import Index
@@ -36,11 +37,18 @@ def document(row: dict) -> Job:
 
 
 class Ranker:
-    """Cache only the last complete corpus. All query state stays request-local."""
+    """Keep the read-only board independent of the small mutable site catalog."""
 
-    def __init__(self):
+    def __init__(self, board: Path | None = None):
         self._index: Index | None = None
         self._lock = threading.Lock()
+        self.board = None
+        self.version = None
+        if board:
+            from .board import read_board
+            self.version, jobs = read_board(board)
+            self.board = Index(jobs)
+            self.ids = frozenset(job.id for job in jobs)
 
     def _get(self, jobs: tuple[Job, ...]) -> Index:
         with self._lock:
@@ -49,44 +57,67 @@ class Ranker:
             return self._index
 
     def rank(self, data: dict) -> dict:
+        use_board = isinstance(data, dict) and "board" in data
         if (not isinstance(data, dict) or set(data) - {"keepOrder"} !=
-                {"q", "documents", "eligible", "page", "size"}
+                {"q", "board" if use_board else "documents", "eligible", "page", "size"}
                 or not isinstance(data.get("keepOrder", False), bool)):
             raise ValueError("unexpected request")
-        rows, eligible = data["documents"], data["eligible"]
+        rows, eligible = data.get("documents"), data["eligible"]
         q, page, size = data["q"], data["page"], data["size"]
         if (not isinstance(q, str) or not 0 < len(q) <= 80
                 or type(page) is not int or not 1 <= page <= 1_000_000
                 or type(size) is not int or not 1 <= size <= 50
-                or not isinstance(rows, list) or not 0 < len(rows) <= MAX_RECORDS
-                or not isinstance(eligible, list) or len(eligible) > len(rows)
+                or not isinstance(eligible, list)
                 or not all(type(key) is int for key in eligible)):
             raise ValueError("invalid query or limits")
-        jobs = tuple(document(row) for row in rows)
+        if use_board:
+            if self.board is None or data["board"] != self.version:
+                raise BoardChanged()
+            index = self.board
+            ids = self.ids
+        else:
+            if not isinstance(rows, list) or not 0 < len(rows) <= MAX_RECORDS:
+                raise ValueError("invalid site documents")
+            jobs = tuple(document(row) for row in rows)
+            ids = frozenset(job.id for job in jobs)
+        if len(eligible) > len(ids):
+            raise ValueError("too many candidates")
         allowed = frozenset(key_for(key) for key in eligible)
-        if len(allowed) != len(eligible) or not allowed.issubset(job.id for job in jobs):
+        if len(allowed) != len(eligible) or not allowed.issubset(ids):
             raise ValueError("invalid candidates")
-        index = self._get(jobs)
+        if not use_board:
+            index = self._get(jobs)
         # Apply SQL filters before paging. Distinct database rows have their own
         # pay, location, bookmarks and applications, so never merge equal text.
         order = {key_for(key): n for n, key in enumerate(eligible)} if data.get("keepOrder") else None
         result = index.search(q, model="bm25f", collapse=False, allowed_ids=allowed, display_order=order,
                               limit=size, offset=(page - 1) * size)
+        def explain(term):
+            evidence = asdict(term)
+            if use_board:
+                names = {"要求": "方向与条件", "职责": "城市"}
+                evidence["fields"] = {names.get(k, k): v for k, v in term.fields.items()}
+            return evidence
+
         return {
             "model": result.model, "page": page, "size": size,
-            "corpus": len(rows), "candidates": result.candidates,
+            "corpus": len(index.jobs), "candidates": result.candidates,
             "total": result.matches, "terms": result.terms, "unknown": result.unknown,
             "items": [{"id": int(h.job.id), "score": h.score,
-                       "evidence": [asdict(term) for term in h.evidence]} for h in result.hits],
+                       "evidence": [explain(term) for term in h.evidence]} for h in result.hits],
         }
+
+
+class BoardChanged(Exception):
+    """Never combine a new app release with old index weights."""
 
 
 class RankServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     request_queue_size = 16
 
-    def __init__(self, port: int, *, container=False):
-        self.ranker = Ranker()
+    def __init__(self, port: int, *, container=False, board=None):
+        self.ranker = Ranker(board)
         self.capacity = threading.BoundedSemaphore(3)
         super().__init__(("0.0.0.0" if container else "127.0.0.1", port), Handler)
 
@@ -112,7 +143,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/health" or "Origin" in self.headers:
             return self.send_json(404, {})
-        self.send_json(200, {"service": CLIENT})
+        status = {"service": CLIENT}
+        if self.server.ranker.version:
+            status["board"] = self.server.ranker.version
+        self.send_json(200, status)
 
     def body_size(self):
         size = self.headers.get("Content-Length", "")
@@ -159,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {})
             result = self.server.ranker.rank(json.loads(raw))
             self.send_json(200, result)
+        except BoardChanged:
+            self.send_json(409, {})
         except (ValueError, TypeError, RecursionError):
             self.send_json(400, {})
         finally:
@@ -166,9 +202,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def local_ranker():
+def local_ranker(board=None):
     """A free loopback port owned by this launch, closed with the Java process."""
-    with RankServer(0) as server:
+    with RankServer(0, board=board) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -184,7 +220,8 @@ def main():
                         help="Listen on an isolated container network without publishing a port")
     parser.add_argument("--port", type=int, default=8767)
     args = parser.parse_args()
-    with RankServer(args.port, container=args.container) as server:
+    board = os.environ.get("JOBFIT_BOARD_FILE")
+    with RankServer(args.port, container=args.container, board=Path(board) if board else None) as server:
         print(f"JobFit BM25F ready on {server.server_address}", flush=True)
         try:
             server.serve_forever()

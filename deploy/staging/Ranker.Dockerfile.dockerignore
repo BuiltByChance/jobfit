@@ -5,3 +5,4 @@
 !jobfit-retrieval/jobfit_ir/tokens.py
 !jobfit-retrieval/jobfit_ir/search.py
 !jobfit-retrieval/jobfit_ir/ranker.py
+!jobfit-retrieval/jobfit_ir/board.py

@@ -44,6 +44,8 @@ exports/
 *.db
 *.db.gz
 *.jsonl.xz
+*.board.jsonl
+*.board.jsonl.gz
 *.db.xz
 manifest-*.json
 jobfit-retrieval/*.jsonl
