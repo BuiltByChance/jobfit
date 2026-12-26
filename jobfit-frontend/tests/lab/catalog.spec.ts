@@ -22,15 +22,16 @@ test('更新明细在窄屏和桌面均可翻页，切换批次后拒绝旧版�
     stale: false,
     refreshFailed: false,
     canInspect: true,
+    changeFilters: ['added', 'updated'],
     summary: {
-      before: 25,
+      before: 23,
       total: 19,
-      added: 0,
+      added: 2,
       removed: 6,
-      same: 19,
+      same: 16,
       observed: 0,
-      updated: 0,
-      fields: {},
+      updated: 1,
+      fields: { title: 1 },
       reasons: { 最近采集中缺席: 6 },
     },
   }
@@ -122,4 +123,21 @@ test('更新明细在窄屏和桌面均可翻页，切换批次后拒绝旧版�
   await expect(details).toBeHidden()
   await expect(page.locator('.byline')).toContainText('第 3 版')
   await expect.poll(() => calls).toEqual(['2:example-2:2026-12-21', batch.token])
+  await page.getByLabel('工作城市').selectOption('广州')
+  await page.getByLabel('检索关键词').fill('Java')
+  const search = () =>
+    page.waitForRequest((req) => req.url() === lab + '/search' && req.method() === 'POST')
+  const filtered = search()
+  await page.getByRole('button', { name: '本次新增' }).click()
+  expect((await filtered).postDataJSON()).toMatchObject({
+    city: '广州',
+    query: 'Java',
+    change: 'added',
+    snapshot: batch.token,
+  })
+  const unfiltered = search()
+  await page.getByRole('button', { name: '取消批次限制' }).click()
+  const params = (await unfiltered).postDataJSON()
+  expect(params).toMatchObject({ city: '广州', query: 'Java', snapshot: batch.token })
+  expect(params).not.toHaveProperty('change')
 })

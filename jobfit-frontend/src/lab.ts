@@ -17,6 +17,7 @@ export interface CatalogInfo {
   stale: boolean
   refreshFailed: boolean
   canInspect?: boolean
+  changeFilters?: ChangeFilter[]
   today?: string
   summary:
     | { recovery: true; total: number }
@@ -35,6 +36,7 @@ export interface CatalogInfo {
 }
 
 export type ChangeKind = 'added' | 'updated' | 'removed'
+export type ChangeFilter = Exclude<ChangeKind, 'removed'>
 type ChangeParams = { state: ChangeKind; snapshot: string; page: number; query: string; reason: string }
 export interface ChangePage {
   state: ChangeKind
@@ -67,6 +69,7 @@ export interface LabInfo {
 
 export interface Query {
   snapshot?: string
+  change?: ChangeFilter
   query: string
   title: string
   city: string
@@ -188,6 +191,15 @@ export async function loadLab() {
     throw new Error('本机检索服务版本不匹配。')
   if (info.catalog && (info.sample || !info.catalog.token || info.catalog.summary?.total !== info.total))
     throw new Error('批次与本机索引不一致，请重新连接。')
+  const filters = info.catalog?.changeFilters
+  if (
+    filters !== undefined &&
+    (!Array.isArray(filters) ||
+      filters.some((kind) => kind !== 'added' && kind !== 'updated') ||
+      new Set(filters).size !== filters.length ||
+      (filters.length && !info.catalog?.canInspect))
+  )
+    throw new Error('批次筛选范围与本机索引不一致，请重新连接。')
   return info
 }
 
@@ -264,6 +276,7 @@ export async function loadOpenings(params: Query, lead: LabHit, page: number, pa
   const jobId = lead.job.id
   const result = await request<OpeningPage>('/openings', {
     snapshot: params.snapshot,
+    change: params.change,
     query,
     title,
     city,
@@ -296,6 +309,7 @@ export async function compareJob(params: Query, jobId: string) {
   const { query, title, kind, city, degree } = params
   const result = await request<{ jobId: string; standings: Standing[] }>('/compare', {
     snapshot: params.snapshot,
+    change: params.change,
     query,
     title,
     kind,

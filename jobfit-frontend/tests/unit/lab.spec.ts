@@ -190,6 +190,51 @@ it('批次刷新保存搜索词，清除已失效的城市并将搜索和名次�
   expect(w.get('.lab-error').text()).toContain('刷新批次')
   expect(w.find('.lab-detail').exists()).toBe(false)
 })
+it('本次新增与内容变更限制搜索、翻页和排名，刷新时清除不再适用的范围', async () => {
+  const api = stub(true)
+  const batch = { ...catalog, canInspect: true, changeFilters: ['added', 'updated'] }
+  api.mockResolvedValueOnce(response({ ...meta, catalog: batch, comparison: true }))
+  const w = await render()
+  const body = () => JSON.parse(String(api.mock.calls.at(-1)![1].body))
+  const ranges = w.findAll('.lab-range button')
+  expect(ranges.map((x) => x.text())).toEqual(['全部岗位', '本次新增', '内容变更'])
+  expect(body()).not.toHaveProperty('change')
+  await w.get('[aria-label="工作城市"]').setValue('广州')
+  await ranges[1]!.trigger('click')
+  await flushPromises()
+  expect(body()).toMatchObject({ city: '广州', change: 'added', snapshot: catalog.token, page: 1 })
+  expect(w.get('.lab-results h2').text()).toContain('本次新增')
+  await w.get('[aria-label="下一页"]').trigger('click')
+  await flushPromises()
+  expect(body()).toMatchObject({ change: 'added', page: 2 })
+  await ranges[2]!.trigger('click')
+  await flushPromises()
+  expect(body()).toMatchObject({ change: 'updated', page: 1 })
+  await w.get('.compare .toggle').trigger('click')
+  await flushPromises()
+  expect(body()).toMatchObject({ change: 'updated', jobId: 'a', snapshot: catalog.token })
+  api.mockResolvedValueOnce(
+    response({
+      ...meta,
+      catalog: { ...batch, changeFilters: ['added'], token: 'next', action: 'rollback' },
+    }),
+  )
+  await w.get('.refresh').trigger('click')
+  await flushPromises()
+  expect(w.findAll('.lab-range button').map((x) => x.text())).toEqual(['全部岗位', '恢复时加入'])
+  expect(body()).not.toHaveProperty('change')
+  expect(body()).toMatchObject({ city: '广州', snapshot: 'next' })
+})
+it('不支持批次范围时隐藏按钮，拒绝无效范围和重复范围', async () => {
+  const api = stub()
+  expect((await render()).find('.lab-range').exists()).toBe(false)
+  for (const changeFilters of [['removed'], ['added', 'added'], 'updated']) {
+    api.mockResolvedValueOnce(
+      response({ ...meta, catalog: { ...catalog, canInspect: true, changeFilters } }),
+    )
+    await expect(loadLab()).rejects.toThrow('筛选范围')
+  }
+})
 it('变更明细按需加载、携带批次与原因并忽略上一组的迟到响应', async () => {
   const api = stub()
   const batch = { ...catalog, canInspect: true, today: '2026-12-22' }

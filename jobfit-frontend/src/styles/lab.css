@@ -120,6 +120,7 @@
 .lab-unknown {
   margin: -4px 0 12px;
 }
+.lab-range,
 .lab-models {
   border: 1px solid var(--line);
   padding: 3px;
@@ -127,12 +128,14 @@
   border-radius: 10px;
   background: white;
 }
+.lab-range button,
 .lab-models button {
   font-size: 13px;
   padding: 6px 14px;
   color: var(--body);
   border-radius: 7px;
 }
+.lab-range button[aria-pressed='true'],
 .lab-models button[aria-pressed='true'] {
   background: #eaf0ff;
   color: #244fc9;
@@ -439,6 +442,7 @@
   .lab-results h2 span {
     font-size: 13px;
   }
+  .lab-range button,
   .lab-models button {
     padding: 5px 9px;
   }

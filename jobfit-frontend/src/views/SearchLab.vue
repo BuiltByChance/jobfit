@@ -33,6 +33,7 @@ import {
   localDate,
   modelNames,
   originalLink,
+  type ChangeFilter,
   type LabInfo,
   type LabHit,
   type Query,
@@ -73,6 +74,11 @@ const dirty = computed(
 const models = computed(() =>
   (Object.keys(modelNames) as Model[]).filter((m) => info.value?.models?.includes(m) ?? m !== 'bm25'),
 )
+const ranges = computed(() => info.value?.catalog?.changeFilters ?? [])
+const rangeNames = computed(() => ({
+  added: info.value?.catalog?.action === 'rollback' ? '恢复时加入' : '本次新增',
+  updated: '内容变更',
+}))
 let revision = 0
 function count(n: number) {
   return n.toLocaleString('zh-CN')
@@ -96,6 +102,8 @@ async function connect() {
       applied.value = undefined
       if (!data.cities.includes(form.value.city)) form.value.city = ''
       if (!data.degrees.includes(form.value.degree)) form.value.degree = ''
+      if (form.value.change && !data.catalog?.changeFilters?.includes(form.value.change))
+        form.value.change = undefined
     }
     info.value = data
     await run()
@@ -156,6 +164,10 @@ function locate(model: Model, rank: number) {
 }
 function reset() {
   form.value = defaultQuery()
+  run()
+}
+function changeRange(change?: ChangeFilter) {
+  form.value.change = change
   run()
 }
 function fill() {
@@ -321,6 +333,21 @@ onUnmounted(() => revision++)
             <button type="button" class="plain" :disabled="busy" @click="reset">重置</button>
           </div>
           <div class="row wrap">
+            <div v-if="ranges.length" class="lab-range" role="group" aria-label="检索范围">
+              <button type="button" :disabled="busy" :aria-pressed="!form.change" @click="changeRange()">
+                全部岗位
+              </button>
+              <button
+                v-for="range in ranges"
+                :key="range"
+                type="button"
+                :disabled="busy"
+                :aria-pressed="form.change === range"
+                @click="changeRange(range)"
+              >
+                {{ rangeNames[range] }}
+              </button>
+            </div>
             <button
               v-if="selected?.skills.length"
               type="button"
@@ -346,6 +373,7 @@ onUnmounted(() => revision++)
       <div v-if="results" ref="list" class="lab-output" :aria-busy="busy">
         <div class="lab-results row wrap between">
           <h2>
+            <template v-if="applied?.change">{{ rangeNames[applied.change] }} · </template>
             {{ count(results.matches) }} 条结果
             <span
               v-if="
@@ -374,8 +402,14 @@ onUnmounted(() => revision++)
         <section v-if="!results.hits.length" class="empty-state surface">
           <div class="empty-icon"><SearchX /></div>
           <h2>没有符合条件的岗位</h2>
-          <p>试试简化关键词、去掉职位名限制或放宽城市。</p>
-          <button class="outline" @click="reset">恢复默认搜索</button>
+          <template v-if="applied?.change">
+            <p>可在全部岗位中搜索，保留关键词、城市和其他筛选条件。</p>
+            <button class="outline" :disabled="busy" @click="changeRange()">取消批次限制</button>
+          </template>
+          <template v-else>
+            <p>试试简化关键词、去掉职位名限制或放宽城市。</p>
+            <button class="outline" :disabled="busy" @click="reset">恢复默认搜索</button>
+          </template>
         </section>
         <div v-else class="lab-grid">
           <div class="lab-list">

@@ -96,11 +96,12 @@ async function render() {
   await flushPromises()
   return w
 }
-it('同组展开沿用原查询的批次编号', async () => {
+it('同组展开沿用原查询的批次编号和变更范围', async () => {
   const api = stub()
-  await loadOpenings({ ...params, snapshot: 'batch-a' }, a, 1, 2)
+  await loadOpenings({ ...params, snapshot: 'batch-a', change: 'updated' }, a, 1, 2)
   expect(JSON.parse(String(api.mock.calls[0]![1].body))).toMatchObject({
     snapshot: 'batch-a',
+    change: 'updated',
     jobId: 'a',
     page: 1,
   })
