@@ -6,10 +6,13 @@ import json
 import os
 from collections import Counter
 from dataclasses import asdict
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .corpus import load
+from .batches import Catalog, today
+from .live import LiveCatalog
 from .prepare import observation
 from .search import Index, MODELS
 
@@ -38,7 +41,8 @@ def metadata(index: Index, sample: bool) -> dict:
     }
 
 
-def respond(index: Index, params: dict, *, route: str = "/search") -> dict:
+def respond(index: Index, params: dict, *, route: str = "/search",
+            not_before: date | None = None) -> dict:
     if route not in SEARCH_ROUTES:
         raise ValueError("未知检索接口")
     allowed = {"query", "title", "kind", "city", "degree"}
@@ -56,6 +60,8 @@ def respond(index: Index, params: dict, *, route: str = "/search") -> dict:
         raise ValueError("查询条件格式有误")
     if not kwargs.get("query", "").strip() or kwargs.get("kind", "") not in ("", "实习", "校招"):
         raise ValueError("请输入有效的查询词和招聘类型")
+    if not_before:
+        kwargs["not_before"] = not_before
     if route != "/search":
         job_id = kwargs.pop("jobId", "")
         if not job_id.strip():
@@ -79,11 +85,17 @@ class LabServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR can bind over another live listener, even on loopback.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, port: int, index: Index, sample: bool):
-        if port == REPLAY_INDEX and not sample:
+    def __init__(self, port: int, index: Index | Catalog, sample: bool):
+        if port == REPLAY_INDEX and (not sample or isinstance(index, Catalog)):
             raise ValueError("回放端口仅用于虚构样本。")
-        self.index = index
-        self.info = metadata(index, sample)
+        if isinstance(index, Catalog):
+            if sample:
+                raise ValueError("日常批次不能标为虚构示例。")
+            self.live = LiveCatalog(index)
+            self.fixed = None
+        else:
+            self.live = None
+            self.fixed = index, metadata(index, sample)
         if port == PREVIEW_INDEX:
             self.origins = {PREVIEW_ORIGIN}
         elif port == REPLAY_INDEX:
@@ -91,6 +103,22 @@ class LabServer(ThreadingHTTPServer):
         else:
             self.origins = ORIGINS
         super().__init__(("127.0.0.1", port), LabHandler)
+
+    def describe(self) -> dict:
+        if not self.live:
+            return self.fixed[1]
+        view, ok = self.live.refresh()
+        details = {**view.describe(today()), "refreshFailed": not ok}
+        return {**metadata(view.index, False), "catalog": details}
+
+    def query(self, params, route):
+        if not self.live:
+            return respond(self.fixed[0], params, route=route)
+        view, day = self.live.current, today()
+        if isinstance(params, dict) and "snapshot" in params:
+            if params.pop("snapshot") != view.token(day):
+                return None
+        return respond(view.index, params, route=route, not_before=day)
 
 
 class LabHandler(BaseHTTPRequestHandler):
@@ -130,7 +158,7 @@ class LabHandler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path != "/meta":
             return self.reply(404)
-        self.reply(200, self.server.info)
+        self.reply(200, self.server.describe())
 
     def do_POST(self):
         size = self.headers.get("Content-Length", "")
@@ -153,18 +181,20 @@ class LabHandler(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             return self.reply(400, {"message": "无法读取查询参数"})
         try:
-            data = respond(self.server.index, params, route=self.path)
+            data = self.server.query(params, self.path)
+            if data is None:
+                return self.reply(409, {"message": "本机批次或日期已变化，请刷新后重新搜索"})
             self.reply(200, data)
         except ValueError:
             message = "请检查关键词、职位名和页码" if self.path == "/search" else "请重新搜索并选择岗位"
             self.reply(400, {"message": message})
 
 
-def serve(path: Path, sample: bool, port: int = 8765):
+def serve(path: Path | Catalog, sample: bool, port: int = 8765):
     print("正在本机构建索引，完成后即可在 JobFit 中检索。", flush=True)
-    index = Index(load(path))
+    index = path if isinstance(path, Catalog) else Index(load(path))
     with LabServer(port, index, sample) as server:
-        print(f"已载入 {len(index.jobs):,} 条记录，监听 127.0.0.1:{server.server_port}。", flush=True)
+        print(f"已载入 {server.describe()['total']:,} 条记录，监听 127.0.0.1:{server.server_port}。", flush=True)
         if port == 8765:
             print("启动 JobFit 后打开 http://127.0.0.1:8080/#/lab 或开发页面 "
                   "http://127.0.0.1:5173/#/lab 。按 Ctrl+C 停止检索。", flush=True)

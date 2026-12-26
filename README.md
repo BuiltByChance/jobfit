@@ -43,6 +43,7 @@
 | 显式使用 H2 演示库 | `.\Start-JobFit.cmd demo` |
 | 复现视频中的三个岗位，关闭后清空演示库 | `.\Start-JobFitTour.cmd`，打开 [18084 演示页](http://127.0.0.1:18084/) |
 | 使用已配置的 MySQL 开发库 | `.\Start-JobFit.cmd mysql` |
+| 检查真实岗位数据、预览变化和恢复历史批次 | [Manage-JobData.cmd](Manage-JobData.cmd) |
 | 在独立演示库里同时启动 Web 和本机岗位检索 | `.\Start-JobFitLab.cmd` |
 | 只用虚构样本预览多城市岗位 | `.\Start-JobFitLab.cmd demo` |
 | 更新源码后重新构建，先停止正在运行的打包版 | `.\Build-JobFit.cmd` |
@@ -130,13 +131,13 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 
 ### 在本机检索更大的岗位快照
 
-**用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览读取本机的 `data/private/tech.jsonl`。没有该文件，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。选择深圳实习，展开「投递前核对」可看到标题中的毕业届别、实习时长和出勤天数。切回广州时，这些提示随之消失。预览不会改变原始样本和评测候选。
+**用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览优先读取[已启用的日常岗位批次](docs/job-catalog.md)，其次是本机的 `data/private/tech.jsonl`。两者都没有，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。选择深圳实习，展开「投递前核对」可看到标题中的毕业届别、实习时长和出勤天数。切回广州时，这些提示随之消失。预览不会改变原始样本和评测候选。
 
 预览使用独立的 H2 数据文件 `jobfit-backend/.jobfit/lab-preview.mv.db` 和单独的会话。账号与投递记录保存在这套预览库里。它只访问本机的 18082 和 18765 端口，不复用已有索引。按 Ctrl+C 退出整个预览。更新源码后重新构建 JAR。其他系统构建完成后，在项目根目录运行 `python3 jobfit-retrieval/preview.py`，也可加 `--demo` 或 `--memory` 使用虚构岗位或临时内存库。
 
 **在日常使用的 JobFit 中检索。** 需要使用原账号和简历时，按下面的步骤分开启动。
 
-1. 启动 JobFit 后，在项目根目录双击 [Start-JobSearch.cmd](Start-JobSearch.cmd)。需要 Python 3.11+，没有额外依赖。默认读取自己的 `data/private/tech.jsonl`，文件不存在时使用虚构样本。准备方法见[本地语料说明](jobfit-retrieval/README.md)。
+1. 启动 JobFit 后，在项目根目录双击 [Start-JobSearch.cmd](Start-JobSearch.cmd)。需要 Python 3.11+，没有额外依赖。优先读取本机日常批次，其次使用固定实验文件 `data/private/tech.jsonl`，都没有时使用虚构样本。可通过 [Manage-JobData.cmd](Manage-JobData.cmd) 预览并切换批次，详见[岗位数据管理](docs/job-catalog.md)。
 2. 等终端提示“已载入”，打开 [校招与实习检索](http://127.0.0.1:8080/#/lab)。前端开发时也能使用 [5173 页面](http://127.0.0.1:5173/#/lab)。这个入口只在约定的本机地址显示。
 3. 输入关键词或点「填入当前简历技能」。确认后点击搜索，按城市、招聘类型、最低学历和职位名缩小范围。切换排序并展开「计算明细」，核对哪些词影响了排序。检索分数和简历匹配度各自独立。
 4. 在「技能对照」中，从简历和岗位两个方向查看同一组技术词。例如简历列出 JavaScript 和 Vue，岗位还提到数据结构与算法。简历中的两项在岗位均有出现，岗位正文中的四项有两项写在简历里。别名合并，词表外的简历标签另列。点一个技能可逐处回看任职要求与岗位职责中的原句，确认是否为任选项或加分项。切换简历和翻看原句都在浏览器内完成，不会重新搜索。词项数量不能判断熟练程度、录用资格或检索相关性等级。

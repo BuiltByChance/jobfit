@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
 from dataclasses import replace
 from pathlib import Path
 
+from jobfit_ir.batches import Catalog
 from jobfit_ir.corpus import Job, load
 from jobfit_ir.search import Index
 from jobfit_ir.server import LabServer, PREVIEW_INDEX, PREVIEW_WEB, REPLAY_INDEX, REPLAY_WEB
@@ -64,7 +66,7 @@ def preview_env() -> dict[str, str]:
             if not k.upper().startswith(("JOBFIT_", "SPRING_", "SERVER_"))}
 
 
-def start(jobs: list[Job], sample: bool, *, temporary: bool = False, replay: bool = False) -> int:
+def start(jobs: list[Job] | Catalog, sample: bool, *, temporary: bool = False, replay: bool = False) -> int:
     web, port = (REPLAY_WEB, REPLAY_INDEX) if replay else (PREVIEW_WEB, PREVIEW_INDEX)
     command = java_command(temporary, replay=replay)
     if not (BACKEND / "target/web/jobfit.jar").is_file():
@@ -72,13 +74,13 @@ def start(jobs: list[Job], sample: bool, *, temporary: bool = False, replay: boo
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", web))
     print("正在建立独立的本机索引…", flush=True)
-    index = Index(jobs)
+    index = jobs if isinstance(jobs, Catalog) else Index(jobs)
     with LabServer(port, index, sample) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             label = "虚构示例" if sample else "本机快照"
-            print(f"已载入 {len(jobs):,} 条{label}。", flush=True)
+            print(f"已载入 {server.describe()['total']:,} 条{label}。", flush=True)
             print("本次运行结束后清空演示库。" if temporary else
                   "仅使用独立的本机演示库 .jobfit/lab-preview。", flush=True)
             print(f"看到 Started JobFitApplication 后打开 http://127.0.0.1:{web}/#/lab", flush=True)
@@ -97,11 +99,13 @@ def main() -> int:
     parser.add_argument("--replay", action="store_true", help="在测试端口用虚构岗位和内存库自动回放")
     args = parser.parse_args()
     try:
+        if not args.demo and not args.replay and Catalog().active()[1]:
+            return start(Catalog(), False, temporary=args.memory)
         return start(*preview_jobs(args.demo or args.replay),
                      temporary=args.memory or args.replay, replay=args.replay)
     except KeyboardInterrupt:
         return 0
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"无法启动独立预览。{exc}", file=sys.stderr)
         return 1
 

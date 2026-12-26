@@ -1,9 +1,12 @@
 import argparse
 import json
+import sqlite3
 from datetime import date
 from pathlib import Path
 
 from .prepare import prepare
+from .batches import Catalog
+from .radar import DEFAULT_HOME
 from .corpus import load
 from .search import Index, MODELS, PAIRED_MODELS
 from .evaluate import evaluate
@@ -153,7 +156,10 @@ def main():
         experiment.add_argument("--json", type=Path, help="导出指标和分项得分")
         experiment.add_argument("--html", type=Path, help="生成可离线查看的排名对照和逐词得分页")
     web = commands.add_parser("serve", help="仅在本机提供只读检索接口")
-    web.add_argument("--file", type=Path, default=EXAMPLES)
+    data = web.add_mutually_exclusive_group()
+    data.add_argument("--file", type=Path, default=EXAMPLES)
+    data.add_argument("--catalog", type=Path, metavar="DIR", help="使用指定批次库的已启用数据")
+    data.add_argument("--daily", action="store_true", help="日常批次优先，未启用时使用实验文件或示例")
     web.add_argument("--port", type=int, choices=(8765, 8766), default=8765,
                      help="默认 8765，开发时可用 8766 并行验证另一个索引")
     args = parser.parse_args()
@@ -164,7 +170,14 @@ def main():
         elif args.command == "search":
             search(args)
         elif args.command == "serve":
-            serve(args.file, args.file.resolve() == EXAMPLES.resolve(), args.port)
+            if args.catalog:
+                serve(Catalog(args.catalog), False, args.port)
+            elif args.daily and Catalog().active()[1]:
+                serve(Catalog(), False, args.port)
+            else:
+                legacy = DEFAULT_HOME.parent / "tech.jsonl"
+                source = legacy if args.daily and legacy.is_file() else args.file
+                serve(source, source.resolve() == EXAMPLES.resolve(), args.port)
         elif args.command in ("study", "replay"):
             run_experiment(args)
         elif args.command == "supplement":
@@ -208,7 +221,7 @@ def main():
             if args.json:
                 args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                                      encoding="utf-8")
-    except (ValueError, KeyError, OSError) as exc:
+    except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
         parser.error(str(exc))
 
 

@@ -1,0 +1,144 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+import preview
+from jobfit_ir import live
+from jobfit_ir.__main__ import main
+from jobfit_ir.batches import Catalog
+from jobfit_ir.server import LabServer, REPLAY_INDEX
+
+if __package__:
+    from .test_batches import DAY, fixture
+else:
+    from test_batches import DAY, fixture
+
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.store = Catalog(self.root / "catalog")
+        jobs = {"A": {"apply_end": DAY.isoformat()}, "B": {}, "C": {"apply_end": DAY.isoformat()}}
+        self.first = self.store.stage(fixture(self.root, 1, jobs), DAY)
+        self.second = self.store.stage(fixture(self.root, 2, {**jobs, "D": {}}), DAY)
+        self.store.activate(self.first, 0)
+        self.server = LabServer(0, self.store, False)
+        self.worker = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
+        self.worker.start()
+        self.addCleanup(self.close)
+
+    def close(self):
+        self.server.shutdown()
+        self.worker.join(timeout=2)
+        self.server.server_close()
+
+    def call(self, path, body=None, origin="http://127.0.0.1:5173"):
+        conn = http.client.HTTPConnection(*self.server.server_address, timeout=5)
+        try:
+            conn.request("GET" if body is None else "POST", path,
+                         None if body is None else json.dumps(body),
+                         {"Origin": origin, "Content-Type": "application/json"})
+            result = conn.getresponse()
+            return result.status, json.loads(result.read() or "null")
+        finally:
+            conn.close()
+
+    def test_no_deadline_guessing_or_cross_day_joins(self):
+        with patch("jobfit_ir.server.today", return_value=DAY):
+            code, info = self.call("/meta")
+            meta = info["catalog"]
+            self.assertEqual((code, meta["expired"], meta["unknownDeadline"]), (200, 0, 1))
+            self.assertEqual((meta["stale"], meta["refreshFailed"]), (False, False))
+            self.assertNotIn("虚构技术中心", str(info))
+            params = {"query": "Java", "snapshot": meta["token"]}
+            self.assertEqual(self.call("/search", params)[1]["candidates"], 3)
+            self.assertEqual(self.call("/compare", {**params, "jobId": "A"})[0], 200)
+        with patch("jobfit_ir.server.today", return_value=DAY + timedelta(days=1)):
+            for path in ("/search", "/openings", "/compare"):
+                self.assertEqual(self.call(path, params)[0], 409)
+            meta = self.call("/meta")[1]["catalog"]
+            self.assertEqual(meta["expired"], 2)
+            params["snapshot"] = meta["token"]
+            self.assertEqual(self.call("/search", params)[1]["candidates"], 1)
+            self.assertEqual(self.call("/compare", {**params, "jobId": "A"})[0], 400)
+            self.assertEqual(self.call("/openings", {**params, "jobId": "A"})[0], 400)
+            self.assertEqual(self.call("/compare", {**params, "jobId": "B"})[0], 200)
+            self.assertEqual(self.call("/search", {**params, "not_before": "1990-01-01"})[0], 400)
+        with patch("jobfit_ir.server.today", return_value=DAY + timedelta(days=7)):
+            self.assertTrue(self.call("/meta")[1]["catalog"]["stale"])
+
+    def test_previous_index_available_while_rebuilding_and_no_mixed_pages(self):
+        building, allow = threading.Event(), threading.Event()
+        real_build = live.build
+        old = self.call("/meta")[1]["catalog"]
+        self.store.activate(self.second, 1)
+
+        def delayed(*args):
+            building.set()
+            self.assertTrue(allow.wait(5))
+            return real_build(*args)
+
+        params = {"query": "Java", "snapshot": old["token"]}
+        with patch("jobfit_ir.live.build", side_effect=delayed) as builds, ThreadPoolExecutor(2) as pool:
+            try:
+                pending = pool.submit(self.call, "/meta")
+                self.assertTrue(building.wait(3))
+                also = pool.submit(self.call, "/meta")
+                self.assertEqual(self.call("/search", params)[0], 200)
+            finally:
+                allow.set()
+            self.assertEqual(pending.result(), also.result())
+            self.assertEqual(builds.call_count, 1)
+        meta = self.call("/meta")[1]["catalog"]
+        self.assertEqual((meta["revision"], meta["summary"]["added"]), (2, 1))
+        self.assertEqual(self.call("/search", params)[0], 409)
+        self.assertEqual(self.call("/search", {**params, "snapshot": meta["token"]})[0], 200)
+        self.store.activate(self.first, 2, rollback=True)
+        restored = self.call("/meta")[1]["catalog"]
+        self.assertEqual(restored["action"], "rollback")
+        self.assertNotEqual(old["token"], restored["token"])
+        self.assertEqual(self.call("/search", params)[0], 409)
+
+    def test_error_is_local_and_last_good_index_stays_live(self):
+        self.store.activate(self.second, 1)
+        with patch("jobfit_ir.live.build", side_effect=ValueError("sensitive path")):
+            status, info = self.call("/meta")
+            self.assertEqual(status, 200)
+            self.assertTrue(info["catalog"]["refreshFailed"])
+            self.assertNotIn("sensitive", str(info))
+            self.assertEqual(info["catalog"]["id"], self.first)
+            self.assertEqual(self.call("/search", {"query": "Java"})[0], 200)
+        self.assertEqual(self.call("/meta")[1]["catalog"]["id"], self.second)
+
+    def test_unauthorized_clients_cannot_trigger_reload_or_switch(self):
+        self.store.activate(self.second, 1)
+        with patch("jobfit_ir.live.build", side_effect=AssertionError):
+            self.assertEqual(self.call("/meta", origin="https://example.org")[0], 403)
+            for path in ("/catalog", "/publish", "/rollback", "/meta"):
+                self.assertEqual(self.call(path, {"target": self.first})[0], 404)
+        self.assertEqual(self.store.active(), (2, self.second))
+        with self.assertRaises(ValueError):
+            LabServer(REPLAY_INDEX, self.store, True)
+
+    def test_startup_modes_are_explicit(self):
+        with patch("jobfit_ir.__main__.Catalog", return_value=self.store), \
+                patch("jobfit_ir.__main__.serve") as serve, \
+                patch("sys.argv", ["jobfit_ir", "serve", "--daily"]):
+            main()
+            serve.assert_called_once_with(self.store, False, 8765)
+        with patch.object(preview, "Catalog", return_value=self.store), \
+                patch.object(preview, "start") as start, patch("sys.argv", ["preview.py"]):
+            preview.main()
+            start.assert_called_once_with(self.store, False, temporary=False)
+        with patch.object(preview, "Catalog", side_effect=AssertionError), \
+                patch.object(preview, "start") as start, patch("sys.argv", ["preview.py", "--demo"]):
+            preview.main()
+            self.assertTrue(start.call_args.args[1])

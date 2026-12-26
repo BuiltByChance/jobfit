@@ -42,11 +42,11 @@ BM25 与 [BM25F 多字段检索](https://www.microsoft.com/en-us/research/wp-con
 
 ## 启动本机只读接口
 
-在项目根目录执行 `Start-JobSearch.cmd`，优先选取 `data/private/tech.jsonl`。传入 `demo` 或找不到该文件时使用演示样本。在本模块内运行 `python -m jobfit_ir serve` 也可启动演示，用 `--file` 指定自己的 JSONL。构建索引后仅监听 127.0.0.1 的 8765 端口，按 Ctrl+C 退出。
+在项目根目录执行 `Start-JobSearch.cmd`，优先读取[已启用的批次](../docs/job-catalog.md)，其次选取 `data/private/tech.jsonl`。传入 `demo` 或两者都没有时使用演示样本。在本模块内运行 `python -m jobfit_ir serve` 也可启动演示，用 `--file` 指定自己的 JSONL。构建索引后仅监听 127.0.0.1 的 8765 端口，按 Ctrl+C 退出。
 
 接口只接受来自 HTTP 本机 JobFit 页面（127.0.0.1 或 localhost 的 5173、8080 端口）的浏览器请求。按来源检查只限制浏览器读取，无法隔离本机其他进程。请仅在可信电脑使用，不要将 8765 暴露到公网或反向代理。
 
-另有[独立预览入口](../Start-JobFitLab.cmd)，可同时启动 Web 和检索服务。构建 JAR 后，在本目录运行 `python preview.py --demo` 即可验证多城市虚构样本。预览的 18765 检索接口只供 `http://127.0.0.1:18082` 页面访问，常规 8765 和开发 8766 仍使用上面的来源限制。预览用单独的 H2 库，加 `--memory` 可以退出即清空。省略 `--demo` 时优先加载已有的本机快照。
+另有[独立预览入口](../Start-JobFitLab.cmd)，可同时启动 Web 和检索服务。构建 JAR 后，在本目录运行 `python preview.py --demo` 即可验证多城市虚构样本。预览的 18765 检索接口只供 `http://127.0.0.1:18082` 页面访问，常规 8765 和开发 8766 仍使用上面的来源限制。预览用单独的 H2 库，加 `--memory` 可以退出即清空。省略 `--demo` 时优先加载已启用的批次，再尝试原来的固定快照。
 
 - GET `/meta` 返回记录数、筛选项、可用模型和是否支持名次对照。`openings: true` 表示可以按组查看原始岗位。
 - POST `/search` 接受 JSON 中的 query、title、city、kind、degree、model、page，每页 8 条。`candidates` 为筛选后的候选数，`matched_records` 为其中命中查询词的记录数，`matches` 为合并后的组数。每条结果的 `group_size` 包括列表中的代表岗位。

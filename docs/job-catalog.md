@@ -11,6 +11,14 @@
 3. 确定使用后输入 `YES`。当超过四分之一的原有岗位退出时，程序额外要求输入 `REPLACE`，建议先核对日期、观察天数和来源采集情况。这个比例是程序的防误操作设置。
 4. 需要恢复时，重新打开工具，选 `3`，选择曾经启用的批次，核对后输入 `ROLLBACK`。恢复也会增加一条切换记录。岗位的实际有效性仍需到招聘原文确认。
 
+## 切换本机检索数据
+
+[Start-JobSearch.cmd](../Start-JobSearch.cmd) 和 [Start-JobFitLab.cmd](../Start-JobFitLab.cmd) 默认读取已启用的日常批次。如果还没有启用过批次，则沿用 `data/private/tech.jsonl`，没有文件时使用示例。首次从固定文件改用批次库需要重启检索服务。显式传入 `demo` 始终使用虚构示例，课程评测与自动回放不读取日常批次。
+
+使用日常批次后，重新进入「本机检索」会检查版本。服务器只在收到本机页面的 `GET /meta` 时按需重建索引。重建期间查询仍可使用原索引，重建失败时保留原结果并返回失败标记。新版就绪后，旧版的分页、同组岗位和排名对照请求会收到 409，请刷新后重新搜索。不同版本不会拼在同一页。
+
+日常检索按北京时间过滤已过截止日的岗位，截止当天保留。日期未知的岗位仍可查，页面单列数量。检索索引统计以原批次为准，过期过滤只改变候选集。固定文件实验不做当前日期过滤。若最近一次观察已超过本批的观察窗口，请获取新批次或回到来源核对。
+
 ## 命令行
 
 在 `jobfit-retrieval` 目录下执行。每次重做实验前，可以在 `catalog` 后、子命令前加 `--home ../datasets/another-catalog` 指向独立的私有目录。
@@ -19,9 +27,10 @@
 python -m jobfit_ir.catalog status
 python -m jobfit_ir.catalog stage --latest
 python -m jobfit_ir.catalog status --json
+python -m jobfit_ir serve --daily
 ```
 
-`stage` 不改变已启用的批次。默认按北京时间今天和过去六个自然日筛选技术校招及实习。也可以离线指定[已经核验的本地文件](../jobfit-retrieval/README.md#获取一批数据)。请将后面命令里的占位符换为实际文件名、候选编号和当前修订号。
+`stage` 不改变已启用的批次。默认按北京时间今天和过去六个自然日筛选技术校招及实习。也可以离线指定[已经核验的本地文件](../jobfit-retrieval/README.md#获取一批数据)。指定目录的检索服务使用 `python -m jobfit_ir serve --catalog ../datasets/another-catalog`。请将下面的占位符换为实际文件名、候选编号和当前修订号。
 
 ```sh
 python -m jobfit_ir.catalog stage --manifest ../data/private/radar/MANIFEST_NAME --as-of 2026-12-22 --days 7
