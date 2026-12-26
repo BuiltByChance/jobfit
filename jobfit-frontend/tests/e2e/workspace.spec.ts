@@ -9,6 +9,19 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const list = (page: Page) => page.locator('.job-card')
 const details = (page: Page) => page.locator('#job-detail')
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
+async function findCloudJava(page: Page) {
+  const bm25f = button(page, 'BM25F')
+  const ranked = await bm25f.isVisible()
+  if (ranked) await expect(bm25f).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('searchbox').fill('云帆 Java')
+  await button(page, '搜索').click()
+  // Both the standalone Java application and the launcher with Python support this flow.
+  await expect(page.locator('.result-count')).toHaveText(ranked ? '9' : '1')
+  await expect(list(page)).toHaveCount(ranked ? 6 : 1)
+  await expect(details(page).locator('h2')).toHaveText('Java 后端开发工程师')
+  if (ranked) await expect(details(page).locator('.score-details')).toContainText('4.8321')
+  else await expect(details(page).locator('.search-hits')).toContainText('Java')
+}
 async function register(page: Page, account: string) {
   await button(page, '立即注册').click()
   await field(page, '账号').fill(account)
@@ -54,12 +67,7 @@ if (process.env.JOBFIT_E2E_PROXY) {
 }
 
 test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100%，原件保持不变', async ({ page }) => {
-  const findExample = async () => {
-    await page.getByRole('searchbox').fill('云帆 Java')
-    await button(page, '搜索').click()
-    await expect(list(page)).toHaveCount(1)
-    await expect(details(page).locator('h2')).toHaveText('Java 后端开发工程师')
-  }
+  const findExample = () => findCloudJava(page)
   await findExample()
   await expect(page.locator('.ring strong')).toHaveText('90%')
   await expect(page.locator('.skills .missing')).toContainText('Docker')
@@ -171,6 +179,11 @@ test('PDF、DOCX 和 TXT 本地预览，保存时仅包含本人选择的标签�
 })
 
 test('识别技能别名与复合查询，关键词命中和简历分数相互独立', async ({ page }) => {
+  const exact = button(page, '关键词全匹配')
+  if (await exact.isVisible()) {
+    await exact.click()
+    await expect(exact).toHaveAttribute('aria-pressed', 'true')
+  }
   const run = async (text: string) => {
     await page.getByRole('searchbox').fill(text)
     await button(page, '搜索').click()
@@ -348,9 +361,7 @@ test('手机上从列表到详情可往返，无横向溢出', async ({ page }) 
 })
 
 test('从岗位触发登录，记录进度、跟进和结束，删除不影响原收藏', async ({ page }) => {
-  await page.getByRole('searchbox').fill('云帆 Java')
-  await button(page, '搜索').click()
-  await expect(list(page)).toHaveCount(1)
+  await findCloudJava(page)
   await button(page, '记录进度').click()
   await button(page, '立即注册').click()
   await field(page, '账号').fill('u_' + randomUUID().slice(0, 8))
