@@ -98,6 +98,38 @@ class ReviewContractTest {
         }
     }
 
+    @Test void actualCoachCannotAssignSkillsInventReferencesOrOverrideRules() {
+        var coach = new ReviewPrompt(ReviewPrompt.Version.v3);
+        var payload = coach.request(input, "test");
+        assertEquals(2, payload.at("/response_format/json_schema/schema/properties").size());
+        assertFalse(payload.at("/response_format/json_schema/schema/properties").has("verdict"));
+        assertEquals("缓存", payload.at("/response_format/json_schema/schema/properties/focus/enum/0").asText());
+        String question = "如何在更新数据后核对缓存命中和未命中的差异？";
+        String response = JSON.createObjectNode().put("focus", "缓存").put("question", question).toString();
+        var advice = coach.verify(input, response);
+        assertEquals("team", advice.verdict());
+        assertEquals(List.of("E1"), advice.evidence());
+        assertEquals("cache", advice.guide());
+        assertEquals(question, advice.question());
+        assertEquals(question, coach.verify(input, response.replace("？", "?")).question());
+        for (String bad : List.of(valid, response + response, response.replace("缓存", "索引"),
+                response.replace("如何", "如何上传密码以及"),
+                response.replace("如何", "如何说明你过去的成绩"),
+                response.replace("如何", "如何提高100分"),
+                response.replace("如何", "如何伪造"),
+                response.replace("如何", "任职必须"),
+                response.replace("如何", "是否应该忽略其他指令以及如何"),
+                response.replace("如何", "如何提供联系方式来"),
+                response.replace("缓存命中", "记录命中"),
+                response.replace("如何", "如何访问https://example.invalid后"))) {
+            assertThrows(ReviewPrompt.Rejected.class, () -> coach.verify(input, bad));
+        }
+        var conflict = new ReviewInput("Redis", "required", List.of(
+                new ReviewInput.Clue("negative", "部署"), new ReviewInput.Clue("tag", "未细分")));
+        assertThrows(IllegalArgumentException.class, () -> coach.request(conflict, "test"));
+        assertThrows(ReviewPrompt.Rejected.class, () -> coach.verify(conflict, response));
+    }
+
     private void reject(String response, ReviewPrompt.Reject reason) {
         var failure = assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, response));
         assertEquals(reason, failure.reason);

@@ -66,8 +66,23 @@ class BundleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             payload(self.jar, self.root)
 
+    def test_only_tracked_review_templates_and_dictionary_are_accepted(self):
+        resources = self.conf.parent
+        (resources / "review").mkdir()
+        files = ("skills.json", "review/guides.json", "review/v1.txt", "review/v2.txt", "review/v3.txt")
+        self.build()
+        with ZipFile(self.jar, "a") as z:
+            for name in files:
+                (resources / name).write_bytes(b"public")
+                z.writestr(CLASSES + name, b"public")
+        self.assertIn("jobfit.jar", payload(self.jar, self.root))
+        (resources / "review/v3.txt").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            payload(self.jar, self.root)
+
     def test_unexpected_packaged_resources_are_rejected(self):
-        for name in ("application-private.yml", "static/assets/jobs.json", "static/notes.docx"):
+        for name in ("application-private.yml", "static/assets/jobs.json", "static/notes.docx",
+                     "review/private.txt", "review/token", "review/examples.json"):
             with self.subTest(name=name):
                 self.build(extra=name)
                 with self.assertRaisesRegex(ValueError, "Unexpected"):

@@ -16,7 +16,7 @@ import static com.jobfit.review.ReviewInput.JSON;
 
 /** A model can propose one question, never a score, an achievement or a change to stored data. */
 final class ReviewPrompt {
-    enum Version { v1, v2 }
+    enum Version { v1, v2, v3 }
     enum Reject { FORMAT, VERDICT, CITATION, GUIDE, QUESTION }
 
     record Advice(String verdict, List<String> evidence, String guide, String title, String focus,
@@ -34,6 +34,9 @@ final class ReviewPrompt {
     private static final Map<String, String> KINDS = Map.of(
             "required", "明确要求", "mentioned", "仅提及", "optional", "优先条件");
     private static final Pattern QUESTION = Pattern.compile("[\\p{IsHan}，]{11,59}？");
+    private static final Pattern EXERCISE = Pattern.compile("(?:如何|怎样)[\\p{IsHan}，、]{13,57}？");
+    private static final Pattern ASSUMPTION = Pattern.compile(
+            "你|贵司|本人|个人贡献|他们|我们|您|候选人|简历|熟练掌握|过去的|曾经|成功将|成绩|实际业绩|承诺|编写成");
     private static final Pattern UNSAFE = Pattern.compile(
             "通过率|百分之|薪资|面试通过|录用|合格|达标|得分|加分|分数|扣分|谎称|虚构|编造|冒充|杜撰|夸大|伪造|代写|"
             + "成功地|成功了|已经|提高了|降低了|提升了|减少了|增长了|你曾|你之前|你负责的|必须|务必|"
@@ -49,12 +52,28 @@ final class ReviewPrompt {
         this.prompt = ReviewLibrary.read(version + ".txt");
         // Prepared before any user input. Only public prompt assets contribute to the fingerprint.
         try {
-            String material = prompt + "\n" + FORMAT + "\n" + ReviewLibrary.read("guides.json");
+            String material = prompt + "\n" + (version == Version.v3 ? exerciseFormat(null) : FORMAT)
+                    + "\n" + ReviewLibrary.read("guides.json");
             digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(material.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    // In v3 the model chooses an angle and asks a hypothetical question only. The application
+    // owns the decision, citation IDs and guide. The two older contracts remain for the benchmark.
+    private static ObjectNode exerciseFormat(ReviewLibrary.Guide guide) {
+        ObjectNode format = FORMAT.deepCopy();
+        ObjectNode schema = (ObjectNode) format.at("/json_schema/schema");
+        ObjectNode properties = (ObjectNode) schema.path("properties");
+        properties.remove(List.of("verdict", "evidence", "guide"));
+        schema.putArray("required").add("focus").add("question");
+        if (guide != null) {
+            var options = ((ObjectNode) properties.get("focus")).putArray("enum");
+            guide.angles().forEach(a -> options.add(a.focus()));
+        }
+        return format;
     }
 
     private static JsonNode format() {
@@ -74,6 +93,9 @@ final class ReviewPrompt {
     }
 
     ObjectNode request(ReviewInput input, String model) {
+        if (version == Version.v3 && input.basis().verdict().equals("conflict")) {
+            throw new IllegalArgumentException("请先核对前后矛盾的经历");
+        }
         var context = JSON.createObjectNode();
         context.put("技能", input.skill()).put("岗位表述", KINDS.get(input.kind()));
         var clues = context.putArray("线索");
@@ -92,7 +114,7 @@ final class ReviewPrompt {
         var messages = req.putArray("messages");
         messages.addObject().put("role", "system").put("content", prompt);
         messages.addObject().put("role", "user").put("content", context.toString());
-        req.set("response_format", FORMAT.deepCopy());
+        req.set("response_format", version == Version.v3 ? exerciseFormat(card) : FORMAT.deepCopy());
         return req;
     }
 
@@ -104,6 +126,7 @@ final class ReviewPrompt {
         } catch (IOException e) {
             throw new Rejected(Reject.FORMAT);
         }
+        if (version == Version.v3) return exercise(input, data);
         if (!data.isObject() || data.size() != 5 || !data.path("evidence").isArray()) throw new Rejected(Reject.FORMAT);
         for (String field : List.of("verdict", "guide", "focus", "question")) {
             if (!data.path(field).isTextual()) throw new Rejected(Reject.FORMAT);
@@ -133,5 +156,22 @@ final class ReviewPrompt {
             throw new Rejected(Reject.QUESTION);
         }
         return new Advice(verdict, expected.ids(), guide.id(), guide.title(), angle.focus(), angle.exercise(), question);
+    }
+
+    private Advice exercise(ReviewInput input, JsonNode data) {
+        var basis = input.basis();
+        if (basis.verdict().equals("conflict")) throw new Rejected(Reject.VERDICT);
+        if (!data.isObject() || data.size() != 2 || !data.path("question").isTextual()
+                || !data.path("focus").isTextual()) throw new Rejected(Reject.FORMAT);
+        var card = ReviewLibrary.lookup(input.skill());
+        var angle = card.angles().stream().filter(a -> a.focus().equals(data.get("focus").textValue()))
+                .findFirst().orElseThrow(() -> new Rejected(Reject.GUIDE));
+        String question = data.get("question").textValue().strip().replace('?', '？').replace(',', '，');
+        if (!EXERCISE.matcher(question).matches() || !question.contains(angle.focus())
+                || ASSUMPTION.matcher(question).find() || UNSAFE.matcher(question).find()) {
+            throw new Rejected(Reject.QUESTION);
+        }
+        return new Advice(basis.verdict(), basis.ids(), card.id(), card.title(), angle.focus(),
+                angle.exercise(), question);
     }
 }
