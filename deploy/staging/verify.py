@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from http.cookies import SimpleCookie
 from html.parser import HTMLParser
 import json
@@ -31,7 +32,7 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-def verify(origin: str, ca: str | None = None):
+def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None):
     parsed = urlsplit(origin)
     check(parsed.scheme == "https" and parsed.hostname and not parsed.username
           and not parsed.password and not parsed.query and not parsed.fragment
@@ -69,38 +70,73 @@ def verify(origin: str, ca: str | None = None):
     session = json.loads(body)
     check(session["user"] is None and session["csrfToken"], "访客会话不符")
     options = api("jobs/options")
-    check(options["bm25f"] and options["publicCount"] == 0 and api("jobs?source=all")["total"] == 24,
-          "请核对检索服务与测试样本")
-    print("通过  独立访客会话和 24 条示例岗位")
-    query = {"source": "sample", "q": "云帆 Java", "sort": "relevance", "size": 6}
+    board = options.get("board")
+    check(options["bm25f"] and options["publicCount"] == 0 and board and board["count"] > 0,
+          "请检查排序服务和两个容器的精简文件挂载")
+    total = board["count"]
+    check((expected is None or total == expected) and (batch is None or batch == board["batch"]),
+          "线上岗位数量或批次与预期不一致")
+    check(api("jobs?source=sample")["total"] == 0 and not options["bySource"]["sample"]["cities"]
+          and api("jobs?source=all&size=1")["total"] == api("jobs?size=1")["total"] == total,
+          "检查默认岗位来源，测试站不应存在示例岗位")
+    tagged = api("jobs?source=board&tagged=true&size=1")
+    untagged = api("jobs?source=board&tagged=false&size=1")
+    check(tagged["total"] == board["tagged"] and tagged["total"] + untagged["total"] == total,
+          "技能标签计数不符")
+    if untagged["items"]:
+        check(untagged["items"][0]["match"].get("total") is None, "未识别技能的岗位不应计算百分比")
+    print(f"通过  独立访客会话，{total:,} 条真实岗位，示例 0 条，识别到技能 {tagged['total']:,} 条")
+    query = {"source": "board", "q": "Java", "sort": "relevance", "size": 6}
 
     def search(**params):
         return api("jobs?" + urlencode({**query, **params}))
 
     basic = search()
-    check(basic["total"] == 1 and not basic.get("ranking"), "关键词全匹配结果异常")
+    check(basic["total"] > 0 and not basic.get("ranking"), "关键词全匹配结果异常")
     first = search(retrieval="bm25f")
     second = search(retrieval="bm25f", page=2)
     combined = first["items"] + second["items"]
-    check(first["ranking"]["model"] == "bm25f" and first["ranking"]["corpus"] == 24
-          and first["total"] == second["total"] == len(combined) == 9
-          and len({e["job"]["id"] for e in combined}) == 9, "BM25F 结果或分页异常")
+    check(first["ranking"]["model"] == "bm25f" and first["ranking"]["corpus"] == total
+          and first["total"] == second["total"] and first["total"] > 6
+          and len({e["job"]["id"] for e in combined}) == len(combined) == min(12, first["total"]),
+          "BM25F 结果或分页异常")
     top = combined[0]
-    check(top["job"]["title"] == "Java 后端开发工程师" and top["match"]["total"] == 90
-          and math.isclose(top["relevance"], 4.832069474532115, abs_tol=1e-8), "首条相关度或匹配度异常")
+    for item in combined + untagged["items"]:
+        job = item["job"]
+        link = urlsplit(job["sourceUrl"])
+        digest = hashlib.sha256(job["sourceUrl"].encode()).digest()
+        check(link.scheme == "https" and link.hostname and not link.username and not link.password
+              and job["board"] and not job["sample"] and job["checkedOn"] and job["sourceName"] == "Job Radar"
+              and job["id"] == (1 << 52) + (int.from_bytes(digest[:7], "big") >> 4), "来源或稳定标识异常")
+        check(not {"requirements", "duties", "raw"}.intersection(job), "接口不应包含原文")
+        if job["skills"]:
+            seen = set()
+            for line in job["description"].splitlines():
+                origin_name, sep, labels = line.partition("提到　")
+                check(sep and origin_name in ("职位名称", "岗位职责", "任职要求"), "技能出处异常")
+                seen.update(labels.split("、"))
+            check(seen == set(job["skills"]), "技能与出处不符")
+        else:
+            check(job["description"] == "未识别出词表中的技能，请查看招聘原文。", "未标记岗位含未知内容")
+    same = api("jobs/" + str(top["job"]["id"]) + "/match?resumeId=0")
+    check(same["job"] == top["job"] and same["match"] == top["match"], "匹配详情与搜索结果不符")
     check(all(math.isclose(sum(t["contribution"] for t in e["evidence"]), e["relevance"])
               for e in combined), "逐词贡献之和与总分不符")
-    check(search(retrieval="bm25f", city="广州")["total"] == 4, "广州筛选异常")
+    city = search(retrieval="bm25f", city="广州")
+    check(0 < city["total"] <= first["total"] and
+          all("广州" in x["job"]["city"].split("、") for x in city["items"]), "广州筛选异常")
     ordered = search(retrieval="bm25f", sort="match", size=12)["items"]
-    check(sorted(ordered, key=lambda e: e["job"]["id"]) == sorted(combined, key=lambda e: e["job"]["id"])
-          and all(a["match"]["total"] >= b["match"]["total"] for a, b in zip(ordered, ordered[1:])),
-          "按匹配度重排异常")
-    print("通过  关键词 1 条、BM25F 9 条、广州 4 条、分页与重排、首条 4.8321 和 90% 匹配")
+    scores = [-1 if x["match"]["total"] is None else x["match"]["total"] for x in ordered]
+    check(len(scores) == len(combined) and sorted(scores, reverse=True) == scores, "按匹配度重排异常")
+    print(f"通过  Java 关键词 {basic['total']:,} 条、BM25F {first['total']:,} 条、广州 {city['total']} 条")
+    print("通过  分页、重排、技能来源、招聘链接、匹配结果与逐词得分")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="只读验证 /staging/，不注册账号或提交数据")
     parser.add_argument("origin", help="HTTPS 站点根地址，不含 /staging/")
     parser.add_argument("--ca", help="本机测试证书文件，默认使用系统证书库")
+    parser.add_argument("--expect-board", type=int, help="预期公开的岗位条数")
+    parser.add_argument("--expect-batch", help="预期的岗位批次编号")
     args = parser.parse_args()
-    verify(args.origin, args.ca)
+    verify(args.origin, args.ca, args.expect_board, args.expect_batch)

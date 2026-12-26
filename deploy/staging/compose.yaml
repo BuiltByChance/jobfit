@@ -1,4 +1,4 @@
-# Disposable staging site. No host data directories, production networks or secrets.
+# Isolated staging site. Pair with board.yaml for a read-only release of compact job data.
 name: jobfit-staging
 services:
   ranker:

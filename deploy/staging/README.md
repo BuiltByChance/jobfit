@@ -1,28 +1,45 @@
 # 在已有 HTTPS 站点下部署 BM25F 测试版
 
-[测试入口](https://119.29.135.147/staging/)使用路径 `/staging/`。在「岗位发现」输入 **云帆 Java** 即可试用，访客无需注册。本次[测试站版本 2bf8a06](https://github.com/BuiltByChance/jobfit/tree/2bf8a0663d3fa3dae67f48d7cbefa67dee41606c)与[根站版本 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)独立运行。
+[测试入口](https://119.29.135.147/staging/)使用路径 `/staging/`。访客可以搜索 **Java**、筛选广州、切换 BM25F 和关键词全匹配。进入详情可看技能出处、查看招聘原文。收藏、简历管理和投递记录需要登录。进度只保存在 JobFit，不会向招聘方提交资料。
 
 | 请求或数据 | 去向 |
 | --- | --- |
 | `/staging/` 页面、静态文件和 API | Nginx 保留前缀，转发到 `127.0.0.1:18095` 的 Spring Boot 应用 |
 | 站内 BM25F 计算 | 应用通过 Compose 内部网络调用 `ranker:8767`。浏览器只请求站内 API |
-| 测试账号、简历、收藏、投递 | 测试应用的 H2 内存库，初始只有 24 条虚构岗位。重启应用即清空练习记录 |
+| 测试账号、简历、收藏、投递 | 独立的 H2 内存库，重启应用即清空练习记录 |
+| 岗位来源 | 应用和排序服务只读挂载同一份精简快照。V7 从普通岗位表中移除旧示例 |
 | 根路径下的演示站 | 保持原来的应用和 MySQL，不连接测试网络 |
 
 请使用虚构资料和单独的练习密码。测试站使用 `JOBFIT_STAGING_SESSION`，作用域为 `/staging`，设置了 `Secure`、`HttpOnly` 和 `SameSite=Lax`。代理只向测试应用转发该 Cookie，测试版不读写根站保留的简历编号。两个路径仍在同一个浏览器源下。需要运行不受信任的代码时，应另用独立的域名和环境。
 
 ## 启动应用和排序服务
 
-准备一份从公开提交导出的独立源码目录，不要带入本机的环境文件、凭据、招聘数据或数据库。下面的命令在该版本的仓库根目录执行。主机需要 Docker、Compose 插件，以及已可用的 Nginx HTTPS 入口。
+主机需要 Docker、Compose 插件和已有的 HTTPS 入口。把[已启用的批次](../../docs/job-catalog.md)在本机转换成精简文件。需 Python 3.11+ 与 Node.js 24。先确认数据的使用范围，只上传允许公开的字段。不要上传原始招聘正文、简历、数据库、密钥或整个工作区。
 
 ```sh
-docker compose -p jobfit-staging -f deploy/staging/compose.yaml build
-docker compose -p jobfit-staging -f deploy/staging/compose.yaml up -d --no-build --wait --wait-timeout 135
-docker compose -p jobfit-staging -f deploy/staging/compose.yaml ps
-curl -fsS 'http://127.0.0.1:18095/staging/api/jobs?source=sample&retrieval=bm25f&sort=relevance&q=%E4%BA%91%E5%B8%86%20Java'
+cd jobfit-retrieval
+python -B -X utf8 -m jobfit_ir.board --output ../data/private/active.board.jsonl
 ```
 
-应看到两个服务均为 `healthy`，响应中的 `ranking.model` 为 `bm25f`，`total` 为 9。应用只映射回环端口，排序服务没有主机端口。若设置了 `JOBFIT_STAGE_PORT`，还需同步更改下文代理的上游端口和本机检查地址。不要对公网开放这两个服务的端口。
+导出时记录返回的 `sha256`、`count` 和 `batch`。把文件单独传至服务器，仅存放在源码和公开目录之外，以摘要作为文件名。以下从独立导出的公开源码根目录执行。把示例中的占位符替换为实际摘要，确保两个容器的 UID 10001 可读该文件。
+
+```sh
+digest='<sha256>'
+export JOBFIT_BOARD_PATH="/opt/jobfit-staging/data/$digest.board.jsonl"
+printf '%s  %s\n' "$digest" "$JOBFIT_BOARD_PATH" | sha256sum -c - || exit 1
+stage() {
+  docker compose -p jobfit-staging -f deploy/staging/compose.yaml -f deploy/staging/board.yaml "$@"
+}
+stage config --quiet
+stage build
+stage up -d --no-build --wait --wait-timeout 160
+stage ps
+curl -fsS 'http://127.0.0.1:18095/staging/api/jobs?source=board&retrieval=bm25f&sort=relevance&q=Java&size=1'
+```
+
+两个服务应均为 `healthy`，响应的 `ranking.model` 为 `bm25f`，`ranking.corpus` 等于导出条数。应用只映射回环端口，排序服务没有主机端口。若设置了 `JOBFIT_STAGE_PORT`，还需同步更改代理的上游端口和本机检查地址。不要对公网开放这两个服务的端口。
+
+每次换批次时使用新路径，同时重建两个容器。保留前一批文件、版本和镜像用于回退。文件缺失时 Compose 拒绝启动，索引与主站的摘要不一致时 BM25F 拒绝混用结果。岗位搜索、评分和收藏不需要原文文件。没有精简文件时，单独运行基础配置会得到空岗位库。
 
 ## 接入现有 Nginx
 
@@ -54,10 +71,10 @@ nginx -t && systemctl reload nginx
 python -B -X utf8 deploy/staging/verify.py https://119.29.135.147
 ```
 
-脚本核对静态资源、访客会话、示例数据、两种搜索方式、分页、广州筛选和按匹配度重排。还会逐条核对贡献之和，验证首条结果的相关度为 4.8321、简历匹配度为 90%。可另按[根站访客检查](../../docs/testing.md#以访客身份检查线上演示站)复核原站点。
+可追加 `--expect-board 17073` 和 `--expect-batch <批次号>` 核对指定批次。脚本检查静态资源、会话隔离、示例岗位清零、标签数量、搜索分页、广州筛选、按匹配度重排、逐词得分、链接编号和技能出处。仅请求测试站，不访问招聘方网站。另按[根站访客检查](../../docs/testing.md#以访客身份检查线上演示站)复核原站点。
 
-更新时保留上一个可用版本，核对两个 `include` 都指向预期版本。若需回到上一版，在它的源码目录启动同名测试项目并恢复对应的代理配置。若需撤下测试站，只移除这两条测试 `include`，验证 Nginx 配置、平滑重载并复核根站，再在测试版源码目录运行下面的命令。停止测试应用会清空练习记录。
+更新时保留上一个可用版本，核对两个 `include` 都指向预期版本。若需回到上一版，在它的源码目录用当时的文件路径、Compose 配置和镜像启动同名测试项目并恢复对应的代理配置。若需撤下测试站，只移除这两条测试 `include`，验证 Nginx 配置、平滑重载并复核根站，再在测试版源码目录运行下面的命令。停止测试应用会清空练习记录。
 
 ```sh
-docker compose -p jobfit-staging -f deploy/staging/compose.yaml stop
+stage stop
 ```

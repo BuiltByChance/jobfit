@@ -1,0 +1,19 @@
+# Explicit, immutable file shared by the two processes. Never add the snapshot
+# to a build context, source checkout, public asset tree or writable volume.
+x-board: &board
+  environment:
+    JOBFIT_BOARD_FILE: /run/jobfit/active.board.jsonl
+  volumes:
+    - type: bind
+      source: ${JOBFIT_BOARD_PATH:?Set JOBFIT_BOARD_PATH to a verified absolute path}
+      target: /run/jobfit/active.board.jsonl
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  app:
+    <<: *board
+  ranker:
+    <<: *board
+    mem_limit: 384m
