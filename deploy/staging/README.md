@@ -73,6 +73,28 @@ python3 -B deploy/staging/verify.py https://119.29.135.147 --persistent --auto
 3. 新批次不重启应用。链接相同的岗位沿用原编号。下架时保留原用户的历史收藏和投递快照。清理缓存时保留当前、前一版、待处理版本和最近三个导出。账号、简历、收藏和投递记录保存在外部 MySQL 卷，应用重启后需重新登录。
 4. 若发布后确认新批次有问题，先 `stage stop refresh`。核验 `state/active` 中第二个摘要对应的精简文件、元数据和 SHA-256。在没有正在写入的候选时停止 `app` 和 `ranker`，备份指针，交换两个摘要后通过同目录重命名原子替换指针，保持文件属主为 10001。只启动 `ranker` 与 `app`，复查批次和搜索结果。核清问题后再启用更新服务。整个过程不用重建数据库。
 
+## 为已有测试账号启用整份简历对照
+
+四份基础配置不启用付费模型。可选的 [ai.yaml](ai.yaml) 只向测试站应用挂载专用密钥。用户仍需在每次分析前检查并确认两份文本，详见[分析与评测说明](../../docs/ai-review.md)。
+
+1. 先确认持久化测试站已正常工作，授权对象已在测试站注册。使用专门的[阿里云百炼北京地域 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，建议限制模型和服务器出口 IP。浏览器、代码、构建参数、仓库、运行环境变量、云助手命令和命令历史中都不填写密钥。
+2. 在服务器自己的交互式终端进入已核对的发布目录。运行 `sudo python3 -B deploy/staging/prepare_ai.py`。按提示输入登录名和专用密钥。密钥输入不回显。脚本从本机 Docker 的测试库只读查找账号，拒绝同名项目中有多个数据库、非交互输入及覆盖已有设置。同一账号换密钥时加 `--rotate`。
+3. 脚本将允许的账号编号放在 `/opt/jobfit-staging/secrets/coach/access.env`，将密钥放在旁边的 `key`。父目录归 root 私有，文件仅 root 和容器应用组 10001 可读。应用通过只读挂载的 `/run/secrets/coach_key` 读取。具体挂载机制见 [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)。
+4. 在已导出两个测试站目录变量并定义上文 `stage` 函数的管理终端运行下列命令。使用相同的四份基础配置，加上第五份配置。只重建应用，已登录用户需重新登录。密钥采用文件替换，轮换后同样需要重建。
+
+~~~sh
+stage -f deploy/staging/ai.yaml config --quiet
+stage -f deploy/staging/ai.yaml up -d --no-build --no-deps --pull never --force-recreate --wait --wait-timeout 180 app
+~~~
+
+重新登录后，用已授权账号和未授权账号分别查看 `GET /staging/api/review/options`。只有前者可用。默认每个账号每天上限 12 次，全站每天 60 次，按北京时间计算。每天的首次请求会刷新当日额度。一次最多两条并发请求，同一账号不能同时发起两次。应用仅记录用量，额度不会因重建而恢复。
+
+今后升级应用需要继续加上 `-f deploy/staging/ai.yaml` 才能保持启用。需要暂停时，去掉可选配置重建应用。该步骤不会删除密钥或业务数据。密钥泄露时还需在提供方停用旧密钥。
+
+~~~sh
+stage up -d --no-build --no-deps --pull never --force-recreate --wait --wait-timeout 180 app
+~~~
+
 ## 固定岗位文件与临时检查
 
 主机需要 Docker、Compose 插件和已有的 HTTPS 入口。把[已启用的批次](../../docs/job-catalog.md)在本机转换成精简文件。需 Python 3.11+ 与 Node.js 24。先确认数据的使用范围，只上传允许公开的字段。不要上传原始招聘正文、简历、数据库、密钥或整个工作区。

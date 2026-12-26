@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 4e41bfb](https://github.com/BuiltByChance/jobfit/tree/4e41bfbae28c0acc7941223fa8e73ed944cdeb33/jobfit-frontend)的 17 个测试文件共 133 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
+2026 年 12 月 27 日复验，[前端版本 61fe9fb](https://github.com/BuiltByChance/jobfit/tree/61fe9fb9e76ae6208cc156624de37304d2f88d5b/jobfit-frontend)的 21 个测试文件共 184 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 24 | 25 | 96.00% |
-| 再计入 App 和 5 个页面 | 30 | 31 | 96.77% |
+| 组件目录内的 Vue 和 React 组件 | 28 | 29 | 96.55% |
+| 再计入 App 和 5 个页面 | 34 | 35 | 97.14% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 1,762 / 2,004，即 87.92%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,325 / 2,617，即 88.84%。
 
 ## 组件目录
 
@@ -22,7 +22,8 @@
 | [components/CompareAction.vue](../jobfit-frontend/src/components/CompareAction.vue) | [compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | 重复点击切换入选状态，选满后提示移除，不替换第一个岗位 |
 | [components/ComparisonBar.vue](../jobfit-frontend/src/components/ComparisonBar.vue) | [compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | 仅隐藏相同的基本条件，保留两列的原句、出处、日期与安全外链 |
 | [components/ComparisonSheet.vue](../jobfit-frontend/src/components/ComparisonSheet.vue) | [compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | 更换当前简历后同时更新两种技能依据，不混入任意招聘排序分 |
-| [components/HeroArt.vue](../jobfit-frontend/src/components/HeroArt.vue) | 未计入 | 装饰插图，未单独验证交互 |
+| [components/EvidenceReview.vue](../jobfit-frontend/src/components/EvidenceReview.vue) | [evidence-panel.spec.ts](../jobfit-frontend/tests/unit/evidence-panel.spec.ts) | 区分精简字段和岗位原句，支持按项切换、取消选择与清单复核 |
+| [components/HeroArt.vue](../jobfit-frontend/src/components/HeroArt.vue) | 未计入 | 缺少单独的行为断言记录 |
 | [components/JobCard.vue](../jobfit-frontend/src/components/JobCard.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 明确标示来源、收藏、匹配结果与计薪单位 |
 | [components/JobDetail.vue](../jobfit-frontend/src/components/JobDetail.vue) | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | JobDetail 仅展示可追溯外链，标明已过期，切换简历并触发收藏事件 |
 | [components/JobOpenings.vue](../jobfit-frontend/src/components/JobOpenings.vue) | [openings.spec.ts](../jobfit-frontend/tests/unit/openings.spec.ts) | 组内分页不改列表名次，回到旧页仍能选择，翻页失败只重试本页 |
@@ -34,6 +35,9 @@
 | [components/RankComparison.vue](../jobfit-frontend/src/components/RankComparison.vue) | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | 按需对照排名，复用筛选条件并定位到另一排序的相应页 |
 | [components/ResumeComparison.vue](../jobfit-frontend/src/components/ResumeComparison.vue) | [resume-comparison.spec.ts](../jobfit-frontend/tests/unit/resume-comparison.spec.ts) | 同一岗位对比两版，只读接口区分原始分差、匹配度百分点和不计分项 |
 | [components/ResumeFile.vue](../jobfit-frontend/src/components/ResumeFile.vue) | [resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | 段落按原顺序追加，关闭预览不会删除已确认的表单内容 |
+| [components/ReviewAnalysis.vue](../jobfit-frontend/src/components/ReviewAnalysis.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 确认后仅发送两份编辑后的副本，编辑会重置确认，重复点击只请求一次 |
+| [components/ReviewMaterials.vue](../jobfit-frontend/src/components/ReviewMaterials.vue) | [evidence-panel.spec.ts](../jobfit-frontend/tests/unit/evidence-panel.spec.ts) | 异步读取取消后迟到的内容不能覆盖用户编辑 |
+| [components/ReviewResults.vue](../jobfit-frontend/src/components/ReviewResults.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 引用相隔的两句并合并到草稿，保留无关段落，能从任意原句撤销整组合并 |
 | [components/SkillField.vue](../jobfit-frontend/src/components/SkillField.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 粘贴多行标签，单项输入在失去焦点时保存，中文选字不触发提交 |
 | [components/SkillSuggestions.vue](../jobfit-frontend/src/components/SkillSuggestions.vue) | [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | 本地预览与勾选不发送请求，点击加入才改动标签 |
 | [components/TourGuide.vue](../jobfit-frontend/src/components/TourGuide.vue) | [tour.spec.ts](../jobfit-frontend/tests/unit/tour.spec.ts) | 演练指南可以用原按钮展开和收起，包含选择实习岗的入口 |

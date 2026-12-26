@@ -38,12 +38,18 @@
 
 站内搜索使用当前所选来源。在本机「岗位发现」点击「本机检索」，可以带入关键词、城市和招聘类型，搜索本机保存的岗位正文。点「返回站内岗位」可回到先前的列表。公网测试站只搜索精简字段。[接口与计算方式](jobfit-backend/README.md#岗位发现的两种检索方式) · [测试站部署和复验](deploy/staging/)
 
+## 对照整份简历和目标岗位
+
+在岗位详情点「差距分析与修改建议」。浏览器可以直接按技能核对项目原句，区分本人实践、团队分工、计划和缺少证据。岗位摘要只说明技能被提及。需要核对一段具体要求时，可从招聘来源复制原文。
+
+已开通服务的账号可以再点「AI 对照整份简历」。先在本机读取、检查和编辑两份脱敏文本，每次确认后才发送。千问从不同段落定位相关证据，最多列出 5 项优先建议。你可以点回原句，在本地草稿中改写或合并。分数和账号里的原简历保持不变。服务默认关闭。[用虚构材料试一遍并了解发送范围](docs/ai-review.md)。
+
 ## 技术与验证
 
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。
-- [Spring Boot 接口](jobfit-backend/)与前端分开开发。[课程站 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)使用 [Docker Compose 与 MySQL](deploy/source/)。[测试站 4e41bfb](https://github.com/BuiltByChance/jobfit/tree/4e41bfbae28c0acc7941223fa8e73ed944cdeb33)使用 H2 和独立的 Python 排序服务。两站通过 [Nginx 提供 HTTPS 入口](deploy/ip/)。
+- [Spring Boot 接口](jobfit-backend/)与前端分开开发。[课程站 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)使用 [Docker Compose 与 MySQL](deploy/source/)。[真实岗位测试站](deploy/staging/)使用独立的 MySQL、Python 排序服务和岗位更新服务。两站通过 [Nginx 提供 HTTPS 入口](deploy/ip/)。
 - [本机岗位数据管理](docs/job-catalog.md)支持预览差异、切换批次和恢复旧版本。测试站只挂载精简字段。仓库不含真实岗位快照、招聘原文和私人数据。
-- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。当前开发版的 25 个组件中，24 个有针对性断言，占 **96.00%**。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留当时的统计。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
+- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。当前开发版的 29 个组件中，28 个有针对性断言，占 **96.55%**。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留当时的统计。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
 
 [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [部署说明](deploy/README.md)
 
