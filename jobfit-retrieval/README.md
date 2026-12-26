@@ -171,10 +171,23 @@ python -m jobfit_ir replay --features ../data/private/three-counts.json --k 3
 
 可选输入为 [Job Radar 官方发布页](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 的 v1 清单、同代 jobs.db.gz 和清单中 variants.text_stream 对应的 jd_text.rows.jsonl.xz。保留两个压缩文件的原文件名，放在同一目录。只从可信来源获取清单，文件哈希只能校验它们与清单一致。请先阅读 [数据使用说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)，确认有权使用相应内容。第三方招聘信息不随本仓库分发。
 
-将所选清单保存为 `../data/private/radar/manifest.json`，下例的日期请换成该快照的研究基准日。
+### 获取一批数据
+
+在本目录运行以下命令。第一条只检查官方发布页，第二条会在本机下载清单、岗位库和正文流。查询不使用 GitHub 登录信息。下载前请确认你可以使用相应数据。
 
 ```sh
-python -m jobfit_ir prepare ../data/private/radar/manifest.json --as-of 2026-12-22 --days 7 --out ../data/private/tech.jsonl
+python -m jobfit_ir.radar
+python -m jobfit_ir.radar --download
+```
+
+下载器按清单的发布时间选择已上传的最新批次，核对清单文件名中的摘要、正文流对应的源库、两个压缩文件的长度与 SHA-256。下载过程中断时重新执行即可，已通过校验的文件会复用。默认目录为 `../data/private/job-catalog/downloads/`，两个文件均验证成功才写入批次清单。下载不更换正在使用的岗位，也不写入应用数据库。
+
+### 重现实验用的固定语料
+
+已取得一份本地清单时，可直接使用原文件路径。下例假定清单保存为 `../data/private/radar/manifest.json`，日期请换成研究基准日。使用新的输出文件，避免覆盖人工评测所用的语料。
+
+```sh
+python -m jobfit_ir prepare ../data/private/radar/manifest.json --as-of 2026-12-22 --days 7 --out ../data/private/tech-2026-12-22.jsonl
 ```
 
 导入命令打印各环节计数。成功后原子替换指定 JSONL 文件，建议不同批次使用不同文件名。所有真实输入和输出请保存在已忽略的 `data/private/` 或 `datasets/` 目录。
