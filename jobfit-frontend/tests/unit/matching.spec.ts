@@ -44,6 +44,35 @@ it('没有技能证据时保留原文与条件说明，不给出百分比或全�
   expect(w.find('.job-source').exists()).toBe(false)
 })
 
+it('切换岗位时，标题、原文链接和评分卡在同一次页面更新中切换', async () => {
+  const first = { ...intern, job: { ...intern.job, board: true, id: 2 ** 52 + 3 } }
+  const w = mount(JobDetail, {
+    props: { item: first, resume: candidate, saving: false },
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
+  await vi.waitFor(() => expect(w.get('.ring strong').text()).toBe('76%'))
+  const next = {
+    ...intern,
+    job: {
+      ...first.job,
+      id: 2 ** 52 + 4,
+      title: '应用开发实习生',
+      skills: ['Java'],
+      sourceUrl: 'https://example.org/jobs/4',
+    },
+    match: { ...intern.match, total: 100, skills: 60, covered: ['Java'], missing: [] },
+  }
+  // Wait only for Vue's patch. Waiting for a second render would hide a stale score.
+  await w.setProps({ item: next })
+  expect(w.get('h2').text()).toBe(next.job.title)
+  expect(w.get('a.job-source').attributes('href')).toBe(next.job.sourceUrl)
+  expect(w.get('.ring strong').text()).toBe('100%')
+  expect(w.find('.missing').exists()).toBe(false)
+  await w.setProps({ item: first })
+  expect(w.get('.ring strong').text()).toBe('76%')
+  expect(w.get('.missing').text()).toContain('SQL')
+})
+
 it('React 评分卡只在有对照版时回传对比事件，开关入口保留已展开的明细', async () => {
   const w = mount(MatchBridge, { props: { item: intern, resume: candidate } })
   await vi.waitFor(() => expect(w.find('button[aria-expanded]').exists()).toBe(true))
