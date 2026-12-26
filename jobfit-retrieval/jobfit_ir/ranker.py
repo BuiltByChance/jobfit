@@ -1,0 +1,168 @@
+"""Private BM25F adapter for the small site database. No disk or network data loading."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import threading
+from contextlib import contextmanager
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .corpus import Job
+from .search import Index
+
+MAX_BYTES = 4 * 1024 * 1024
+MAX_RECORDS = 2000
+CLIENT = "jobfit-discovery-v1"
+
+
+def key_for(value: int) -> str:
+    # The research index breaks ties by lexical ID. Preserve numeric database order.
+    return f"{value:019d}"
+
+
+def document(row: dict) -> Job:
+    if not isinstance(row, dict) or set(row) != {
+            "id", "title", "company", "kind", "skills", "duties", "requirements"}:
+        raise ValueError("unexpected document")
+    key = row["id"]
+    if type(key) is not int or not 0 < key < 2**63 or not isinstance(row["skills"], list):
+        raise ValueError("invalid job id or skills")
+    return Job(key_for(key), row["title"], row["company"], row["kind"], (), row["duties"],
+               row["requirements"], tuple(row["skills"]))
+
+
+class Ranker:
+    """Cache only the last complete corpus. All query state stays request-local."""
+
+    def __init__(self):
+        self._index: Index | None = None
+        self._lock = threading.Lock()
+
+    def _get(self, jobs: tuple[Job, ...]) -> Index:
+        with self._lock:
+            if self._index is None or self._index.jobs != jobs:
+                self._index = Index(jobs)
+            return self._index
+
+    def rank(self, data: dict) -> dict:
+        if not isinstance(data, dict) or set(data) != {"q", "documents", "eligible", "page", "size"}:
+            raise ValueError("unexpected request")
+        rows, eligible = data["documents"], data["eligible"]
+        q, page, size = data["q"], data["page"], data["size"]
+        if (not isinstance(q, str) or not 0 < len(q) <= 80
+                or type(page) is not int or not 1 <= page <= 1_000_000
+                or type(size) is not int or not 1 <= size <= 50
+                or not isinstance(rows, list) or not 0 < len(rows) <= MAX_RECORDS
+                or not isinstance(eligible, list) or len(eligible) > len(rows)
+                or not all(type(key) is int for key in eligible)):
+            raise ValueError("invalid query or limits")
+        jobs = tuple(document(row) for row in rows)
+        allowed = frozenset(key_for(key) for key in eligible)
+        if len(allowed) != len(eligible) or not allowed.issubset(job.id for job in jobs):
+            raise ValueError("invalid candidates")
+        index = self._get(jobs)
+        # Apply SQL filters before paging. Distinct database rows have their own
+        # pay, location, bookmarks and applications, so never merge equal text.
+        result = index.search(q, model="bm25f", collapse=False, allowed_ids=allowed,
+                              limit=size, offset=(page - 1) * size)
+        return {
+            "model": result.model, "page": page, "size": size,
+            "corpus": len(rows), "candidates": result.candidates,
+            "total": result.matches, "terms": result.terms, "unknown": result.unknown,
+            "items": [{"id": int(h.job.id), "score": h.score,
+                       "evidence": [asdict(term) for term in h.evidence]} for h in result.hits],
+        }
+
+
+class RankServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+    request_queue_size = 16
+
+    def __init__(self, port: int, *, container=False):
+        self.ranker = Ranker()
+        self.capacity = threading.BoundedSemaphore(3)
+        super().__init__(("0.0.0.0" if container else "127.0.0.1", port), Handler)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: RankServer
+    timeout = 4
+
+    def log_message(self, *args):
+        pass
+
+    def send_json(self, status, data):
+        content = json.dumps(data, ensure_ascii=False, allow_nan=False,
+                             separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def do_GET(self):
+        if self.path != "/health" or "Origin" in self.headers:
+            return self.send_json(404, {})
+        self.send_json(200, {"service": CLIENT})
+
+    def do_POST(self):
+        if self.path != "/v1/bm25f":
+            return self.send_json(404, {})
+        if ("Origin" in self.headers or "Cookie" in self.headers
+                or self.headers.get("X-JobFit-Client") != CLIENT):
+            return self.send_json(403, {})
+        if self.headers.get_content_type() != "application/json":
+            return self.send_json(415, {})
+        size = self.headers.get("Content-Length", "")
+        if (len(self.headers.get_all("Content-Length", [])) != 1 or "Transfer-Encoding" in self.headers
+                or len(size) > 8 or not size.isascii() or not size.isdecimal()
+                or not 0 < int(size) <= MAX_BYTES):
+            return self.send_json(413, {})
+        if not self.server.capacity.acquire(blocking=False):
+            return self.send_json(503, {})
+        try:
+            raw = self.rfile.read(int(size))
+            if len(raw) != int(size):
+                return self.send_json(400, {})
+            result = self.server.ranker.rank(json.loads(raw))
+            self.send_json(200, result)
+        except (ValueError, TypeError, RecursionError):
+            self.send_json(400, {})
+        finally:
+            self.server.capacity.release()
+
+
+@contextmanager
+def local_ranker():
+    """A free loopback port owned by this launch, closed with the Java process."""
+    with RankServer(0) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Internal JobFit BM25F ranker")
+    parser.add_argument("--container", action="store_true",
+                        help="Listen on an isolated container network without publishing a port")
+    parser.add_argument("--port", type=int, default=8767)
+    args = parser.parse_args()
+    with RankServer(args.port, container=args.container) as server:
+        print(f"JobFit BM25F ready on {server.server_address}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
