@@ -68,7 +68,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-在 [969b936](https://github.com/BuiltByChance/jobfit/tree/969b93648cc2bd188fbe214303e249e1a71061a5) 上复测，107 项 Vitest 用例通过。`src/components` 下 22 个组件中，21 个有针对性断言，占 95.45%。装饰插图 HeroArt 只参与渲染。加上 App 和 5 个页面后为 27/28，占 96.43%。同期 V8 行覆盖率为 1,474/1,684，即 87.52%。
+在 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d) 的源码快照上复测，17 个测试文件中的 121 项 Vitest 用例全部通过。`src/components` 下 23 个组件中，22 个有针对性断言，占 95.65%。装饰插图 HeroArt 只参与渲染。加上 App 和 5 个页面后为 28/29，占 96.55%。同期 V8 行覆盖率为 1,557/1,771，即 87.91%。
 
 ## 浏览器端到端测试
 
@@ -110,9 +110,17 @@ macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使�
 
 [演示场景](../jobfit-frontend/tests/tour/tour.spec.ts)会检查页面和登录框的临时数据提醒，注册临时账号，给三个虚构岗位做对比，核对实习岗的 82% 和出勤原句。读取仓库里的练习简历时检查写请求，确认只在保存时发送简历字段。随后切换两版简历，给 C 栏建一条待投递计划，刷新页面复核记录与对比栏，并确认没有在浏览器长期保存简历编号。
 
-另一条演练用例在 320、390、768、1280 像素宽度下展开步骤，在页面内生成练习账号、读取虚构简历。它核对填充时没有写请求，确认后才注册或保存，随后在收藏中切换简历并复核 100% 和 90% 两个结果。
+页面内演练在 320、390、768、1280 像素宽度下展开步骤，生成练习账号、读取虚构简历。只有确认后才会注册或保存。在收藏中固定一个岗位，先后用两版简历作为对照，分差应为正负 10 个百分点，差异技能均为 Docker。另查 320 像素下的表格宽度、按 Esc 关闭时的焦点位置，以及当前简历是否保持不变。
+
+退出登录用例先写入一个模拟日常会话的标记，再注册并退出演练账号。检查响应仅清除配置的演练 Cookie，确认日常标记仍在，且退出后读取个人简历返回 401。
 
 Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练时仍双击 `Start-JobFitTour.cmd`。其他系统在后端目录运行 `mvn -Pweb,tour clean package` 前需先构建前端。测试配置会用同一份 H2 内存库配置和虚构实习岗启动 Java 服务，结束时退出。首次使用 Playwright 的非 Windows 环境可在前端目录执行 `pnpm exec playwright install chromium`。
+
+### Linux 演示包怎么核对
+
+在根目录执行 `python -m unittest discover -s deploy/tour -v`，再按 [Linux 演示指南](../deploy/tour/) 生成并解压发布包。先运行 `sha256sum -c SHA256SUMS`，然后启动应用，核对健康检查、24 条示例岗、1 条自建实习岗和 0 条外部导入岗位。请在 HTTPS 入口检查登录和两版简历的对比。
+
+本机以 1 核、512 MiB 限制应用容器，另用 Caddy 和临时证书提供回环 HTTPS。将三条演练用例的入口和 Cookie 名切到该环境后均通过。一次演练中应用容器的内存峰值约 211 MiB，不含代理、主机系统或外部数据库。该数字只反映这次操作，无法推算并发容量。
 
 ### 演示暂停后能否继续
 

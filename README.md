@@ -4,11 +4,11 @@
 
 ![演示库中的虚构岗位与技能匹配结果](docs/sample-workspace.png)
 
-[前端设计与验证 · 21 页 PDF](docs/frontend-design.pdf) · [两分钟功能演示](docs/jobfit-tour.mp4) · [跟着视频操作](demo/tour/) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt)
+[前端设计与验证 · 23 页 PDF](docs/frontend-design.pdf) · [两分钟功能演示](docs/jobfit-tour.mp4) · [跟着视频操作](demo/tour/) · [简体中文字幕](docs/jobfit-tour.zh-CN.srt)
 
-文档用三个虚构岗位说明 Vue 如何嵌入 React 评分卡、两种薪资单位怎样参与计分，以及如何复现组件和浏览器测试。文中的源码链接固定到演示版本 `3d076ce`。
+文档用三个虚构岗位说明 Vue 如何嵌入 React 评分卡、两种薪资单位怎样参与计分，以及同一岗位为何给两版简历打出 100% 和 90%。第 18 至 22 页给出测试依据和运行步骤。源码链接固定到[演示版本 2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。
 
-**运行范围**　项目已经在本机验证 Web JAR、MySQL 和两套 HTTPS 反向代理配置。尚未配置对外运行的服务器与域名，目前没有公网访问地址。可先按下方步骤本地运行，实际发布需要按[服务器部署说明](deploy/README.md)配置独立数据库、域名和正式证书。
+**运行范围**　服务器和域名尚未选定，目前没有公网访问地址。已在本机验证 Web JAR、独立 MySQL 测试库、Linux 容器以及 Nginx 和 Caddy 的 HTTPS 入口。短期展示可用 [Linux 临时演示包](deploy/tour/)，重启后清空记录。需要保留数据时，请按 [MySQL 部署指南](deploy/README.md) 配置独立数据库和 HTTPS。
 
 第一次尝试可以搜索 `云帆 Java`，对比示例简历和副本的分数。[匹配演示](#试一次可复现的匹配) · [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [测试与复现](docs/testing.md)
 
