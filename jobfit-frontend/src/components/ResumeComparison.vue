@@ -59,8 +59,11 @@ const detail = computed(() => {
   const { base, other } = result.value
   const a = base.match
   const b = other.match
-  const delta = b.total - a.total
+  const delta = b.total === null || a.total === null ? null : b.total - a.total
   const skipped = []
+  if (a.skills === null) skipped.push('未识别到技能标签')
+  if (a.city === null) skipped.push('城市未注明')
+  if (a.education === null) skipped.push('学历未注明')
   if (a.experience === null) skipped.push('岗位未注明经验月数')
   if (a.salary === null)
     skipped.push(props.job.salaryUnit === 'DAY' ? '日薪不与期望月薪比较' : salary(props.job))
@@ -70,9 +73,11 @@ const detail = computed(() => {
       { label: '对照版', version: other },
     ],
     summary:
-      delta === 0
-        ? '两版匹配度相同'
-        : '对照版' + (delta > 0 ? '高 ' : '低 ') + Math.abs(delta) + ' 个百分点',
+      delta === null
+        ? '技能信息不足，暂不计算匹配度'
+        : delta === 0
+          ? '两版匹配度相同'
+          : '对照版' + (delta > 0 ? '高 ' : '低 ') + Math.abs(delta) + ' 个百分点',
     gained: b.covered.filter((s) => !a.covered.includes(s)),
     lost: a.covered.filter((s) => !b.covered.includes(s)),
     skipped: skipped.join('，'),
@@ -114,7 +119,7 @@ const detail = computed(() => {
           <div v-for="{ label, version } in detail.versions" :key="version.id" class="version">
             <span>{{ label }}{{ version.id === 0 ? ' · 示例' : '' }}</span>
             <b>{{ version.title }}</b>
-            <strong>{{ version.match.total }}%</strong>
+            <strong>{{ version.match.total === null ? '暂不评分' : version.match.total + '%' }}</strong>
           </div>
         </div>
         <div class="changes">
@@ -145,9 +150,7 @@ const detail = computed(() => {
         </table>
         <p class="explain">
           {{ detail.skipped ? detail.skipped + '。' : '' }}计分项满分
-          {{
-            result.base.match.available
-          }}
+          {{ result.base.match.available }}
           分，匹配度按得分占比取整。对比不会切换当前简历或改变岗位排序。
         </p>
       </template>

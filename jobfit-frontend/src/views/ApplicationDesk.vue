@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { ApiError, api, messageOf } from '../api'
-import { user, dialog, notify, recoverSession } from '../state'
+import { user, dialog, notify, options, recoverSession } from '../state'
 import Modal from '../components/Modal.vue'
 import { originalLink } from '../lab'
 import {
@@ -215,9 +215,17 @@ onUnmounted(() => {
                 · {{ r.jobType }}</span
               >
             </div>
-            <a v-if="url" class="link" :href="url" target="_blank" rel="noopener noreferrer"
-              >查看原文<ExternalLink :size="14"
-            /></a>
+            <div class="row wrap">
+              <RouterLink
+                v-if="options?.board && r.postingId && r.postingId >= 2 ** 52"
+                class="link"
+                :to="{ name: 'explore', query: { job: String(r.postingId) } }"
+                >查看匹配</RouterLink
+              >
+              <a v-if="url" class="link" :href="url" target="_blank" rel="noopener noreferrer"
+                >查看原文<ExternalLink :size="14"
+              /></a>
+            </div>
           </div>
           <h2>{{ r.title }}</h2>
           <p class="track-company">{{ r.company }} · {{ r.city || '城市未注明' }}</p>

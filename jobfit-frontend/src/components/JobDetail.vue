@@ -15,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import type { Result, Resume } from '../types'
 import { salary, months } from '../api'
+import { originalLink } from '../lab'
 import { authRevision, selectResume, resumes, options, dialog, user } from '../state'
 import CompanyTile from './CompanyTile.vue'
 import ApplicationChecks from './ApplicationChecks.vue'
@@ -24,9 +25,10 @@ import CompareAction from './CompareAction.vue'
 import { catalogChoice } from '../comparison'
 import TrackAction from './TrackAction.vue'
 import { targetFor } from '../tracking'
-const props = defineProps<{ item: Result; resume: Resume; saving: boolean }>()
+const props = defineProps<{ item: Result; resume: Resume; saving: boolean; separate?: boolean }>()
 const emit = defineEmits<{ save: []; back: [] }>()
 const job = computed(() => props.item.job)
+const source = computed(() => (job.value.sourceUrl ? originalLink(job.value.sourceUrl) : undefined))
 const comparing = ref(false)
 const alternatives = computed(() => {
   if (!user.value || !options.value || !resumes.value.length) return []
@@ -43,6 +45,7 @@ const past = computed(() => {
 <template>
   <article id="job-detail" class="surface job-detail" tabindex="-1">
     <button class="mobile-back plain" @click="emit('back')"><ArrowLeft :size="17" />返回岗位列表</button>
+    <p v-if="separate" class="focus-note">正在查看列表当前页之外的岗位。选择列表中的岗位可切换详情。</p>
     <div class="detail-heading">
       <CompanyTile :company="job.company" />
       <div class="detail-title">
@@ -54,16 +57,30 @@ const past = computed(() => {
           ><span v-else-if="!job.sourceUrl" class="demo-tag">自建岗位</span>
         </div>
       </div>
-      <strong class="money" :class="{ undisclosed: job.salaryUnit === 'UNKNOWN' }">{{
+      <a
+        v-if="job.board && source"
+        class="primary job-source"
+        :href="source"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        查看招聘原文<ArrowUpRight :size="16" />
+      </a>
+      <strong v-else class="money" :class="{ undisclosed: job.salaryUnit === 'UNKNOWN' }">{{
         salary(job)
       }}</strong>
     </div>
     <div class="detail-info row between">
       <div class="facts">
-        <span><MapPin />{{ job.city }}</span>
+        <span><MapPin />{{ job.city || '城市未注明' }}</span>
         <span><BriefcaseBusiness />{{ job.jobType }}</span>
-        <span><GraduationCap />{{ job.education === '不限' ? '学历不限' : job.education }}</span>
-        <span><Clock3 />{{ months(job.experienceMonths) }}</span>
+        <span
+          ><GraduationCap />{{
+            job.education === '不限' ? '学历不限' : job.education || '学历未注明'
+          }}</span
+        >
+        <span v-if="!job.board"><Clock3 />{{ months(job.experienceMonths) }}</span>
+        <span v-else-if="past" class="past"><CalendarDays />已过标注截止日</span>
       </div>
       <div class="row wrap detail-actions">
         <CompareAction :entry="catalogChoice(job)" />
@@ -134,7 +151,7 @@ const past = computed(() => {
     <MatchBridge
       :item="item"
       :resume="resume"
-      :can-compare="!!alternatives.length && !saving"
+      :can-compare="!!alternatives.length && !saving && item.match.total !== null"
       @rules="dialog = 'rules'"
       @compare="comparing = true"
     />
@@ -145,14 +162,18 @@ const past = computed(() => {
       :choices="alternatives"
       @close="comparing = false"
     />
-    <ApplicationChecks :job="job" />
-    <div class="section-title"><h3>岗位描述</h3></div>
+    <ApplicationChecks v-if="!job.board" :job="job" />
+    <div class="section-title">
+      <h3>{{ job.board ? '技能出处' : '岗位描述' }}</h3>
+    </div>
     <p class="description">{{ job.description }}</p>
     <div class="source-info">
       <div>
-        <div v-if="job.sourceUrl" class="row">
+        <div v-if="job.sourceUrl" class="row wrap">
           <span>来源于 {{ job.sourceName }}</span
-          ><span v-if="job.checkedOn">{{ job.checkedOn }} 核对</span>
+          ><span v-if="job.checkedOn">{{
+            job.board ? '最近观察 ' + job.checkedOn : job.checkedOn + ' 核对'
+          }}</span>
         </div>
         <span v-else class="hint">{{
           job.sample
@@ -165,9 +186,9 @@ const past = computed(() => {
         <p v-else-if="job.sourceUrl">招聘状态请以原页面为准</p>
       </div>
       <a
-        v-if="job.sourceUrl"
+        v-if="source && !job.board"
         class="primary"
-        :href="job.sourceUrl"
+        :href="source"
         target="_blank"
         rel="noopener noreferrer"
         >查看原岗位<ArrowUpRight :size="17"

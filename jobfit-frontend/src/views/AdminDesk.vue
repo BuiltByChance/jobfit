@@ -209,7 +209,9 @@ async function apply() {
       <div class="admin-tools row between">
         <select v-model="source" aria-label="管理范围">
           <option value="custom">自建岗位</option>
-          <option value="sample">示例岗位</option>
+          <option v-if="!options?.board && options?.bySource?.sample?.cities.length" value="sample">
+            示例岗位
+          </option>
           <option value="public">真实岗位</option>
         </select>
         <label class="row"

@@ -14,11 +14,13 @@ import {
 } from '../tracking'
 import { ApiError, api, messageOf } from '../api'
 import { notify, options, recoverSession, resumes, user } from '../state'
-import { Check, CalendarCheck2 } from 'lucide-vue-next'
+import { Check, CalendarCheck2, ExternalLink } from 'lucide-vue-next'
+import { originalLink } from '../lab'
 import Modal from './Modal.vue'
 
 const props = defineProps<{ context: Editor }>()
 const { target, existing } = props.context
+const source = target.sourceUrl ? originalLink(target.sourceUrl) : undefined
 const progress = reactive<Progress>({
   stage: existing?.stage ?? 'PLANNED',
   appliedOn: existing?.appliedOn ?? null,
@@ -90,6 +92,9 @@ async function save() {
         <p v-if="target.deadline" class="row">
           <CalendarCheck2 :size="14" />标注截止 {{ target.deadline }}
         </p>
+        <a v-if="source" :href="source" class="link" target="_blank" rel="noopener noreferrer">
+          查看招聘原文<ExternalLink :size="14" />
+        </a>
       </div>
       <p class="hint">
         仅供自己记录，不会替你投递或联系招聘方。<span v-if="!existing && target.sourceType === 'INDEX'"

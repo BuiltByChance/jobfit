@@ -26,6 +26,7 @@ export type Progress = {
   followUp: string | null
 }
 export type Application = Target & Progress & { id: number; revision: number }
+type Status = Pick<Application, 'postingId' | 'sourceUrl' | 'stage'>
 export type Editor = { target: Target; existing?: Application }
 
 export function targetFor(job: Job): Target {
@@ -78,6 +79,8 @@ export function checkProgressDates(value: Progress, today: string) {
 }
 
 export const applications = shallowRef<Application[]>([])
+const statuses = shallowRef<Status[]>()
+let badgesRequest = 0
 export const opening = ref(false)
 export const editor = shallowRef<Editor>()
 let owner: number | undefined
@@ -89,6 +92,8 @@ watch(
   () => user.value?.id,
   (id, previous) => {
     revision++
+    badgesRequest++
+    statuses.value = undefined
     applications.value = []
     owner = undefined
     opening.value = false
@@ -104,7 +109,7 @@ watch(dialog, (value) => {
   if (user.value) openRecord(target)
 })
 
-export function sameJob(item: Application, target: Target) {
+export function sameJob(item: Status, target: Target) {
   return Boolean(
     (target.postingId !== null && item.postingId === target.postingId) ||
     (target.sourceUrl && item.sourceUrl === target.sourceUrl),
@@ -114,6 +119,27 @@ export function findRecord(target: Target) {
   return applications.value.find((item) => sameJob(item, target))
 }
 
+export function findStage(target: Target) {
+  return (statuses.value ?? applications.value).find((item) => sameJob(item, target))?.stage
+}
+
+// Do not load the user's notes or resume titles just to mark a job in the list.
+export async function refreshStages() {
+  const id = user.value?.id
+  if (!id) return
+  const request = ++badgesRequest
+  const version = revision
+  try {
+    const rows = await api<Status[]>('/applications/statuses')
+    if (request !== badgesRequest || version !== revision || id !== user.value?.id) return
+    statuses.value = rows
+    owner = undefined // Re-read the full record on edit, including changes made in another tab.
+  } catch {
+    // Opening a record still does an authoritative read. Browsing doesn't require badges.
+    if (request === badgesRequest && version === revision) owner = undefined
+  }
+}
+
 export async function refreshRecords() {
   const id = user.value?.id
   if (!id) return false
@@ -121,6 +147,7 @@ export async function refreshRecords() {
   const rows = await api<Application[]>('/applications')
   if (n !== revision || id !== user.value?.id) return false
   applications.value = rows
+  statuses.value = rows
   owner = id
   return true
 }
@@ -151,8 +178,13 @@ export async function openRecord(target: Target) {
 export function received(entry: Application) {
   revision++
   applications.value = [entry, ...applications.value.filter((row) => row.id !== entry.id)]
+  statuses.value = [
+    entry,
+    ...(statuses.value ?? applications.value).filter((row) => !sameJob(row, entry)),
+  ]
 }
 export function removed(id: number) {
   revision++
   applications.value = applications.value.filter((row) => row.id !== id)
+  statuses.value = applications.value
 }

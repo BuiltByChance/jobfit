@@ -56,6 +56,7 @@ export function query(filters: Filters, resumeId: number, saved: boolean, page: 
     type,
     category,
     source,
+    tagged: source === 'board' ? filters.tagged : undefined,
     unit,
     minSalary,
     maxSalary,

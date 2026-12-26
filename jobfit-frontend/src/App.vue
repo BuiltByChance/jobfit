@@ -18,6 +18,7 @@ import { previewOrigin, replayOrigin } from './lab'
 import {
   user,
   guidedDemo,
+  options,
   staging,
   dialog,
   feedback,
@@ -145,7 +146,14 @@ onUnmounted(() => document.removeEventListener('click', outside))
     <RouterView v-else-if="ready" :key="$route.path" />
   </main>
   <footer class="container foot">
-    <span>JobFit</span><span>标注“示例”的简历与岗位均为虚构，仅用于体验匹配流程。</span>
+    <span>JobFit</span
+    ><span>{{
+      options?.board
+        ? '示例简历仅供体验，岗位详情与在招状态请以招聘原文为准。'
+        : options?.bySource?.sample?.cities.length
+          ? '标注“示例”的简历与岗位均为虚构，仅用于体验匹配流程。'
+          : '示例简历仅供体验匹配流程。'
+    }}</span>
   </footer>
   <Modal v-if="dialog === 'rules'" title="匹配分是怎么算的？" @close="dialog = null">
     <div class="rules stack">
@@ -155,6 +163,10 @@ onUnmounted(() => document.removeEventListener('click', outside))
       <div>
         <b>技能 · 60 分</b>
         <p>按岗位技能中已填写的比例计算，四舍五入。只比对技能标签，支持 JS / JavaScript 等常用别名。</p>
+        <p v-if="options?.board">
+          Job Radar
+          岗位的技能取自职位名称、职责和任职要求，可能包含加分项。未识别到技能时暂不评分，缺失的学历、城市等条件也不计入满分。
+        </p>
       </div>
       <div>
         <b>学历 · 15 分</b>

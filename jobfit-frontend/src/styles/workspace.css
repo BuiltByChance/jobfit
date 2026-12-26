@@ -281,6 +281,36 @@ select option {
   margin: 16px 0 -6px;
   font-size: 13px;
 }
+.board-notice {
+  display: flex;
+  gap: 4px 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+  margin: 14px 2px -5px;
+  font-size: 13px;
+}
+.board-notice span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #275eb5;
+}
+.board-notice span:last-child {
+  margin-left: auto;
+}
+.board-explain,
+.focus-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 5px 0;
+}
+.focus-note {
+  margin: 0 0 14px;
+  color: #305ba9;
+}
 .browse {
   display: grid;
   grid-template-columns: minmax(0, 39.5%) minmax(0, 1fr);
@@ -357,9 +387,32 @@ select option {
   gap: 8px;
 }
 .card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 16px;
   line-height: 1.5;
   color: #172843;
+}
+.card-category {
+  color: #48628b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.job-card .company-name {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.job-card .track-badge {
+  color: #137365;
+  background: #e4f6ef;
+}
+.job-card .fit-badge.no-score,
+.job-card[aria-pressed='true'] .fit-badge.no-score {
+  background: #eff2f7;
+  color: #58677b;
 }
 .money {
   font-size: 15px;
@@ -425,6 +478,8 @@ select option {
   color: #2158df;
 }
 .demo-tag,
+.expiration-tag,
+.track-badge,
 .active-tag {
   display: inline-flex;
   align-items: center;
@@ -435,7 +490,8 @@ select option {
   line-height: 1.5;
   white-space: nowrap;
 }
-.demo-tag {
+.demo-tag,
+.expiration-tag {
   background: #fff2dd;
   color: #94601b;
 }
@@ -482,9 +538,24 @@ select option {
 }
 .detail-heading {
   display: grid;
-  grid-template-columns: 54px 1fr auto;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
   gap: 16px;
   align-items: start;
+}
+.detail-title,
+.facts,
+.score-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-heading .job-source {
+  height: 36px;
+  font-size: 13px;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+.facts .past {
+  color: #a04120;
 }
 .detail-heading .company-tile {
   width: 54px;
@@ -973,8 +1044,19 @@ select option {
     padding: 18px 16px;
   }
   .detail-heading {
-    grid-template-columns: 44px 1fr;
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: 8px 12px;
+  }
+  .detail-heading .job-source {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .board-notice {
+    font-size: 12px;
+    column-gap: 10px;
+  }
+  .board-notice span:last-child {
+    margin-left: 0;
   }
   .detail-heading .company-tile {
     width: 44px;

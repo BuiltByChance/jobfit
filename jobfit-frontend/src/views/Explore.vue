@@ -14,7 +14,8 @@ import {
 } from 'lucide-vue-next'
 import type { Filters, Result, Results } from '../types'
 import { salaryRanges } from '../types'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { refreshStages } from '../tracking'
 import { api, ApiError, query, messageOf } from '../api'
 import {
   authRevision,
@@ -33,7 +34,13 @@ import JobDetail from '../components/JobDetail.vue'
 import Pager from '../components/Pager.vue'
 
 const LocalSearch = defineAsyncComponent(() => import('./SearchLab.vue'))
-const saved = useRoute().name === 'saved'
+const route = useRoute()
+const router = useRouter()
+const saved = route.name === 'saved'
+const board = computed(() => options.value?.board)
+const hasFixtures = computed(() => !board.value && !!options.value?.bySource?.sample?.cities.length)
+const hasCustom = computed(() => !!options.value?.bySource?.custom?.cities.length)
+const onlyBoard = computed(() => !!board.value && !options.value?.publicCount && !hasCustom.value)
 const hasIndex = !saved && canUseLab()
 const local = ref(false)
 const hasRanker = !saved && options.value?.bm25f === true
@@ -45,7 +52,19 @@ const initial: Filters = {
   type: '',
   pay: '',
   sort: 'match',
-  source: saved ? 'all' : options.value?.publicCount ? 'public' : 'sample',
+  source:
+    saved && !onlyBoard.value
+      ? 'all'
+      : board.value?.count
+        ? 'board'
+        : options.value?.publicCount
+          ? 'public'
+          : hasFixtures.value
+            ? 'sample'
+            : hasCustom.value
+              ? 'custom'
+              : 'public',
+  tagged: '',
 }
 const filters = reactive({ ...initial })
 const bm25f = computed(() => filters.retrieval === 'bm25f')
@@ -57,8 +76,25 @@ const page = ref(1),
   size = 6
 const result = ref<Results>()
 const current = ref<number>()
+const focusedId = ref<number>()
+const focused = ref<Result>()
+const focusError = ref('')
+const isBoard = computed(() => filters.source === 'board')
+function requestedJob() {
+  const id = Number(route.query.job)
+  return board.value && !saved && Number.isSafeInteger(id) && id >= 2 ** 52 ? id : undefined
+}
+function releaseFocus() {
+  focusedId.value = undefined
+  focused.value = undefined
+  focusError.value = ''
+  if (requestedJob()) void router.replace({ query: { ...route.query, job: undefined } })
+}
 const active = computed(
-  () => result.value?.items.find((r) => r.job.id === current.value) || result.value?.items[0],
+  () =>
+    focused.value ||
+    result.value?.items.find((r) => r.job.id === current.value) ||
+    result.value?.items[0],
 )
 const canSortPay = computed(() => /^(DAY|MONTH)(:|$)/.test(filters.pay))
 const wasFiltered = computed(() =>
@@ -79,17 +115,21 @@ async function fetchItems() {
   controller?.abort()
   if (local.value) return
   if (loginNeeded.value) {
+    focused.value = undefined
     result.value = undefined
     pending.value = false
     return
   }
   const req = new AbortController()
   controller = req
+  const requested = focusedId.value
+  const resumeId = selected.value?.id || 0
   error.value = ''
+  focusError.value = ''
   pending.value = true
   try {
     const data = await api<Results>(
-      query(filters, selected.value?.id || 0, saved, page.value, size),
+      query(filters, resumeId, saved, page.value, size),
       'GET',
       undefined,
       req.signal,
@@ -100,10 +140,31 @@ async function fetchItems() {
       page.value = maxPage
       return
     }
+    let separate: Result | undefined
+    if (requested && !data.items.some((r) => r.job.id === requested)) {
+      try {
+        separate = await api<Result>(
+          '/jobs/' + requested + '/match?resumeId=' + resumeId,
+          'GET',
+          undefined,
+          req.signal,
+        )
+      } catch (e) {
+        if (req.signal.aborted) return
+        if (!(e instanceof ApiError) || e.status !== 404) throw e
+        focusError.value = '这条岗位已不在当前岗位库中，投递记录里的原文链接仍会保留。'
+        mobileDetail.value = false
+      }
+    }
+    if (req.signal.aborted) return
+    if (requested === focusedId.value) {
+      focused.value = separate
+      if (requested) current.value = requested
+    }
     result.value = data
     savedCount.value = data.savedCount
     current.value = active.value?.job.id
-    if (!data.items.length) mobileDetail.value = false
+    if (!data.items.length && !focused.value) mobileDetail.value = false
   } catch (e) {
     if (req.signal.aborted) return
     result.value = undefined
@@ -126,17 +187,56 @@ watch(
     if (!value && filters.sort === 'relevance') filters.sort = 'match'
   },
 )
-watch([filters, selected, authRevision], () => {
+watch(isBoard, (on) => {
+  if (on) filters.pay = ''
+  else filters.tagged = ''
+})
+watch([filters, authRevision], () => {
   if (!canSortPay.value && filters.sort === 'salary') filters.sort = 'match'
   page.value = 1
   current.value = undefined
   mobileDetail.value = false
+  releaseFocus()
+})
+watch(selected, () => {
+  const job = active.value?.job
+  page.value = 1
+  if (job?.board && (!window.matchMedia('(max-width: 920px)').matches || mobileDetail.value)) {
+    focusedId.value = job.id
+    return
+  }
+  current.value = undefined
+  mobileDetail.value = false
+})
+watch(
+  [() => user.value?.id, board],
+  () => {
+    if (user.value && board.value) void refreshStages()
+  },
+  { immediate: true },
+)
+watch(
+  () => route.query.job,
+  () => {
+    const id = requestedJob()
+    if (!id) return
+    local.value = false
+    focusedId.value = id
+    current.value = id
+    mobileDetail.value = window.matchMedia('(max-width: 920px)').matches
+  },
+  { immediate: true },
+)
+watch(authRevision, () => {
+  focused.value = undefined
+  result.value = undefined
 })
 watch(
   () => [
     query(filters, selected.value?.id || 0, saved, page.value, size),
     authRevision.value,
     loginNeeded.value,
+    focusedId.value,
   ],
   fetchItems,
   { immediate: true, flush: 'post' },
@@ -184,6 +284,7 @@ function search() {
   filters.q = input.value.trim()
 }
 function reset() {
+  releaseFocus()
   clearTimeout(timer)
   input.value = ''
   Object.assign(filters, initial)
@@ -195,11 +296,13 @@ function scrollToList() {
 }
 function toPage(n: number) {
   if (n === page.value) return
+  releaseFocus()
   current.value = undefined
   page.value = n
   scrollToList()
 }
 async function choose(item: Result) {
+  releaseFocus()
   current.value = item.job.id
   if (window.matchMedia('(max-width: 920px)').matches) {
     mobileDetail.value = true
@@ -212,6 +315,7 @@ async function choose(item: Result) {
   }
 }
 async function back() {
+  releaseFocus()
   mobileDetail.value = false
   await nextTick()
   browse.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
@@ -229,6 +333,7 @@ async function save(item: Result) {
     await api('/favorites/' + item.job.id, item.saved ? 'DELETE' : 'PUT')
     if (user.value?.id !== owner) return
     notify(item.saved ? '已取消收藏' : '已添加到我的收藏')
+    if (saved && item.saved && item.job.id === focusedId.value) releaseFocus()
     if (!stopped) await fetchItems()
   } catch (e) {
     await recoverSession(e)
@@ -296,12 +401,15 @@ async function save(item: Result) {
       </div>
       <div class="filters">
         <span class="filter-caption row"><SlidersHorizontal :size="16" />筛选</span>
-        <label class="select-box" :class="{ chosen: filters.source !== 'all' }">
+        <label v-if="!onlyBoard" class="select-box" :class="{ chosen: filters.source !== 'all' }">
           <select v-model="filters.source" aria-label="岗位来源">
             <option v-if="saved" value="all">全部来源</option>
-            <option value="public">真实岗位</option>
-            <option value="sample">示例岗位</option>
-            <option value="custom">自建岗位</option></select
+            <option v-if="board" value="board">真实岗位</option>
+            <option v-if="!board || options?.publicCount" value="public">
+              {{ board ? '人工核对' : '真实岗位' }}
+            </option>
+            <option v-if="hasFixtures" value="sample">示例岗位</option>
+            <option v-if="!board || hasCustom" value="custom">自建岗位</option></select
           ><ChevronDown />
         </label>
         <label class="select-box" :class="{ chosen: filters.city }">
@@ -323,7 +431,14 @@ async function save(item: Result) {
             <option>校招</option></select
           ><ChevronDown />
         </label>
-        <label class="select-box pay" :class="{ chosen: filters.pay }">
+        <label v-if="isBoard" class="select-box pay" :class="{ chosen: filters.tagged }">
+          <select v-model="filters.tagged" aria-label="技能信息">
+            <option value="">全部技能情况</option>
+            <option value="true">有技能标签</option>
+            <option value="false">未识别技能</option></select
+          ><ChevronDown />
+        </label>
+        <label v-else class="select-box pay" :class="{ chosen: filters.pay }">
           <select v-model="filters.pay" aria-label="薪资范围">
             <option value="">薪资范围</option>
             <option v-for="(name, key) in salaryRanges" :key="key" :value="key">
@@ -337,6 +452,15 @@ async function save(item: Result) {
     <p v-if="filters.source === 'sample'" class="source-notice">
       <Check :size="15" />当前展示虚构示例岗位，仅供体验和测试。
     </p>
+    <div v-else-if="isBoard && board && !saved" class="board-notice">
+      <span><Database :size="14" /> Job Radar · {{ board.count.toLocaleString('zh-CN') }} 条</span>
+      <span
+        >校招 {{ (board.count - board.interns).toLocaleString('zh-CN') }} · 实习
+        {{ board.interns.toLocaleString('zh-CN') }}</span
+      >
+      <span>最近观察 {{ board.latest }}，在招状态请以招聘原文为准。</span>
+    </div>
+    <p v-if="focusError" role="status" class="source-notice">{{ focusError }}</p>
     <section
       ref="browse"
       class="browse"
@@ -357,7 +481,7 @@ async function save(item: Result) {
             <select v-model="filters.sort" aria-label="岗位排序">
               <option v-if="filters.q" value="relevance">相关度优先</option>
               <option value="match">匹配度优先</option>
-              <option value="newest">最新录入</option>
+              <option value="newest">{{ isBoard ? '最近观察' : '最新录入' }}</option>
               <option v-if="canSortPay" value="salary">薪资上限优先</option></select
             ><ChevronDown :size="14" />
           </label>
@@ -397,6 +521,7 @@ async function save(item: Result) {
         :item="active"
         :resume="selected"
         :saving="saving || pending"
+        :separate="!!focused"
         @save="save(active)"
         @back="back"
       />
@@ -412,7 +537,7 @@ async function save(item: Result) {
           <p>
             {{
               filters.source === 'public' && !options?.publicCount
-                ? '当前尚未导入公开招聘记录，可以切换到示例岗位。'
+                ? '当前尚未导入公开招聘记录。'
                 : '试试其他关键词或放宽筛选条件。'
             }}
           </p>

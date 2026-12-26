@@ -5,6 +5,45 @@ import JobDetail from '../../src/components/JobDetail.vue'
 import { candidate, intern, optionsData } from './fixtures'
 import { options, resumes, selection } from '../../src/state'
 
+it('没有技能证据时保留原文与条件说明，不给出百分比或全部匹配结论', async () => {
+  const item = {
+    ...intern,
+    job: {
+      ...intern.job,
+      board: true,
+      skills: [],
+      city: '',
+      education: '',
+      sourceUrl: 'https://jobs.example.org/#/detail/5',
+    },
+    match: {
+      ...intern.match,
+      skills: null,
+      total: null,
+      city: null,
+      education: null,
+      available: 0,
+      covered: [],
+      missing: [],
+    },
+  }
+  const w = mount(JobDetail, {
+    props: { item, resume: candidate, saving: false },
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
+  await vi.waitFor(() => expect(w.text()).toContain('暂不评分'))
+  expect(w.find('.ring').exists()).toBe(false)
+  expect(w.text()).not.toContain('全部匹配')
+  expect(w.text()).toContain('城市未注明')
+  expect(w.text()).toContain('学历未注明')
+  expect(w.get('a.job-source').attributes('href')).toBe(item.job.sourceUrl)
+  await w.get('.insight button[aria-expanded]').trigger('click')
+  await vi.waitFor(() => expect(w.text()).toContain('以上条件仅供参考'))
+  expect(w.text()).not.toMatch(/NaN|null%|0%/)
+  await w.setProps({ item: { ...item, job: { ...item.job, sourceUrl: 'javascript:void(0)' } } })
+  expect(w.find('.job-source').exists()).toBe(false)
+})
+
 it('React 评分卡只在有对照版时回传对比事件，开关入口保留已展开的明细', async () => {
   const w = mount(MatchBridge, { props: { item: intern, resume: candidate } })
   await vi.waitFor(() => expect(w.find('button[aria-expanded]').exists()).toBe(true))

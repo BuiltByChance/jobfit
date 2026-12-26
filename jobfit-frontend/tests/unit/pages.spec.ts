@@ -186,6 +186,60 @@ it('岗位发现只对非空查询启用 BM25F，变更排序时保留检索范�
   expect(w.get('.retrieval-modes [aria-pressed=true]').text()).toBe('BM25F')
   w.unmount()
 })
+it('真实岗位库直接展示原文和技能筛选，不提供示例岗位或薪资筛选', async () => {
+  const id = 2 ** 52 + 43
+  const link = 'https://jobs.example.org/list#/post?id=A1'
+  options.value = {
+    ...optionsData,
+    publicCount: 0,
+    board: {
+      batch: 'x',
+      count: 17073,
+      tagged: 12774,
+      interns: 4630,
+      expired: 0,
+      asOf: '2026-12-27',
+      latest: '2026-12-26',
+    },
+    bySource: { ...optionsData.bySource, board: optionsData.bySource.public },
+  }
+  const entry = { ...intern, job: { ...intern.job, id, board: true, sourceUrl: link } }
+  const fetch = vi.fn(async (path: string) => {
+    const offPage = path.includes('resumeId=41')
+    if (path.includes('/match?')) return response({ ...entry, match: { ...entry.match, total: 88 } })
+    if (path.includes('/statuses'))
+      return response([{ postingId: id, sourceUrl: link, stage: 'INTERVIEW' }])
+    return response({ ...pageData, items: offPage ? [intern] : [entry] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  user.value = profile
+  resumes.value = [{ ...candidate, id: 41 }]
+  const w = mount(Explore, { global: await routing() })
+  await flushPromises()
+  expect(fetch.mock.calls.some(([p]) => p.includes('source=board'))).toBe(true)
+  expect(w.find('[aria-label=薪资范围]').exists()).toBe(false)
+  expect(w.text()).not.toContain('示例岗位')
+  expect(w.get('.job-source').attributes()).toMatchObject({
+    href: link,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  })
+  expect(w.get('.track-action').text()).toBe('面试')
+  expect(w.get('.job-card .track-badge').text()).toBe('面试')
+  await w.get('[aria-label=技能信息]').setValue('false')
+  await flushPromises()
+  expect(fetch.mock.calls.some(([p]) => p.includes('tagged=false'))).toBe(true)
+  selection.value = 41
+  await flushPromises()
+  expect(fetch.mock.calls.some(([p]) => p.includes('/jobs/' + id + '/match?resumeId=41'))).toBe(true)
+  expect(w.get('.job-source').attributes('href')).toBe(link)
+  expect(w.get('.focus-note').text()).toContain('当前页之外')
+  user.value = null
+  await flushPromises()
+  expect(w.find('.track-badge').exists()).toBe(false)
+})
+
 it('Explore 访客访问收藏页时不请求私人内容', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)

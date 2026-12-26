@@ -31,18 +31,19 @@ export interface JobInput {
 export type PayUnit = 'DAY' | 'MONTH' | 'UNKNOWN' | 'NEGOTIABLE'
 export interface Job extends JobInput {
   id: number
+  board?: boolean
   sample: boolean
   sourceName: string | null
   sourceUrl: string | null
   checkedOn: string | null
 }
 export interface Match {
-  total: number
+  total: number | null
   available: number
-  skills: number
-  education: number
+  skills: number | null
+  education: number | null
   experience: number | null
-  city: number
+  city: number | null
   salary: number | null
   covered: string[]
   missing: string[]
@@ -82,11 +83,20 @@ export type Results = {
 type Facets = { cities: string[]; categories: string[] }
 export type SkillTerm = { label: string; aliases: string[] }
 export type Options = Facets & {
+  board?: {
+    batch: string
+    asOf: string
+    latest: string
+    count: number
+    interns: number
+    tagged: number
+    expired: number
+  }
   bm25f?: boolean
   skillDictionary?: SkillTerm[]
   sample: Resume
   publicCount: number
-  bySource: Record<Exclude<Filters['source'], 'all'>, Facets>
+  bySource: Record<Exclude<Filters['source'], 'all' | 'board'>, Facets> & { board?: Facets }
 }
 export type Session = { user: User | null; csrfToken: string; guidedDemo?: boolean }
 export type Filters = {
@@ -96,7 +106,8 @@ export type Filters = {
   type: string
   category: string
   pay: string
-  source: 'public' | 'sample' | 'custom' | 'all'
+  source: 'board' | 'public' | 'sample' | 'custom' | 'all'
+  tagged?: '' | 'true' | 'false'
   sort: 'match' | 'newest' | 'salary' | 'relevance'
 }
 export const degrees = ['大专', '本科', '硕士', '博士']

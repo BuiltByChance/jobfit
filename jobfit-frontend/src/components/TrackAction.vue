@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ClipboardPlus, ClipboardCheck } from 'lucide-vue-next'
-import { findRecord, openRecord, opening, stageNames, type Target } from '../tracking'
+import { findStage, openRecord, opening, stageNames, type Target } from '../tracking'
 const props = defineProps<{ target: Target }>()
-const record = computed(() => findRecord(props.target))
+const stage = computed(() => findStage(props.target))
 </script>
 <template>
   <button
@@ -11,9 +11,9 @@ const record = computed(() => findRecord(props.target))
     class="outline track-action"
     :disabled="opening"
     @click="openRecord(target)"
-    :title="record ? '更新投递记录' : '记录个人进度，不向招聘方发送信息'"
+    :title="stage ? '更新投递记录' : '记录个人进度，不向招聘方发送信息'"
   >
-    <template v-if="record"><ClipboardCheck :size="16" />{{ stageNames[record.stage] }}</template>
+    <template v-if="stage"><ClipboardCheck :size="16" />{{ stageNames[stage] }}</template>
     <template v-else><ClipboardPlus :size="16" />记录进度</template>
   </button>
 </template>
