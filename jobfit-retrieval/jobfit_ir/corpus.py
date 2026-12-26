@@ -57,19 +57,23 @@ def safe_link(url: str) -> bool:
 
 
 def load(path: Path) -> Iterator[Job]:
-    known = set()
     with path.open(encoding="utf-8-sig") as lines:
-        for n, line in enumerate(lines, 1):
-            if not line.strip():
-                continue
-            try:
-                job = Job(**json.loads(line))
-                if job.id in known:
-                    raise ValueError("重复 ID")
-                known.add(job.id)
-                yield job
-            except (ValueError, TypeError) as exc:
-                raise ValueError(f"{path.name} 第 {n} 行数据无效：{exc}") from exc
+        yield from records(lines, path.name)
+
+
+def records(lines: Iterable[str | bytes], label: str) -> Iterator[Job]:
+    known = set()
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            job = Job(**json.loads(line))
+            if job.id in known:
+                raise ValueError("重复 ID")
+            known.add(job.id)
+            yield job
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"{label} 第 {n} 行数据无效：{exc}") from exc
     if not known:
         raise ValueError("没有可用的岗位记录")
 

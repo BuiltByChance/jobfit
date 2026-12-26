@@ -2,6 +2,8 @@
 
 这是一个可选的 Python 3.11+ 模块，标准库即可运行。它不会连接应用数据库、读取简历、登录招聘平台或代为投递。以下命令在 `jobfit-retrieval` 目录下运行。
 
+日常更新使用[岗位批次管理](../docs/job-catalog.md)，Windows 可双击 [Manage-JobData.cmd](../Manage-JobData.cmd)。可以先核对变化再启用，或恢复之前的批次。原有实验仍使用选定的固定文件。
+
 ```sh
 python -m unittest discover -s tests -v
 ```

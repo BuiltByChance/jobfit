@@ -38,7 +38,14 @@ def observation(timestamp: str) -> date:
     return dt.astimezone(BEIJING).date()
 
 
-def metadata(archive: Path, as_of: date, days: int, counts: Counter) -> dict:
+def _exclude(counts: Counter, rejected: dict | None, key: str, reason: str):
+    counts[reason] += 1
+    if rejected is not None:
+        rejected[key] = reason
+
+
+def metadata(archive: Path, as_of: date, days: int, counts: Counter, *,
+             rejected: dict | None = None) -> dict:
     """Use a new temporary database. No pre-existing DB files are modified."""
     if days < 1:
         raise ValueError("回看天数至少为 1")
@@ -63,20 +70,20 @@ def metadata(archive: Path, as_of: date, days: int, counts: Counter) -> dict:
             """):
                 counts["技术实习与校招"] += 1
                 if row["closed_at"]:
-                    counts["已标记关闭"] += 1
+                    _exclude(counts, rejected, row["id"], "已标记关闭")
                     continue
                 if row["miss_count"]:
-                    counts["最近采集中缺席"] += 1
+                    _exclude(counts, rejected, row["id"], "最近采集中缺席")
                     continue
                 age = (as_of - observation(row["last_seen"])).days
                 if age < 0 or age >= days:
-                    counts["不在观察窗口"] += 1
+                    _exclude(counts, rejected, row["id"], "不在观察窗口")
                     continue
                 if row["apply_end"] and date.fromisoformat(row["apply_end"]) < as_of:
-                    counts["已过截止日"] += 1
+                    _exclude(counts, rejected, row["id"], "已过截止日")
                     continue
                 if not safe_link(row["url"]) or not row["title"].strip() or not row["name"].strip():
-                    counts["缺少来源或名称"] += 1
+                    _exclude(counts, rejected, row["id"], "缺少来源或名称")
                     continue
                 result[row["id"]] = dict(row)
     return result
@@ -149,14 +156,15 @@ def body_key(job: Job, *, company: bool) -> bytes:
                        without_list_format(job.duties), without_list_format(job.requirements))
 
 
-def assemble(rows: dict, links: dict, bodies: dict, counts: Counter, as_of: date):
+def assemble(rows: dict, links: dict, bodies: dict, counts: Counter, as_of: date, *,
+             rejected: dict | None = None):
     seen = set()
     urls = set()
     for key, row in rows.items():
         body_id, timestamp = links.get(key, (None, None))
         duties, requirements = bodies.get(body_id, ("", ""))
         if not timestamp or observation(timestamp) > as_of or len(duties + requirements) < 60:
-            counts["缺正文、正文过短或日期异常"] += 1
+            _exclude(counts, rejected, key, "缺正文、正文过短或日期异常")
             continue
         cities = json.loads(row["cities"])
         if not isinstance(cities, list):
@@ -165,7 +173,7 @@ def assemble(rows: dict, links: dict, bodies: dict, counts: Counter, as_of: date
         sig = fingerprint(row["name"], row["title"], row["recruit_type"],
                           *cities, duties, requirements)
         if sig in seen or row["url"] in urls:
-            counts["重复链接或同公司同岗同城同正文"] += 1
+            _exclude(counts, rejected, key, "重复链接或同公司同岗同城同正文")
             continue
         seen.add(sig)
         urls.add(row["url"])
@@ -181,7 +189,8 @@ def assemble(rows: dict, links: dict, bodies: dict, counts: Counter, as_of: date
         )
 
 
-def prepare(manifest: Path, output: Path, as_of: date, days: int = 7) -> dict:
+def prepare(manifest: Path, output: Path, as_of: date, days: int = 7, *,
+            rejected: dict | None = None) -> dict:
     spec = json.loads(manifest.read_text(encoding="utf-8-sig"))
     variant = spec["variants"]["text_stream"]
     if (spec["version"] != 1 or variant["version"] != 1
@@ -190,7 +199,7 @@ def prepare(manifest: Path, output: Path, as_of: date, days: int = 7) -> dict:
     archive = verified_asset(manifest.parent, spec["files"]["jobs.db.gz"])
     stream = verified_asset(manifest.parent, variant)
     counts = Counter()
-    rows = metadata(archive, as_of, days, counts)
+    rows = metadata(archive, as_of, days, counts, rejected=rejected)
     links, bodies = join_text(stream, rows)
-    save(output, assemble(rows, links, bodies, counts, as_of))
+    save(output, assemble(rows, links, bodies, counts, as_of, rejected=rejected))
     return {"快照": spec["generation"], "基准日": as_of.isoformat(), "观察天数": days, **counts}
