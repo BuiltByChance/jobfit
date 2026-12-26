@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from jobfit_ir.batches import Catalog
+from jobfit_ir.board import local_board
 from jobfit_ir.corpus import Job, load
 from jobfit_ir.ranker import local_ranker
 from jobfit_ir.search import Index
@@ -80,7 +81,11 @@ def start(jobs: list[Job] | Catalog, sample: bool, *, temporary: bool = False, r
         probe.bind(("127.0.0.1", web))
     print("正在建立独立的本机索引…", flush=True)
     index = jobs if isinstance(jobs, Catalog) else Index(jobs)
-    with LabServer(port, index, sample) as server, local_ranker() as rank_url:
+    catalog = jobs if isinstance(jobs, Catalog) and not sample else None
+    with (local_board(catalog) as board, LabServer(port, index, sample) as server,
+          local_ranker(board) as rank_url):
+        if board:
+            command.append("--jobfit.board.file=" + str(board))
         command.append("--jobfit.ranker.url=" + rank_url)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -111,7 +116,7 @@ def main() -> int:
                      temporary=args.memory or args.replay, replay=args.replay)
     except KeyboardInterrupt:
         return 0
-    except (ValueError, OSError, sqlite3.Error) as exc:
+    except (ValueError, OSError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
         print(f"无法启动独立预览。{exc}", file=sys.stderr)
         return 1
 

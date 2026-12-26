@@ -59,7 +59,11 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((meta["stale"], meta["refreshFailed"]), (False, False))
             self.assertNotIn("虚构技术中心", str(info))
             params = {"query": "Java", "snapshot": meta["token"]}
-            self.assertEqual(self.call("/search", params)[1]["candidates"], 3)
+            results = self.call("/search", params)[1]
+            self.assertEqual(results["candidates"], 3)
+            self.assertTrue(results["hits"])
+            for hit in results["hits"]:
+                self.assertTrue(2 ** 52 <= hit["job"]["boardId"] < 2 ** 53)
             self.assertEqual(self.call("/compare", {**params, "jobId": "A"})[0], 200)
         with patch("jobfit_ir.server.today", return_value=DAY + timedelta(days=1)):
             for path in ("/search", "/openings", "/compare"):

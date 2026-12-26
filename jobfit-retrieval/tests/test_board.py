@@ -3,9 +3,9 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from jobfit_ir.board import BASE, FIELDS, board_id, export, read_board, summary
+from jobfit_ir.board import BASE, FIELDS, board_id, export, local_board, read_board, summary
 from jobfit_ir.corpus import Job
 from jobfit_ir.ranker import Ranker, BoardChanged
 
@@ -17,6 +17,28 @@ def make_job(i):
 
 
 class BoardTest(TestCase):
+    def test_launch_only_projects_an_active_catalog_and_removes_its_temporary_file(self):
+        with local_board(None) as none:
+            self.assertIsNone(none)
+        catalog = Mock()
+        catalog.active.return_value = (0, None)
+        with local_board(catalog) as empty:
+            self.assertIsNone(empty)
+        catalog.read.assert_not_called()
+        batch = catalog.read.return_value
+        batch.key = "a"*20
+        batch.jobs = {"test": make_job(5)}
+        batch.meta = {"asOf": "2026-12-26"}
+        catalog.active.return_value = (1, batch.key)
+        with local_board(catalog) as temp:
+            self.assertEqual(len(read_board(temp)[1]), 1)
+            self.target.write_bytes(temp.read_bytes())
+        self.assertFalse(temp.exists())
+        with local_board(catalog, str(self.target)) as supplied:
+            self.assertEqual(supplied, self.target.resolve())
+        self.assertTrue(self.target.exists())
+        catalog.read.assert_called_once_with(batch.key)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

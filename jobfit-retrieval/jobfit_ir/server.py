@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .corpus import load
 from .batches import Catalog, today
+from .board import board_id
 from .live import LiveCatalog
 from .prepare import observation
 from .search import Index, MODELS
@@ -134,7 +135,11 @@ class LabServer(ThreadingHTTPServer):
                         or kind not in view.changes.searchable):
                     raise ValueError("此批次没有对应的岗位变更范围")
                 allowed_ids = view.changes.searchable[kind]
-        return respond(view.index, params, route=route, not_before=day, allowed_ids=allowed_ids)
+        result = respond(view.index, params, route=route, not_before=day, allowed_ids=allowed_ids)
+        for hit in result.get("hits", ()):
+            if hit["job"]["url"]:
+                hit["job"]["boardId"] = board_id(hit["job"]["url"])
+        return result
 
 
 class LabHandler(BaseHTTPRequestHandler):

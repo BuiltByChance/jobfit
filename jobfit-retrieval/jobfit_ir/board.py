@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from datetime import date
 from urllib.parse import urlsplit, unquote
 
@@ -153,6 +154,21 @@ def export_active(catalog: Catalog, target: Path) -> dict:
             raise ValueError("准备期间发生批次切换，请重新导出")
         os.replace(temp, target)
     return result
+
+
+@contextmanager
+def local_board(catalog: Catalog | None, supplied: str = ""):
+    """Pin one immutable release for the Java and Python processes in a local launch."""
+    if supplied:
+        yield Path(supplied).resolve(strict=True)
+    elif catalog and catalog.active()[1]:
+        with tempfile.TemporaryDirectory(prefix="jobfit-projection-") as folder:
+            target = Path(folder) / "active.board.jsonl"
+            result = export_active(catalog, target)
+            print(f"岗位发现已载入 {result['count']:,} 个招聘链接。切换批次后请重启应用。", flush=True)
+            yield target
+    else:
+        yield None
 
 
 def main():

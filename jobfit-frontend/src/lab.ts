@@ -91,6 +91,7 @@ export interface LabHit {
   group_size?: number
   job: {
     id: string
+    boardId?: number
     title: string
     company: string
     kind: string

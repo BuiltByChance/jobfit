@@ -16,7 +16,7 @@ import {
   BriefcaseBusiness,
   TextSearch,
 } from 'lucide-vue-next'
-import { selected, user } from '../state'
+import { selected, user, options } from '../state'
 import { targetForIndex } from '../tracking'
 import { indexChoice } from '../comparison'
 import CompareAction from '../components/CompareAction.vue'
@@ -72,6 +72,13 @@ const alternative = ref<LabHit>()
 const active = computed(() => alternative.value ?? lead.value)
 const job = computed(() => active.value?.job)
 const link = computed(() => job.value && originalLink(job.value.url))
+const boardTarget = computed(() => {
+  const id = job.value?.boardId
+  if (!id || !Number.isSafeInteger(id) || id < 2 ** 52 || !link.value || info.value?.sample) return
+  if (options.value?.board && info.value?.catalog?.id === options.value.board.batch) {
+    return { name: 'explore', query: { job: String(id) } }
+  }
+})
 const busy = ref(false)
 const refreshing = ref(false)
 const error = ref('')
@@ -510,6 +517,18 @@ onUnmounted(() => revision++)
               @select="switchOpening"
             />
             <div class="row wrap lab-actions">
+              <RouterLink v-if="boardTarget" class="link" :to="boardTarget">查看匹配与收藏</RouterLink>
+              <span
+                v-else-if="
+                  options?.board &&
+                  info.catalog &&
+                  !info.sample &&
+                  options.board.batch !== info.catalog.id
+                "
+                class="hint"
+              >
+                批次已变更，重启主站后可使用这批岗位匹配。
+              </span>
               <CompareAction :entry="indexChoice(job, info.sample)" />
               <TrackAction v-if="link && !info.sample" class="lab-track" :target="targetForIndex(job)" />
             </div>

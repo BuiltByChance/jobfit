@@ -19,7 +19,7 @@ if defined JOBFIT_RANKER_URL goto java
 if not exist "..\jobfit-retrieval\discovery.py" goto java
 python -B -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1
 if errorlevel 1 goto java
-python -B -X utf8 "..\jobfit-retrieval\discovery.py" %PROFILE%
+python -B -X utf8 "..\jobfit-retrieval\discovery.py" %PROFILE% --active
 if errorlevel 1 goto failed
 goto done
 :java
