@@ -1,6 +1,6 @@
 # JobFit 测试与复现
 
-线上演示站可以在访客状态下复核。注册、写入数据和压力测试请使用本机的独立测试环境。需要切换到 MySQL 做后端验证时，请先配置专门的测试库，详见[后端说明](../jobfit-backend/README.md)。
+线上演示站可以在访客状态下复核。涉及批量注册、写入数据或模拟并发的自动化测试使用本机的独立环境。需要切换到 MySQL 做后端验证时，请先配置专门的测试库，详见[后端说明](../jobfit-backend/README.md)。
 
 ## 以访客身份检查线上演示站
 
@@ -13,10 +13,10 @@
 
 打开「查看对比」，两列应按加入顺序展示。两岗都在广州，选中「隐藏相同的基本条件」后，工作城市一行消失，招聘类型仍可见。按 Esc 关闭对话框，焦点应回到「查看对比」。
 
-也可在 `jobfit-frontend` 目录运行[访客检查脚本](../jobfit-frontend/scripts/check-online.mjs)。先用 `pnpm install --frozen-lockfile` 安装依赖。Windows 默认使用 Edge，其他系统先用 `pnpm exec playwright install chromium` 安装浏览器。将下面的示例地址换为要验证的 JobFit HTTPS 首页。
+也可在 `jobfit-frontend` 目录运行[访客检查脚本](../jobfit-frontend/scripts/check-online.mjs)。先用 `pnpm install --frozen-lockfile` 安装依赖。Windows 默认使用 Edge，其他系统先用 `pnpm exec playwright install chromium` 安装浏览器。下例使用已部署的 JobFit 站点。验证自己的部署时，替换为对应的 HTTPS 首页。
 
 ```sh
-node scripts/check-online.mjs https://example.org/
+node scripts/check-online.mjs https://119.29.135.147/
 ```
 
 脚本针对 24 条虚构岗位的演示环境。它分别使用 1366 和 390 像素宽的全新浏览器会话，保留证书校验，只放行同源 GET 请求。检查还包括技能得分、React 评分卡打开 Vue 规则弹窗、页面宽度和键盘操作。窄屏检查使用模拟视口。脚本不注册账号，也不验证持久化写入。
@@ -83,7 +83,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 ### 复算组件测试比例
 
-在 `jobfit-frontend` 目录执行 `pnpm coverage:components`。命令会运行完整的 Vitest 套件，在本机生成 `coverage/index.html` 和 `coverage/components.md`。核对表列出组件文件、测试文件和一个有针对性的用例，路径相对于报告所在目录。
+[查看本次组件测试清单](component-tests.md)。在 `jobfit-frontend` 目录执行 `pnpm coverage:components`。命令会运行完整的 Vitest 套件，在本机生成 `coverage/index.html` 和 `coverage/components.md`。核对表列出组件文件、测试文件和一个有针对性的用例，路径相对于报告所在目录。
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
