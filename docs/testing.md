@@ -23,21 +23,31 @@ node scripts/check-online.mjs https://119.29.135.147/
 
 ## 验证岗位发现的 BM25F 搜索
 
-打开[测试站](https://119.29.135.147/staging/)，不登录，保持默认的示例简历。可对照[实际截图](discovery-bm25f.png)检查逐词得分。
+打开[测试站](https://119.29.135.147/staging/)，不登录，保持默认的示例简历。以下数值来自 2026 年 12 月 27 日启用的快照，岗位最近观察时间为 12 月 26 日。更新批次后，数量和排名可能变化。
 
-| 操作 | 预期 |
+| 操作 | 本次结果 |
 | --- | --- |
-| 不输入关键词 | 浏览 24 条示例，保留原有推荐顺序 |
-| 搜索「云帆 Java」 | BM25F 命中 9 条，第一页 6 条，第二页 3 条，岗位不重复 |
-| 展开首位的逐词得分 | 公司中的「云帆」贡献 2.8177，职位、技能、要求中的 Java 贡献 2.0144。合计 4.8321，简历匹配度另计为 90% |
-| 按匹配度重排，再选择广州 | 重排保留全部 9 条，城市筛选后剩 4 条 |
-| 保留广州，切换到关键词全匹配 | 只剩 1 条，简历匹配度仍为 90% |
+| 清空筛选 | 17,073 条真实岗位，校招 12,443 条、实习 4,630 条。示例岗位为 0 |
+| 选择「有技能标签」再选「未识别技能」 | 分别为 12,774 和 4,299 条。后一组保留原文入口，显示「暂不评分」 |
+| 恢复「全部技能情况」，搜索 Java 再选广州 | 从 2,872 条变为 122 条，BM25F 在 550 个广州候选中检索 |
+| 按相关度打开广州第一条，展开逐词得分 | Java 在职位和技能字段各出现一次，贡献 3.2568。示例简历的 40 / 85 分折合 47% |
+| 点选不同岗位，再翻到下一页并返回 | 标题、原文链接、匹配度与所选项一致，翻回第一页后首条链接相同 |
+| 保持广州，改搜 Java Python，再切换到关键词全匹配 | BM25F 命中 251 条，全匹配命中 80 条 |
 
-[只读 HTTPS 检查](../deploy/staging/verify.py)核对接口、会话范围及静态资源，运行方式见[测试站部署说明](../deploy/staging/)。线上访客检查另用 320、390、740、768、1024 和 1366 像素宽的模拟视口核对页面宽度。注册、收藏、切换简历和退出等写入检查只在本机临时环境执行。
+[只读 HTTPS 检查](../deploy/staging/verify.py)核对接口、会话范围及静态资源。在仓库根目录执行下列命令，数字参数可替换为当前批次的预期总量。第二条使用与演示站检查相同的前端依赖。
 
-[3 个浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)随本机检索回放执行。在 1366 和 320 像素下检查上述流程、未收录词、空结果恢复以及浏览器请求的目标，还检查从主页面带入查询和城市进入本机检索、返回后保留原列表。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
+```sh
+python -B -X utf8 deploy/staging/verify.py https://119.29.135.147 --expect-board 17073
+node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
+```
 
-本次完整构建验证使用 [378a611](https://github.com/BuiltByChance/jobfit/tree/378a6112dda25775ae11c6d4b8eb6b63618bae5e)。114 项 Python 测试、87 项 H2 后端测试、130 项前端测试和 31 项浏览器测试均通过。[测试站发布版 2bf8a06](https://github.com/BuiltByChance/jobfit/compare/378a611...2bf8a06)在此基础上只调整 Nginx 配置。发布版另在独立 MySQL 8.4 测试库上通过全部 87 项后端测试，其中包含 [5 项站内排序接口测试](../jobfit-backend/src/test/java/com/jobfit/jobs/DiscoveryRankerTest.java)。
+[浏览器检查](../jobfit-frontend/scripts/check-staging.mjs)只允许同源 `/staging/` 下的 GET 请求，不访问外部招聘页。在 320、390、740、768、1024 和 1366 像素宽度检查布局及链接。翻页用例需要广州的 Java 搜索结果超过一页。检查在浏览器绘制前读取所选岗位和详情，避免只验证最后画面而漏掉切换时的旧分数。[评分回归测试](../jobfit-frontend/tests/unit/matching.spec.ts)还会在 Vue 更新完成时直接断言 React 评分卡已经同步。
+
+在本机隔离环境中，逐页核对了 342 页结果的来源链接、字段及技能出处，并用临时账号复验收藏、简历对比、投递阶段和取消收藏后保留笔记。来源链接与快照一致只能证明转交地址正确，实际招聘状态仍应以原文为准。
+
+[3 个本机浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)使用固定虚构样本，包含「云帆 Java」查询、未收录词、空结果恢复和进入本机检索后返回原列表。可对照[固定样本下的逐词得分](discovery-bm25f.png)。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
+
+[本次发布版 4e41bfb](https://github.com/BuiltByChance/jobfit/tree/4e41bfbae28c0acc7941223fa8e73ed944cdeb33)从干净的 Git 导出构建，通过 119 项 Python 测试、93 项 H2 后端测试、133 项前端测试、31 项浏览器测试。同一份后端代码在独立 MySQL 8.4 测试库通过 93 项测试。
 
 ## 演示期间验证最新提交
 
@@ -105,7 +115,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-接入站内 BM25F 后，[378a611](https://github.com/BuiltByChance/jobfit/tree/378a6112dda25775ae11c6d4b8eb6b63618bae5e) 的 130 项 Vitest 用例全部通过。组件目录为 24/25，加上 App 和 5 个页面后为 30/31，V8 行覆盖率为 1,682/1,903。只有装饰插图 HeroArt 没有单独的行为断言。
+本轮 [4e41bfb](https://github.com/BuiltByChance/jobfit/tree/4e41bfbae28c0acc7941223fa8e73ed944cdeb33) 的 133 项 Vitest 用例全部通过。组件目录为 24/25，加上 App 和 5 个页面后为 30/31，V8 行覆盖率为 1,762/2,004。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 
@@ -173,7 +183,7 @@ Windows 下测试会调用仓库的 `Start-JobFitTour.cmd test`，手动演练�
 
 | 用途 | Web 端口 | 检索端口 | 数据与会话 |
 | --- | --- | --- | --- |
-| 手动运行 `Start-JobFitLab.cmd` | 18082 | 18765 | 日常批次、固定快照或虚构示例，独立 H2 文件库，`JOBFIT_LAB_SESSION` |
+| 手动运行 `Start-JobFitLab.cmd` | 18082 | 18765 | 日常批次或固定快照默认用 H2 文件库，虚构样本用内存库，`JOBFIT_LAB_SESSION` |
 | 自动运行 `pnpm test:lab` | 18083 | 18766 | 仅虚构示例、H2 内存库、`JOBFIT_LAB_TEST_SESSION` |
 
 每个检索端口只接受对应的本机页面。任一回放端口被占用时，测试会停止，原预览保持运行。若启动后找不到“检索测试”提示，请先确认前端已重新打包到 `target/web/jobfit.jar`。

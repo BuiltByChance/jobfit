@@ -32,11 +32,13 @@ spring.datasource.password=<开发库密码>
 | `/api/account` | PUT | 修改当前用户的 displayName |
 | `/api/resumes` | GET / POST | 列出自己的简历或创建一份简历 |
 | `/api/resumes/{id}` | PUT / DELETE | 更新或删除自己的简历 |
-| `/api/jobs/options` | GET | 城市、岗位类别、虚构示例简历、公开岗位数、按来源区分的 bySource 筛选项和公共技能词表 skillDictionary |
+| `/api/jobs/options` | GET | 筛选项、示例简历和技能词表。`publicCount` 为数据库导入量，精简岗位的批次、数量、最近观察日和标记量在 `board` 中 |
 | `/api/jobs` | GET | 搜索与排名，返回 items、total、page、size 和 savedCount |
 | `/api/jobs/{id}` | GET | 岗位详情 |
+| `/api/jobs/{id}/match?resumeId=0` | GET | 指定岗位的详情、匹配明细与收藏状态。0 表示示例简历 |
 | `/api/matches/{jobId}/compare?base=0&other=1` | GET | 登录后为同一岗位比较两份不同的简历。0 代表示例，其他编号须属于当前账号。两列返回编号、标题和评分明细，不返回简历正文 |
 | `/api/applications` | GET、POST | 列出本人投递记录，或按岗位 ID、本机索引元数据新建一条记录 |
+| `/api/applications/statuses` | GET | 当前账号的岗位编号、原文链接和投递阶段，供列表显示，不含笔记 |
 | `/api/applications/{id}` | PUT、DELETE | 核对账号和记录版本后修改或删除进度 |
 | `/api/favorites/{id}` | PUT / DELETE | 收藏或取消收藏岗位 |
 | `/api/admin/jobs` | POST | 管理员发布岗位 |
@@ -57,13 +59,20 @@ spring.datasource.password=<开发库密码>
 
 例如 `/api/jobs?q=Java&city=广州&unit=DAY&minSalary=150&sort=match&page=1&size=8`。可选参数有 category、type（实习或校招）、maxSalary、saved、resumeId。筛选区间含端点。sort 支持 match、relevance、salary、newest。size 范围为 1–50。
 
-**BM25F**　`GET /api/jobs/options` 中的 `bm25f` 表示已配置内部排序服务。发现页在配置可用且输入非空时，默认以 `retrieval=bm25f` 请求。可试 `/api/jobs?source=sample&q=云帆%20Java&retrieval=bm25f&sort=relevance&size=6`。兼容简写 `sort=bm25f`。空查询继续浏览原有的推荐列表。收藏页仅使用关键词搜索。
+**BM25F**　`GET /api/jobs/options` 中的 `bm25f` 表示已配置内部排序服务。发现页在配置可用且输入非空时，默认以 `retrieval=bm25f` 请求。载入精简文件后可试 `/api/jobs?source=board&q=Java&city=广州&retrieval=bm25f&sort=relevance&size=6`。测试站路径需加 `/staging` 前缀。兼容简写 `sort=bm25f`。空查询展示推荐列表。收藏页仅使用关键词搜索。
 
-Spring 在所选来源内读取岗位，先确定城市、类型、方向和薪资等条件允许的 ID。Python [倒排索引](../jobfit-retrieval/jobfit_ir/search.py)使用整个来源的统计量，命中一个词即可入选。职位、公司、技能、任职要求、岗位职责的权重依次为 3、1.5、2.5、1.8、1。接口的 `ranking` 给出语料量、筛选后候选数、分词和未收录词，`total` 为命中数，`relevance` 为原始得分，`evidence` 给出各词的字段、词频、IDF 和贡献。分值只宜在相同查询和同一语料中比较。
+Spring 先筛选候选 ID。Python [倒排索引](../jobfit-retrieval/jobfit_ir/search.py)保留所选来源的整体词频统计，命中一个词即可入选。两类索引使用相同的权重，参与计算的字段有所区别。
+
+| 岗位来源 | 3 | 1.5 | 2.5 | 1.8 | 1 |
+| --- | --- | --- | --- | --- | --- |
+| 精简快照 `board` | 职位 | 公司 | 技能 | 方向、招聘类型和学历 | 城市 |
+| 数据库岗位 | 职位 | 公司 | 技能 | 任职要求 | 岗位职责 |
+
+接口的 `ranking` 给出语料量、筛选后候选数、分词和未收录词。`total` 为命中数，`relevance` 为原始得分，`evidence` 给出各词的字段、词频、IDF 和贡献。分值只宜在相同查询和同一语料中比较。
 
 更换展示顺序时保留 `retrieval=bm25f`，例如 `sort=match`。先按指定顺序排完所有命中结果再分页。Java 计算简历匹配度，内部服务仅接收站内岗位字段、查询、候选 ID 及分页参数，按匹配度排序时收到的是 ID 顺序。简历、收藏和会话均留在应用层。
 
-站内接口面向小型目录，每个来源最多 2,000 条、请求体最多 4 MiB，索引随岗位内容变化重建。超过限制或服务不可用返回 503，用户可选择重新加载或切换关键词。大批量快照走[本机索引](../docs/job-catalog.md)，不经此接口。
+数据库来源每个索引最多 2,000 条。精简快照最多 50,000 条，Java 和 Python 只读加载同一文件，按摘要复用索引，查询时只传摘要、查询、候选 ID 和分页排序参数。请求体限制为 4 MiB。摘要不符或排序服务不可用时可改用关键词全匹配。已挂载快照时，BM25F 需要选定一个来源。`source=board` 可用 `tagged=true` 或 `tagged=false` 区分是否识别出技能，省略则返回两类。[精简文件导出和挂载](../deploy/staging/)
 
 **关键词全匹配**　省略 `retrieval` 或指定 `retrieval=keyword`，搭配常规排序参数即可使用。
 
@@ -73,7 +82,9 @@ Spring 在所选来源内读取岗位，先确定城市、类型、方向和薪�
 
 默认使用编号 0 的演示简历，正数编号仅允许本人使用。技能按命中比例计 60 分并四舍五入，学历达标 15 分，相关经历月数达标 10 分，意向城市符合或不限 10 分，岗位薪资上限达到期望值 5 分。技能只比对显式标签，目标岗位和项目描述不参与计分。它衡量简历与条件的对应关系，不能预测录用率。
 
-公共词表由 `profile/SkillDictionary.java` 维护。每个条目包含 label 和 aliases。编辑器、保存和计分共用归一化规则，识别全半角、空白、大小写和列出的别名。JS 与 JavaScript 等价，Java 与 JavaScript 分开处理。词表外的自定义标签仍可保存。
+精简岗位最多比较技能 60 分、学历 15 分和城市 10 分。缺少学历或城市时剔除对应分值。精简文件不提供薪资和经验月数，二者不参与评分。未识别到技能时 `match.total` 为 `null`，界面显示「暂不评分」，按匹配度排序时排在有分数的岗位之后。
+
+公共词表在 [skills.json](src/main/resources/skills.json)，[SkillDictionary.java](src/main/java/com/jobfit/profile/SkillDictionary.java) 读取标签与别名。编辑器、保存和计分共用归一化规则，识别全半角、空白、大小写和列出的别名。JS 与 JavaScript 等价，Java 与 JavaScript 分开处理。词表外的自定义标签仍可保存。
 
 ### 个人投递记录
 
@@ -83,7 +94,7 @@ V5 新增独立的 job_application 表。每条记录属于当前登录账号。
 - 创建和更新都需提供 `progress` 对象。stage 支持 PLANNED、APPLIED、TEST、INTERVIEW、OFFER、CLOSED，resumeTitle 和 note 可为空字符串。日期 appliedOn 和 followUp 可省略。投递日按北京时间校验，不得晚于今天，跟进日不得早于投递日。
 - 更新时提交最新 revision 和 progress。删除时通过查询参数传 revision。版本不符返回 409，跨账号操作返回 404。修改时使用单条带账号和版本条件的更新语句，避免两个页面静默覆盖同一条备注。
 
-V3 迁移包含 24 条虚构岗位，仅供展示。匹配与关键词检索先应用数据库筛选，再对候选岗位检索和打分后分页，适用于小规模岗位库。无关键词的薪资与最新录入排序直接在数据库中分页。
+V7 迁移在常规安装中清除 V3 留下的 24 条虚构岗位，保留旧收藏的账号和岗位编号。个人投递记录独立保存。演练及自动测试才会启用虚构样本。精简岗位以原文链接生成稳定编号，收藏时另存快照，以便更新批次后找回已退出的岗位。
 
 ## 接入自行核对的招聘信息
 
@@ -91,6 +102,6 @@ V3 迁移包含 24 条虚构岗位，仅供展示。匹配与关键词检索先�
 
 字段见 `jobs/SourceImporter.java` 中的 Source 记录。日期使用 YYYY-MM-DD。deadline 允许为空，多城市用“、”分开，技能标签内用“ / ”表示多选一。来源页没有明确过去工作时长要求时，不能把将来的实习时长填成已具备的经验。
 
-- source 为 public、sample、custom 或 all，分别表示外部来源、虚构示例、手动发布和全部。导入真实数据后，默认搜索排除虚构示例。收藏可跨来源查看。
+- `source` 支持 `board`（精简快照）、`public`（单独导入）、`custom`（自建）、`all`（全部）和 `sample`（演练及测试）。挂载精简快照后，未指定来源的普通搜索默认查快照。收藏可以跨来源查看。
 - unit 为 DAY（日薪）或 MONTH（月薪）时金额均为人民币元。NEGOTIABLE（面议）和 UNKNOWN（未披露）的两个金额字段均用 null。只有提供相同单位的数字才能排序或比较范围，金额查询省略 unit 时默认按月薪。
 - 简历的期望薪资是月薪。日薪、面议、未披露时跳过薪资分，未注明经验月数时跳过经验分。最终得分按可比较的分值折算成百分制。例如只可比较技能、学历和城市，满分就从 100 调整为 85。

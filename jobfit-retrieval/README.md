@@ -1,8 +1,10 @@
 # JobFit 岗位检索实验
 
-这是一个可选的 Python 3.11+ 模块，标准库即可运行。它不会连接应用数据库、读取简历、登录招聘平台或代为投递。以下命令在 `jobfit-retrieval` 目录下运行。
+检索和排序使用 Python 3.11+ 标准库。把已启用的岗位批次转换为精简快照还需 Node.js 24，供[技能提取器](../jobfit-frontend/scripts/board-skills.mjs)运行。检索模块不会连接应用数据库、读取简历、登录招聘平台或代为投递。以下命令在 `jobfit-retrieval` 目录下运行。
 
-**在「岗位发现」使用 BM25F**　构建 Web JAR 后，运行 `python discovery.py demo`，也可以用 `python discovery.py mysql` 连接已配置的应用库。[启动器](discovery.py)负责启动 Java 应用和回环地址上的[排序服务](jobfit_ir/ranker.py)，退出应用时一并关闭。Spring 提供所选来源中的站内岗位，Python 使用同一个 [Index](jobfit_ir/search.py) 计算相关度和各词的贡献。[站内检索接口](../jobfit-backend/README.md#岗位发现的两种检索方式)与下面的大批量岗位快照检索分别维护语料。
+**在「岗位发现」使用 BM25F**　构建 Web JAR 后，运行 `python discovery.py demo --active`。要使用已配置的 MySQL 应用库，可将 `demo` 换为 `mysql`。[启动器](discovery.py)从已启用的批次导出一份临时精简文件，供 Java 应用和本机[排序服务](jobfit_ir/ranker.py)共同读取。也可通过 `JOBFIT_BOARD_FILE` 指定事先导出的文件。退出应用时排序服务一并关闭。
+
+[站内检索](../jobfit-backend/README.md#岗位发现的两种检索方式)对精简快照中的职位、公司、技能、方向与条件、城市建立索引。[本机检索](../docs/job-catalog.md)则能使用原始职责和要求。两者共用 [Index](jobfit_ir/search.py)，同一关键词的命中数量与排名可能不同。
 
 日常更新使用[岗位批次管理](../docs/job-catalog.md)，Windows 可双击 [Manage-JobData.cmd](../Manage-JobData.cmd)。可以先核对变化再启用，或恢复之前的批次。原有实验仍使用选定的固定文件。
 
@@ -104,7 +106,7 @@ python -m jobfit_ir study --file ../data/private/tech.jsonl --save-features ../d
 - `postings` 只保留查询词。每项是从 0 开始的文档行号及该词在要求、职责中的次数。未命中任何文档的词也保留空数组。重算时从这些数值重建倒排表、DF、IDF 和全部名次，不读取预存的分数。
 - `feature_sha256` 用于检查数据损坏，另有原始语料与查询文件的摘要。导出不包含原始岗位 ID、公司、标题、职责、要求、联系方式字段或原文链接。查询和主题名本身会保留，避免输入私人内容。
 
-这一格式只验证既定查询的计算，不能新增检索词，也不能凭它重新核对原文、分词或完整词表范数。从头验证需要原始快照，也可以用仓库的虚构样本逐步检查。真实数据及其派生文件均保存在本机，不随代码推送。
+这一格式只验证既定查询的计算，不能新增检索词，也不能凭它重新核对原文、分词或完整词表范数。从头验证需要原始快照，也可以用仓库的虚构样本逐步检查。实验原文与个人复核文件保存在本机。测试站单独挂载精简信息，真实岗位文件不随代码推送。
 
 ## 独立复核候选岗位
 
