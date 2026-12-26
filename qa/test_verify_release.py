@@ -43,10 +43,13 @@ class ReleaseChecks(unittest.TestCase):
     def test_environment_is_scoped_to_the_build(self):
         with patch.object(os, "environ", {"JOBFIT_IMPORT_FILE": "unrelated", "SPRING_PROFILES_ACTIVE": "mysql",
                                          "SERVER_PORT": "1", "VITE_JOBFIT_LAB_PORT": "8766",
-                                         "JOBFIT_E2E_PROXY": "nginx", "JAVA_HOME": "kept"}):
+                                         "JOBFIT_E2E_PROXY": "nginx", "JAVA_HOME": "kept",
+                                         "DASHSCOPE_API_KEY": "unused", "DEEPSEEK_API_KEY": "unused",
+                                         "PROVIDER_API_TOKEN": "unused", "JOBFIT_RUN_MODEL_EVAL": "record"}):
             build = release.build_env()
             for name in ("JOBFIT_IMPORT_FILE", "SPRING_PROFILES_ACTIVE", "SERVER_PORT",
-                         "VITE_JOBFIT_LAB_PORT", "JOBFIT_E2E_PROXY"):
+                         "VITE_JOBFIT_LAB_PORT", "JOBFIT_E2E_PROXY", "JOBFIT_RUN_MODEL_EVAL",
+                         "DASHSCOPE_API_KEY", "DEEPSEEK_API_KEY", "PROVIDER_API_TOKEN"):
                 self.assertNotIn(name, build)
             self.assertEqual(build["JAVA_HOME"], "kept")
             self.assertEqual(build["JOBFIT_E2E_WEB"], "1")

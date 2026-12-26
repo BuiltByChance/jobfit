@@ -29,7 +29,8 @@ def require_free(port: int) -> None:
 
 def build_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith(("JOBFIT_", "SPRING_", "SERVER_", "VITE_"))}
+           if not k.upper().startswith(("JOBFIT_", "SPRING_", "SERVER_", "VITE_"))
+           and not k.upper().endswith(("_API_KEY", "_API_TOKEN"))}
     env.update(CI="true", JOBFIT_E2E_WEB="1", JOBFIT_PYTHON=sys.executable)
     if (ROOT / "work/store").is_dir():
         env.setdefault("PNPM_CONFIG_STORE_DIR", str(ROOT / "work/store"))
