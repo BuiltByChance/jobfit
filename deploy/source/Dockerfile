@@ -16,6 +16,7 @@ WORKDIR /build/jobfit-backend
 COPY jobfit-backend/pom.xml ./
 COPY jobfit-backend/src/main/java/ src/main/java/
 COPY jobfit-backend/src/main/resources/skills.json src/main/resources/
+COPY jobfit-backend/src/main/resources/review/ src/main/resources/review/
 COPY jobfit-backend/src/main/resources/application.yml jobfit-backend/src/main/resources/application-demo.yml jobfit-backend/src/main/resources/application-mysql.yml src/main/resources/
 COPY jobfit-backend/src/main/resources/db/migration/V*.sql src/main/resources/db/migration/
 COPY --from=ui /build/jobfit-frontend/dist/ /build/jobfit-frontend/dist/
