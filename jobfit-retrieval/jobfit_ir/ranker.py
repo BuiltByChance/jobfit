@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,24 +114,48 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {})
         self.send_json(200, {"service": CLIENT})
 
-    def do_POST(self):
-        if self.path != "/v1/bm25f":
-            return self.send_json(404, {})
-        if ("Origin" in self.headers or "Cookie" in self.headers
-                or self.headers.get("X-JobFit-Client") != CLIENT):
-            return self.send_json(403, {})
-        if self.headers.get_content_type() != "application/json":
-            return self.send_json(415, {})
+    def body_size(self):
         size = self.headers.get("Content-Length", "")
         if (len(self.headers.get_all("Content-Length", [])) != 1 or "Transfer-Encoding" in self.headers
-                or len(size) > 8 or not size.isascii() or not size.isdecimal()
-                or not 0 < int(size) <= MAX_BYTES):
-            return self.send_json(413, {})
-        if not self.server.capacity.acquire(blocking=False):
-            return self.send_json(503, {})
+                or len(size) > 8 or not size.isascii() or not size.isdecimal()):
+            return 0
+        return int(size)
+
+    def reject(self, status):
+        # Headers may arrive before the body. Abruptly closing a socket with
+        # unread data can reset the connection and hide the error on Windows.
+        self.send_json(status, {})
+        remaining = min(self.body_size(), MAX_BYTES)
+        deadline = time.monotonic() + 0.25
         try:
-            raw = self.rfile.read(int(size))
-            if len(raw) != int(size):
+            while remaining:
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    break
+                self.connection.settimeout(wait)
+                block = self.rfile.read1(min(remaining, 65536))
+                if not block:
+                    break
+                remaining -= len(block)
+        except OSError:
+            pass  # The client already closed or stopped sending the rejected body.
+
+    def do_POST(self):
+        if self.path != "/v1/bm25f":
+            return self.reject(404)
+        if ("Origin" in self.headers or "Cookie" in self.headers
+                or self.headers.get("X-JobFit-Client") != CLIENT):
+            return self.reject(403)
+        if self.headers.get_content_type() != "application/json":
+            return self.reject(415)
+        size = self.body_size()
+        if not 0 < size <= MAX_BYTES:
+            return self.reject(413)
+        if not self.server.capacity.acquire(blocking=False):
+            return self.reject(503)
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
                 return self.send_json(400, {})
             result = self.server.ranker.rank(json.loads(raw))
             self.send_json(200, result)

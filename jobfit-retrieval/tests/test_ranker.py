@@ -1,6 +1,7 @@
 import http.client
 import json
 import io
+import socket
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -105,6 +106,20 @@ class RankTests(unittest.TestCase):
                        {"documents": [{**self.rows[0], "skills": "bad"}], "eligible": [1]}):
             with self.subTest(keys=list(change)), self.assertRaises(ValueError):
                 self.ranker.rank({**self.data, **change})
+
+    def test_header_rejection_delivers_error_with_inflight_body(self):
+        with local_ranker() as url, patch.object(Ranker, "rank") as rank:
+            with socket.create_connection(("127.0.0.1", urlsplit(url).port), timeout=4) as sock:
+                sock.sendall(b"POST /v1/bm25f HTTP/1.1\r\nHost: localhost\r\nCookie: ignored=1\r\n"
+                             b"Content-Type: application/json\r\nContent-Length: 2\r\n\r\n")
+                # The error starts immediately, before the last two bytes arrive.
+                self.assertTrue(sock.recv(1, socket.MSG_PEEK))
+                sock.sendall(b"{}")
+                with http.client.HTTPResponse(sock) as response:
+                    response.begin()
+                    self.assertEqual((response.status, response.read()), (403, b"{}"))
+                    self.assertEqual(sock.recv(1), b"")
+            rank.assert_not_called()
 
     def test_private_http_contract_never_returns_documents(self):
         with local_ranker() as url:
