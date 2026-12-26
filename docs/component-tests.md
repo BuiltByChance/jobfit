@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 47fbadb](https://github.com/BuiltByChance/jobfit/tree/47fbadb73a33720f817591c9831e9f8d0045bb2c/jobfit-frontend)的 17 个测试文件共 121 项测试，全部通过。
+2026 年 12 月 27 日复验，[前端版本 1acc16d](https://github.com/BuiltByChance/jobfit/tree/1acc16df7158b89e6ec5a6607494165979e32f66/jobfit-frontend)的 17 个测试文件共 127 项测试，全部通过。这一版增加了本机岗位批次和变更明细两个组件。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 22 | 23 | 95.65% |
-| 再计入 App 和 5 个页面 | 28 | 29 | 96.55% |
+| 组件目录内的 Vue 和 React 组件 | 24 | 25 | 96.00% |
+| 再计入 App 和 5 个页面 | 30 | 31 | 96.77% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。另一项指标是 V8 行覆盖率，本轮为 1,557 / 1,771，即 87.91%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。另一项指标是 V8 行覆盖率，本轮为 1,638 / 1,861，即 88.01%。
 
 ## 组件目录
 
@@ -16,6 +16,8 @@
 | [components/AccountDialog.vue](../jobfit-frontend/src/components/AccountDialog.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误 |
 | [components/ApplicationChecks.vue](../jobfit-frontend/src/components/ApplicationChecks.vue) | [conditions-panel.spec.ts](../jobfit-frontend/tests/unit/conditions-panel.spec.ts) | 长句保留每处命中和限定语，按原句独立展开并在换岗后复位 |
 | [components/ApplicationEditor.vue](../jobfit-frontend/src/components/ApplicationEditor.vue) | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | 结束时清除跟进日，冲突保留手头的备注并加载最新记录，不能重复提交 |
+| [components/CatalogChanges.vue](../jobfit-frontend/src/components/CatalogChanges.vue) | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | 变更明细按需加载、携带批次与原因并忽略上一组的迟到响应 |
+| [components/CatalogStatus.vue](../jobfit-frontend/src/components/CatalogStatus.vue) | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | 批次面板区分内容更新、时间刷新、退出及已过期，并提示恢复和失败状态 |
 | [components/CompanyTile.vue](../jobfit-frontend/src/components/CompanyTile.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 图标是装饰，按公司稳定选择，允许传入样式 |
 | [components/CompareAction.vue](../jobfit-frontend/src/components/CompareAction.vue) | [compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | 重复点击切换入选状态，选满后提示移除，不替换第一个岗位 |
 | [components/ComparisonBar.vue](../jobfit-frontend/src/components/ComparisonBar.vue) | [compare-panel.spec.ts](../jobfit-frontend/tests/unit/compare-panel.spec.ts) | 仅隐藏相同的基本条件，保留两列的原句、出处、日期与安全外链 |

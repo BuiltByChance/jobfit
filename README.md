@@ -25,7 +25,8 @@
 
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。
 - [Spring Boot 接口](jobfit-backend/)与前端分开开发。线上使用 [Docker Compose 与 MySQL](deploy/source/)，由 [Nginx 提供 HTTPS 入口](deploy/ip/)。[部署源码 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)。
-- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。23 个组件中 22 个有针对性断言，占 **95.65%**。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
+- [本机岗位数据管理](docs/job-catalog.md)让校招与实习检索使用独立批次。可检查来源、预览差异、切换批次和恢复历史版本。线上演示仍使用虚构岗位，仓库不包含招聘原文和私人数据。
+- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。当前开发版的 25 个组件中，24 个有针对性断言，占 **96.00%**。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留当时的统计。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
 
 [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [部署说明](deploy/README.md)
 
@@ -130,6 +131,8 @@ java -jar target/web/jobfit.jar --spring.profiles.active=demo
 - 可填写投递截止日。在个人投递记录中，已保存的截止日会保留原值。后续更新岗位时请重新核对日期。
 
 ### 在本机检索更大的岗位快照
+
+**更新真实岗位。** 双击 [Manage-JobData.cmd](Manage-JobData.cmd)，选 `4` 只检查来源，选 `1` 获取最新数据并预览。确认切换前可以输入 `?` 看变化样例。启用后在「本机检索」点「刷新批次」，第一次启用时先重启检索服务。展开「更新记录」，可查新增、内容变化和退出岗位。采集缺席的岗位可能仍在招聘，投递前请核实原文。详见[使用范围与恢复方法](docs/job-catalog.md)。
 
 **用一个窗口独立体验。** 安装 Python 3.11+ 后，在根目录双击 [Start-JobFitLab.cmd](Start-JobFitLab.cmd)。看到 `Started JobFitApplication` 后打开 [独立预览](http://127.0.0.1:18082/#/lab)。预览优先读取[已启用的日常岗位批次](docs/job-catalog.md)，其次是本机的 `data/private/tech.jsonl`。两者都没有，或运行 `.\Start-JobFitLab.cmd demo` 时，使用 24 条虚构样本及 3 条为演示多城市岗位生成的记录。搜索 `Java 后端 Spring Boot`，可在同一组中查看广州、深圳、杭州和成都的岗位。选择深圳实习，展开「投递前核对」可看到标题中的毕业届别、实习时长和出勤天数。切回广州时，这些提示随之消失。预览不会改变原始样本和评测候选。
 
