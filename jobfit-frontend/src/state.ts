@@ -4,6 +4,7 @@ import type { User, Options, Resume, Results } from './types'
 
 export const user = ref<User | null>(null)
 export const guidedDemo = ref(false)
+export const staging = import.meta.env.BASE_URL === '/staging/'
 export const options = ref<Options>()
 export const resumes = ref<Resume[]>([])
 export const selection = ref(0)
@@ -28,7 +29,7 @@ export function notify(text: string) {
 
 export function selectResume(id: number) {
   selection.value = id
-  if (user.value && !guidedDemo.value) {
+  if (user.value && !guidedDemo.value && !staging) {
     try {
       localStorage.setItem(selectionKey(), String(id))
     } catch {
@@ -45,7 +46,7 @@ export async function reloadResumes() {
   let preferred: number | undefined
   try {
     // Disposable demo accounts can reuse IDs after the server restarts.
-    const local = id && !guidedDemo.value ? localStorage.getItem(selectionKey()) : null
+    const local = id && !guidedDemo.value && !staging ? localStorage.getItem(selectionKey()) : null
     if (local !== null) preferred = Number(local)
   } catch {
     /* storage may be unavailable */

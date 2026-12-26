@@ -18,6 +18,7 @@ import { previewOrigin, replayOrigin } from './lab'
 import {
   user,
   guidedDemo,
+  staging,
   dialog,
   feedback,
   savedCount,
@@ -123,6 +124,9 @@ onUnmounted(() => document.removeEventListener('click', outside))
   <ComparisonBar v-if="choices.length" />
   <main class="container">
     <TourGuide v-if="guidedDemo" />
+    <p v-else-if="staging" class="preview-note">
+      <strong>测试环境</strong>　请使用虚构资料。测试账号与正式站分开，服务重启后清空。
+    </p>
     <p v-else-if="replay" class="preview-note">
       <strong>检索测试</strong>　仅供虚构样本回放。测试结束后，独立演示库中的账号和记录会清空。
     </p>

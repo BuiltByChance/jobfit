@@ -1,0 +1,7 @@
+**
+!jobfit-retrieval/jobfit_ir/__init__.py
+!jobfit-retrieval/jobfit_ir/corpus.py
+!jobfit-retrieval/jobfit_ir/prepare.py
+!jobfit-retrieval/jobfit_ir/tokens.py
+!jobfit-retrieval/jobfit_ir/search.py
+!jobfit-retrieval/jobfit_ir/ranker.py

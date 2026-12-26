@@ -8,7 +8,7 @@ import './styles/workspace.css'
 import './styles/editors.css'
 
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'explore', component: Explore, meta: { title: '岗位发现' } },
     { path: '/saved', name: 'saved', component: Explore, meta: { title: '我的收藏' } },

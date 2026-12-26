@@ -24,7 +24,7 @@ export async function api<T>(
     headers['Content-Type'] = 'application/json'
     data = JSON.stringify(body)
   }
-  const response = await fetch('/api' + path, {
+  const response = await fetch(import.meta.env.BASE_URL + 'api' + path, {
     method,
     headers,
     body: data,

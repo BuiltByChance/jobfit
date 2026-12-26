@@ -1,0 +1,83 @@
+# Disposable staging site. No host data directories, production networks or secrets.
+name: jobfit-staging
+services:
+  ranker:
+    build:
+      context: ../..
+      dockerfile: deploy/staging/Ranker.Dockerfile
+    restart: unless-stopped
+    read_only: true
+    networks: [search]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.75
+    pids_limit: 64
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -B
+        - -c
+        - "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8767/health', timeout=3))['service']=='jobfit-discovery-v1'"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 5s
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/source/Dockerfile
+      args:
+        JOBFIT_BASE: /staging/
+    restart: unless-stopped
+    depends_on:
+      ranker:
+        condition: service_healthy
+    entrypoint:
+      - java
+      - -Xms96m
+      - -Xmx288m
+      - -XX:ActiveProcessorCount=2
+      - -jar
+      - /app/jobfit.jar
+      - --spring.config.location=classpath:/
+      - --spring.profiles.active=demo
+      - --spring.datasource.url=jdbc:h2:mem:jobfit_stage;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+      - --server.address=0.0.0.0
+      - --server.port=8080
+      - --server.servlet.context-path=/staging
+      - --server.servlet.session.cookie.path=/staging
+      - --server.servlet.session.cookie.name=JOBFIT_STAGING_SESSION
+      - --server.servlet.session.cookie.secure=true
+      - --server.tomcat.threads.max=32
+      - --server.tomcat.threads.min-spare=2
+      - --jobfit.ranker.url=http://ranker:8767
+    networks: [default, search]
+    ports:
+      - "127.0.0.1:${JOBFIT_STAGE_PORT:-18095}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m
+    cpus: 1.5
+    pids_limit: 160
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /staging/api/jobs/options HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r protocol code status <&3
+          test "$$code" = 200
+      start_period: 75s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+networks:
+  search:
+    internal: true

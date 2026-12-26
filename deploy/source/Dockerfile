@@ -8,7 +8,8 @@ COPY jobfit-frontend/index.html jobfit-frontend/vite.config.ts jobfit-frontend/t
 COPY jobfit-frontend/public/jobfit.svg public/
 COPY jobfit-frontend/src/ src/
 COPY demo/tour/练习简历.txt /build/demo/tour/
-RUN pnpm build
+ARG JOBFIT_BASE=/
+RUN pnpm exec vue-tsc --noEmit && pnpm exec vite build --base="${JOBFIT_BASE}"
 
 FROM maven:3.9-eclipse-temurin-21 AS api
 WORKDIR /build/jobfit-backend

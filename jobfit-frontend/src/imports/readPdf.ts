@@ -5,7 +5,9 @@ import { MAX_TEXT, FileProblem } from './readResume'
 GlobalWorkerOptions.workerSrc = workerUrl
 
 export async function readPdf(data: Uint8Array) {
-  const folder = import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : '/assets/pdfdata/'
+  const folder = import.meta.env.DEV
+    ? '/node_modules/pdfjs-dist/'
+    : import.meta.env.BASE_URL + 'assets/pdfdata/'
   const root = new URL(folder, window.location.origin)
   const task = getDocument({
     data,
