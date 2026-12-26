@@ -1,0 +1,13 @@
+**
+!jobfit-retrieval/jobfit_ir/__init__.py
+!jobfit-retrieval/jobfit_ir/corpus.py
+!jobfit-retrieval/jobfit_ir/prepare.py
+!jobfit-retrieval/jobfit_ir/board.py
+!jobfit-retrieval/jobfit_ir/catalog_io.py
+!jobfit-retrieval/jobfit_ir/batches.py
+!jobfit-retrieval/jobfit_ir/radar.py
+!jobfit-retrieval/jobfit_ir/publisher.py
+!jobfit-retrieval/jobfit_ir/refresh.py
+!jobfit-frontend/src/skills.ts
+!jobfit-frontend/scripts/board-skills.mjs
+!jobfit-backend/src/main/resources/skills.json

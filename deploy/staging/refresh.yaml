@@ -1,0 +1,43 @@
+# No Docker socket, shared account network, published port or database credentials.
+services:
+  refresh:
+    build:
+      context: ../..
+      dockerfile: deploy/staging/Refresh.Dockerfile
+    init: true
+    read_only: true
+    restart: unless-stopped
+    networks: [ingest]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1200m
+    memswap_limit: 1200m
+    cpus: 1.0
+    pids_limit: 48
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=900m,mode=1777
+    volumes:
+      - type: bind
+        source: ${JOBFIT_STAGE_CATALOG:?Set the absolute staging catalog directory}/files
+        target: /catalog/files
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JOBFIT_STAGE_CATALOG:?Set the absolute staging catalog directory}/state
+        target: /catalog/state
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, python, -B, -X, utf8, -m, jobfit_ir.refresh, health]
+      interval: 60s
+      start_period: 10s
+      timeout: 8s
+      retries: 2
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "3"
+networks:
+  ingest: {}
