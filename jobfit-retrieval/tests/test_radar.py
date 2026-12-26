@@ -30,6 +30,43 @@ def encode(spec):
 
 
 class RadarTest(unittest.TestCase):
+    @patch("jobfit_ir.radar.time.sleep")
+    @patch("jobfit_ir.radar.urllib.request.build_opener")
+    def test_interrupted_asset_resumes_through_api_or_restarts_if_range_ignored(self, build, sleep):
+        def chunk(data, length, part=None):
+            response = io.BytesIO(data)
+            response.headers = {"Content-Length": str(length)}
+            if part:
+                response.headers["Content-Range"] = part
+            response.status = 206 if part else 200
+            return response
+
+        for reply in (chunk(b"llo", 3, "bytes 2-4/5"), chunk(b"hello", 5)):
+            sequence = build.return_value.open
+            sequence.side_effect = [chunk(b"he", 5), reply]
+            out = io.BytesIO()
+            radar.fetch(radar.BASE + "example", out, 5, asset=17, exact=True)
+            self.assertEqual(out.getvalue(), b"hello")
+            resume = sequence.call_args.args[0]
+            self.assertEqual(resume.full_url, f"https://api.github.com/repos/{radar.REPO}/releases/assets/17")
+            self.assertEqual(resume.get_header("Accept"), "application/octet-stream")
+            self.assertEqual(resume.get_header("Range"), "bytes=2-")
+        sequence.side_effect = [chunk(b"he", 5), chunk(b"oops", 4, "bytes 1-4/5")]
+        with self.assertRaisesRegex(ValueError, "范围"):
+            radar.fetch(radar.BASE + "example", io.BytesIO(), 5, asset=17, exact=True)
+        for invalid in [True, 0, -1, "https://example.org"]:
+            with self.assertRaisesRegex(ValueError, "编号"):
+                radar.fetch(radar.BASE + "example", io.BytesIO(), 5, asset=invalid)
+
+    def test_only_uploaded_numeric_asset_ids_are_eligible_for_fallback(self):
+        name, _ = encode(example())
+        items = [{"state": "uploaded", "name": name, "updated_at": "2026-12-26T00:00:00Z",
+                  "url": "https://example.org/ignored", "id": 7},
+                 {"state": "uploaded", "name": "data", "id": True},
+                 {"state": "new", "name": "unfinished", "id": 26}]
+        release = radar.select_release({"tag_name": radar.TAG, "assets": items})
+        self.assertEqual(release.assets, {name: 7})
+
     def test_latest_is_by_time_not_listing_order_or_hash(self):
         name, _ = encode(example())
         assets = [{"state": state, "name": key, "updated_at": time}

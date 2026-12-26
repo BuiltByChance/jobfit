@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,6 +37,7 @@ MAX_ASSET = 512 * 1024**2
 class Release:
     name: str
     published: datetime
+    assets: dict[str, int] = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def generation(self) -> str:
@@ -57,7 +58,12 @@ def select_release(data: dict) -> Release:
         choices.append(Release(name, published.astimezone(BEIJING)))
     if not choices:
         raise ValueError("发布页没有可用的 v1 清单")
-    return max(choices, key=lambda r: (r.published, r.name))
+    picked = max(choices, key=lambda r: (r.published, r.name))
+    # Construct a second official route from numeric IDs only. Never follow
+    # arbitrary asset URLs supplied in a release listing.
+    ids = {a["name"]: a["id"] for a in data["assets"] if a["state"] == "uploaded"
+           and type(a.get("id")) is int and a["id"] > 0}
+    return Release(picked.name, picked.published, ids)
 
 
 class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
@@ -68,34 +74,59 @@ class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url: str, dest, limit: int):
+def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool = False):
     """Bound reads and retry transient failures. Never log signed redirect URLs."""
     opener = urllib.request.build_opener(ReleaseRedirect)
-    request = urllib.request.Request(url, headers={"User-Agent": "JobFit-local-catalog/1"})
-    for attempt in range(3):
-        dest.seek(0)
-        dest.truncate(0)
+    urls = [url]
+    if asset is not None:
+        if type(asset) is not int or asset < 1:
+            raise ValueError("无效的文件编号")
+        urls.append(f"https://api.github.com/repos/{REPO}/releases/assets/{asset}")
+    dest.seek(0)
+    dest.truncate(0)
+    deadline = time.monotonic() + 900
+    attempts = 5 if exact else 3
+    for attempt in range(attempts):
+        offset = dest.tell() if exact else 0
+        headers = {"User-Agent": "JobFit-local-catalog/1"}
+        if asset is not None:
+            headers["Accept"] = "application/octet-stream"
+        if offset:
+            headers["Range"] = f"bytes={offset}-"
+        request = urllib.request.Request(urls[attempt % len(urls)], headers=headers)
         try:
-            with closing(opener.open(request, timeout=60)) as response:
-                if response.status != 200:
+            with closing(opener.open(request, timeout=45)) as response:
+                if response.status == 200:
+                    # A server may legitimately ignore Range and send the full object.
+                    dest.seek(0)
+                    dest.truncate(0)
+                    offset = 0
+                elif response.status == 206 and offset:
+                    if response.headers.get("Content-Range") != f"bytes {offset}-{limit - 1}/{limit}":
+                        raise ValueError("断点续传范围与清单不符")
+                else:
                     raise ValueError("下载状态异常")
                 length = response.headers.get("Content-Length")
-                if length and not 0 <= int(length) <= limit:
+                if length and not 0 <= int(length) <= limit - offset:
                     raise ValueError("下载文件超过大小限制")
                 while block := response.read(512 * 1024):
+                    if time.monotonic() > deadline:
+                        raise ValueError("下载超时")
                     if dest.tell() + len(block) > limit:
                         raise ValueError("下载文件超过大小限制")
                     dest.write(block)
-                if length and dest.tell() != int(length):
+                if (length and dest.tell() != offset + int(length)) or (exact and dest.tell() != limit):
                     raise http.client.IncompleteRead(b"")
                 return
         except urllib.error.HTTPError as exc:
             exc.close()
-            if exc.code < 500 or attempt == 2:
+            if (exc.code < 500 and not asset) or attempt + 1 == attempts:
                 raise ValueError(f"数据源返回 HTTP {exc.code}，可稍后重试或改用本地清单") from None
         except (OSError, http.client.HTTPException):
-            if attempt == 2:
+            if attempt + 1 == attempts:
                 raise ValueError("下载中断，请检查网络或改用本地清单") from None
+        if time.monotonic() > deadline:
+            raise ValueError("下载超时")
         time.sleep(1 + attempt)
 
 
@@ -132,6 +163,14 @@ def download(release: Release, folder: Path, progress=print) -> Path:
         raise ValueError("清单文件名不匹配")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / release.name
+
+    def get(name, output, limit):
+        asset = release.assets.get(name)
+        if asset is None:
+            fetch(BASE + name, output, limit)
+        else:
+            fetch(BASE + name, output, limit, asset=asset, exact=name != release.name)
+
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)
         manifest = stage / release.name
@@ -142,7 +181,7 @@ def download(release: Release, folder: Path, progress=print) -> Path:
             progress("复用已验证清单 " + release.name)
         except (FileNotFoundError, ValueError):
             with manifest.open("xb") as output:
-                fetch(BASE + release.name, output, MAX_MANIFEST)
+                get(release.name, output, MAX_MANIFEST)
             items = parse(manifest.read_bytes(), release.name)
         for item in items:
             try:
@@ -154,7 +193,7 @@ def download(release: Release, folder: Path, progress=print) -> Path:
             progress(f"下载 {item['asset']}（{item['size'] / 1024**2:.1f} MiB）")
             asset = stage / item["asset"]
             with asset.open("xb") as output:
-                fetch(BASE + item["asset"], output, item["size"])
+                get(item["asset"], output, item["size"])
             verified_asset(stage, item)
             os.replace(asset, folder / item["asset"])
         if manifest.exists():
