@@ -22,14 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ReviewApiTest extends ApiTest {
     private static final String OPTIONS = "/api/review/options";
-    private static final String CALL = "/api/review/question";
+    private static final String CALL = "/api/review/analysis";
     private static final String VALID = """
-            {"confirmed":true,"skill":"Redis","kind":"optional","clues":[{"signal":"team","topic":"开发"}]}
+            {"confirmed":true,"source":"description","posting":"负责 Redis 缓存。","resume":"团队采用 Redis 存储数据。"}
             """;
     private static final String ANSWER = """
-            {"focus":"缓存","scene":"商品页面先读取库存，再变更练习库中的库存数。",
-             "question":"怎样比较缓存命中与未命中时的库存读值？",
-             "check":"记录两次读取的数值和练习库中对应的库存数。"}
+            {"items":[{"job":1,"point":"Redis 缓存","refs":[1],"status":"boundary","action":"scope","anchor":""}]}
             """;
 
     @MockitoBean ReviewModel client;
@@ -69,14 +67,15 @@ class ReviewApiTest extends ApiTest {
         verifyNoInteractions(client);
     }
 
-    @Test void rejectsCsrfRawTextAndContradictionsBeforeCharging() throws Exception {
+    @Test void rejectsCsrfExtraFieldsContactsAndNoConsentBeforeCharging() throws Exception {
         var session = newUser();
         doReturn(true).when(access).allowed(anyLong());
         mvc.perform(post(CALL).session(session).contentType(APPLICATION_JSON).content(VALID))
                 .andExpect(status().isForbidden());
-        for (var bad : List.of(VALID + " ".repeat(2048), VALID.replace("true", "false"), VALID.replace("Redis", "demo@example.invalid"),
-                VALID.replace("true", "true,\"cv\":\"raw\""), VALID.replace("optional", "exempt"),
-                VALID.replace("team", "negative").replace("]"," ,{\"signal\":\"practice\",\"topic\":\"维护\"}]"))) {
+        for (var bad : List.of(VALID + " ".repeat(ReviewInput.MAX_BYTES), VALID.replace("true", "false"),
+                VALID.replace("Redis", "demo@example.invalid"), VALID.replace("true", "true,\"cv\":\"unselected\""),
+                VALID.replace("description", "unknown"), VALID.replace("团队", "手机号13800138000"),
+                VALID.replace("true", "true,\"confirmed\":true"))) {
             submit(session, bad).andExpect(status().isBadRequest()).andExpect(content().string(
                     org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("example.invalid"))));
         }
@@ -85,7 +84,7 @@ class ReviewApiTest extends ApiTest {
         verifyNoInteractions(client);
     }
 
-    @Test void returnsOnlyValidatedExerciseAndTracksEachAccountSeparately() throws Exception {
+    @Test void returnsOnlyVerifiedReferencesAndTracksEachAccountSeparately() throws Exception {
         var first = newUser();
         var second = newUser();
         doReturn(true).when(access).allowed(anyLong());
@@ -95,10 +94,12 @@ class ReviewApiTest extends ApiTest {
             return new ReviewModel.Result(ReviewModel.State.OK, 42, 24, prompt.verify(input, ANSWER));
         });
         submit(first, VALID).andExpect(status().isOk())
-                .andExpect(jsonPath("$.advice.verdict").value("team"))
-                .andExpect(jsonPath("$.advice.evidence[0]").value("E1"))
-                .andExpect(jsonPath("$.advice.guide").value("cache"))
-                .andExpect(jsonPath("$.advice.check").value("记录两次读取的数值和练习库中对应的库存数。"))
+                .andExpect(jsonPath("$.advice.items[0].status").value("boundary"))
+                .andExpect(jsonPath("$.advice.items[0].evidence[0].number").value(1))
+                .andExpect(jsonPath("$.advice.items[0].evidence[0].start").value(0))
+                .andExpect(jsonPath("$.advice.items[0].evidence[0].text").doesNotExist())
+                .andExpect(jsonPath("$.advice.items[0].point").value("Redis 缓存"))
+                .andExpect(jsonPath("$.advice.items[0].tip").value(org.hamcrest.Matchers.containsString("分工")))
                 .andExpect(jsonPath("$.advice.score").doesNotExist())
                 .andExpect(jsonPath("$.remaining").value(11));
         submit(first, VALID).andExpect(status().isTooManyRequests());
@@ -121,7 +122,7 @@ class ReviewApiTest extends ApiTest {
         doReturn(true).when(access).allowed(anyLong());
         when(client.generate(any(), any(), any())).thenReturn(ReviewModel.Result.failed(ReviewModel.State.UNSAFE));
         submit(session, VALID).andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("未通过核对")))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("核对原句")))
                 .andExpect(jsonPath("$.advice").doesNotExist());
         verify(client, times(1)).generate(any(), any(), any());
     }

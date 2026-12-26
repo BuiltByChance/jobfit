@@ -1,0 +1,339 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import EvidenceReview from '../../src/components/EvidenceReview.vue'
+import { options, user } from '../../src/state'
+import { candidate, intern, optionsData, profile } from './fixtures'
+import {
+  makePreview,
+  matchesPreview,
+  sections,
+  problem,
+  requestFor,
+  draftText,
+  type Analysis,
+  type Materials,
+} from '../../src/review/analysis'
+import * as files from '../../src/imports/readResume'
+
+const terms = ['Java', 'Vue', 'Redis'].map((label) => ({ label, aliases: [] }))
+const cv =
+  '我用 Java 开发预约接口。\n另一个项目维护导航栏样式。\n对预约接口做并发测试，核对是否只生成一条记录。'
+const jd = '使用 Java 编写并测试预约接口。\n有 Redis 经验优先。'
+const access = { available: true, remaining: 3, model: 'fixture-model', version: 'analysis3' }
+const board = {
+  ...intern.job,
+  skills: ['Java'],
+  board: true,
+  description: '任职要求提到　Java\n点击 https://example.invalid/full',
+}
+const saved = {
+  ...candidate,
+  id: 12,
+  title: 'PRIVATE-CV',
+  projectText: cv + '\n学号：202612342222\nQA-LOCAL-ONLY',
+}
+const sent: Materials = { resume: cv, posting: jd, source: 'description' }
+
+function setup() {
+  return mount(EvidenceReview, {
+    props: { job: board, resume: saved },
+    global: { stubs: { teleport: true } },
+  })
+}
+function report(): Analysis {
+  const role = sections(jd),
+    experience = sections(cv)
+  return {
+    model: access.model,
+    version: access.version,
+    remaining: 2,
+    advice: {
+      omitted: 0,
+      items: [
+        {
+          target: role[0],
+          point: 'Java',
+          status: 'direct',
+          evidence: [experience[0], experience[2]],
+          action: 'join',
+          tip: '先确认属于同一项目。',
+        },
+        {
+          target: role[1],
+          point: 'Redis',
+          status: 'missing',
+          evidence: [],
+          action: 'skip',
+          tip: '有实际经历时再补充。',
+        },
+      ],
+    },
+  }
+}
+const response = (object: unknown, status = 200) =>
+  new Response(JSON.stringify(object), { status, headers: { 'content-type': 'application/json' } })
+const mock = vi.fn()
+beforeEach(() => {
+  user.value = profile
+  options.value = { ...optionsData, skillDictionary: terms }
+  vi.stubGlobal('fetch', mock)
+})
+afterEach(() => {
+  user.value = null
+  options.value = undefined
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  mock.mockReset()
+})
+async function open() {
+  mock.mockResolvedValueOnce(response(access))
+  const w = setup()
+  await w.get('.analysis-entry').trigger('click')
+  await flushPromises()
+  await w.get('#analysis-cv').setValue(cv)
+  await w.get('.analysis-field:nth-child(2) button').trigger('click')
+  await w.get('#analysis-job').setValue(jd)
+  return w
+}
+async function submit(w: ReturnType<typeof setup>) {
+  await w.get('.analysis-confirm input').setValue(true)
+  await w.get('.analysis-send .primary').trigger('click')
+  await flushPromises()
+}
+async function completed() {
+  const w = await open()
+  mock.mockResolvedValueOnce(response(report()))
+  await submit(w)
+  return w
+}
+
+it('保存的简历只预填求职相关字段，完整临时简历和岗位原文不会混入默认材料', () => {
+  const preview = makePreview(board, saved, '', '')
+  expect(preview.resume).toContain('后端开发')
+  expect(preview.resume).toContain('技能　Java、Vue 3')
+  expect(preview.resume).toContain('并发测试')
+  expect(preview.posting).toContain('任职要求提到　Java')
+  expect(preview.source).toBe('summary')
+  expect(JSON.stringify(preview)).not.toMatch(/PRIVATE-CV|202612|10000|广州|示例公司|example|https/)
+  expect(makePreview(board, saved, cv, jd)).toEqual(sent)
+  expect(requestFor({ ...sent, secret: 'not included' } as Materials, true)).toEqual({
+    ...sent,
+    confirmed: true,
+  })
+  expect(() => requestFor(sent, false)).toThrow()
+  expect(problem({ ...sent, resume: 'A'.repeat(16001) })).toContain('截断')
+  expect(problem({ ...sent, posting: 'x。'.repeat(241) })).toContain('最多')
+  expect(problem({ ...sent, resume: '电话：13912340000' })).toContain('遮盖')
+})
+
+it('选中的内部名称在两份预览中一并遮盖，切换摘要再返回不会恢复原词', async () => {
+  const w = await open()
+  const field = w.get<HTMLTextAreaElement>('#analysis-cv')
+  const job = w.get<HTMLTextAreaElement>('#analysis-job')
+  await field.setValue('测试项目甲的经历。再次使用测试项目甲。')
+  await job.setValue('需要熟悉测试项目甲。')
+  await w.get('.analysis-confirm input').setValue(true)
+  field.element.setSelectionRange(0, 5)
+  await field.trigger('select')
+  await w.get('.hide-selection').trigger('click')
+  expect(field.element.value).toBe('［已隐去］的经历。再次使用［已隐去］。')
+  expect(job.element.value).not.toContain('测试项目甲')
+  expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+  await w.get('.analysis-field:nth-child(2) button').trigger('click')
+  await w.get('.analysis-field:nth-child(2) button').trigger('click')
+  expect(job.element.value).toBe('需要熟悉［已隐去］。')
+  expect(mock).toHaveBeenCalledTimes(1)
+  w.unmount()
+})
+
+it('粘贴岗位时就地遮盖联系方式，编辑时不对外发送', async () => {
+  const w = await open()
+  const job = w.get<HTMLTextAreaElement>('#analysis-job')
+  job.element.select()
+  await job.trigger('paste', {
+    clipboardData: { getData: () => '用 Java 编写接口。联系人：演示同学，13800138000。' },
+  })
+  expect(job.element.value).not.toMatch(/138|演示同学/)
+  expect(job.element.value).toContain('Java')
+  expect(mock).toHaveBeenCalledTimes(1)
+  w.unmount()
+})
+
+it('缺证时只在主动展开后显示可供选择的其他经历', async () => {
+  const w = await completed()
+  const missing = w.findAll('.result-card')[1]
+  expect(missing.text()).not.toContain('导航栏样式')
+  await missing.get('.other-lines > button').trigger('click')
+  expect(missing.text()).toContain('导航栏样式')
+  await missing.findAll('.result-lines button')[1].trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#edit-evidence').element.value).toContain('导航栏样式')
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
+it('未登录只做本机预览，没有任何请求', async () => {
+  user.value = null
+  const w = setup()
+  await w.get('.analysis-entry').trigger('click')
+  expect(w.text()).toContain('本机预览')
+  expect(w.find('.analysis-send').exists()).toBe(false)
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).not.toContain('202612')
+  expect(mock).not.toHaveBeenCalled()
+  w.unmount()
+})
+
+it('确认后仅发送两份编辑后的副本，编辑会重置确认，重复点击只请求一次', async () => {
+  const w = await open()
+  expect(w.get('.analysis-send .primary').attributes('disabled')).toBeDefined()
+  expect(mock).toHaveBeenCalledTimes(1)
+  const box = w.get<HTMLInputElement>('.analysis-confirm input')
+  await box.setValue(true)
+  await w.get('#analysis-cv').setValue(cv + '\nqa_private@example.invalid')
+  expect(box.element.checked).toBe(false)
+  expect(box.attributes('disabled')).toBeDefined()
+  await w.get('.analysis-privacy button').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).not.toContain('qa_private')
+  await w.get('#analysis-cv').setValue(cv)
+  await box.setValue(true)
+  await w.get('#analysis-job').setValue(jd + ' ')
+  expect(box.element.checked).toBe(false)
+  await w.get('#analysis-job').setValue(jd)
+  let release!: (value: Response) => void
+  mock.mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      release = resolve
+    }),
+  )
+  await submit(w)
+  expect(w.get('.analysis-send .primary').attributes('disabled')).toBeDefined()
+  await w.get('.analysis-send .primary').trigger('click')
+  expect(mock).toHaveBeenCalledTimes(2)
+  const [url, init] = mock.mock.calls[1]
+  expect(url).toMatch(/\/api\/review\/analysis$/)
+  expect(init.method).toBe('POST')
+  expect(JSON.parse(init.body)).toEqual({ ...sent, confirmed: true })
+  expect(init.body).not.toMatch(/QA-LOCAL|2026|PRIVATE|demo_user|广州|example/)
+  release(response(report()))
+  await flushPromises()
+  expect(w.findAll('.result-card')).toHaveLength(2)
+  expect(w.findAll('.result-card')[0].text()).toContain('并发测试')
+  expect(w.findAll('.result-card')[0].text()).not.toContain('导航栏')
+  w.unmount()
+})
+
+it('引用相隔的两句并合并到草稿，保留无关段落，能从任意原句撤销整组合并', async () => {
+  const w = await completed()
+  await w.get('.result-join').trigger('click')
+  const change = '用 Java 实现预约功能，编写并发测试核对同一时段的预约记录数。'
+  await w.get('#edit-evidence').setValue(change)
+  await w.get('.analysis-buttons .primary').trigger('click')
+  await w.get('.analysis-results .outline').trigger('click')
+  const current = () => w.get<HTMLTextAreaElement>('.analysis-draft').element.value
+  expect(current().trim()).toBe(change + '\n另一个项目维护导航栏样式。')
+  await w.get('.analysis-results .analysis-head .link').trigger('click')
+  await w.get('[aria-label="修改简历第 3 句"]').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#edit-evidence').element.value).toBe(change)
+  expect(w.get('.analysis-buttons .link').text()).toContain('撤销合并')
+  await w.get('.analysis-buttons .link').trigger('click')
+  await w.get('.analysis-results .outline').trigger('click')
+  expect(current()).toBe(cv)
+  expect(saved.projectText).toContain('QA-LOCAL')
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
+it('修改与复看均不扣费，重发需要重新授权，换材料清空结果', async () => {
+  const w = await completed()
+  await w.get('[aria-label="修改简历第 1 句"]').trigger('click')
+  await w.get('#edit-evidence').setValue('QA-LOCAL-EDIT')
+  await w.get('.analysis-buttons .primary').trigger('click')
+  await w.get('.analysis-buttons .link').trigger('click')
+  await w.get('.analysis-entry').trigger('click')
+  await w.get('.analysis-results .outline').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('.analysis-draft').element.value).toContain('QA-LOCAL-EDIT')
+  expect(mock).toHaveBeenCalledTimes(2)
+  await w.get('.analysis-results .analysis-head .link').trigger('click')
+  mock.mockResolvedValueOnce(response(access))
+  await w.findAll('.analysis-buttons .link')[1].trigger('click')
+  await flushPromises()
+  expect(w.get('.analysis-send .primary').attributes('disabled')).toBeDefined()
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(cv)
+  await w.get('.analysis-head .link').trigger('click')
+  await w.get('.analysis-buttons .link').trigger('click')
+  await w.get('.review-target button').trigger('click')
+  await w.get('#review-resume').setValue('只留一条新经历。')
+  await w.get('form').trigger('submit')
+  expect(w.get('.analysis-entry').text()).not.toContain('查看 AI 对照结果')
+  expect(mock.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+  w.unmount()
+})
+
+it('拒绝错引、逆序、其他版本或无来源的回复，失败不自动重发', async () => {
+  expect(matchesPreview(report(), sent, access)).toBe(true)
+  const wrong = report()
+  wrong.advice.items[0].evidence[0].end++
+  expect(matchesPreview(wrong, sent, access)).toBe(false)
+  const backwards = report()
+  backwards.advice.items[0].evidence.reverse()
+  expect(matchesPreview(backwards, sent, access)).toBe(false)
+  expect(matchesPreview({ ...report(), version: 'different' }, sent, access)).toBe(false)
+  const invented = report()
+  invented.advice.items[1].point = '不存在的要求'
+  expect(matchesPreview(invented, sent, access)).toBe(false)
+  const w = await open()
+  mock.mockResolvedValueOnce(response(wrong)).mockResolvedValueOnce(response(access))
+  await submit(w)
+  expect(w.text()).toContain('未显示本次结果')
+  expect(w.get('.analysis-send .primary').attributes('disabled')).toBeDefined()
+  expect(mock.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+  w.unmount()
+})
+
+it('跨段证据保留空白及 UTF-16 偏移，多个编辑按原始位置应用', () => {
+  const value = '📌 ' + cv.replaceAll('\n', '\n\n')
+  expect(
+    draftText({ sent: { ...sent, resume: value }, report: report(), edits: { 1: '甲。', 3: '乙。' } }),
+  ).toEqual('甲。\n\n另一个项目维护导航栏样式。\n\n乙。')
+})
+
+it('读取本机文件会清除确认，只把脱敏文本放入预览，移除文件名', async () => {
+  const w = await open()
+  vi.spyOn(files, 'readResume').mockResolvedValue('姓名：虚构者\n我用 Java 开发接口。\n138 0013 8000')
+  await w.get('.analysis-confirm input').setValue(true)
+  const f = w.get<HTMLInputElement>('[aria-label="读取整份简历"]')
+  Object.defineProperty(f.element, 'files', { value: { item: () => new File(['x'], 'file_name.docx') } })
+  await f.trigger('change')
+  await flushPromises()
+  const value = w.get<HTMLTextAreaElement>('#analysis-cv').element.value
+  expect(value).toContain('开发接口')
+  expect(value).not.toMatch(/138|虚构者|file_name/)
+  expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+  expect(mock).toHaveBeenCalledTimes(1)
+  w.unmount()
+})
+it('额度耗尽或无权限的账号不能点击发送', async () => {
+  for (const data of [
+    { ...access, remaining: 0 },
+    { ...access, available: false },
+  ]) {
+    mock.mockResolvedValueOnce(response(data))
+    const w = setup()
+    await w.get('.analysis-entry').trigger('click')
+    await flushPromises()
+    expect(w.find('.analysis-send').exists()).toBe(false)
+    w.unmount()
+  }
+  expect(mock.mock.calls.every(([, req]) => req.method === 'GET')).toBe(true)
+})
+it('关闭时停止等待，模型超时后不自动重试', async () => {
+  const w = await open()
+  mock
+    .mockResolvedValueOnce(response({ message: '模型暂时不可用' }, 502))
+    .mockResolvedValueOnce(response(access))
+  await submit(w)
+  expect(w.text()).toContain('模型暂时不可用')
+  const signal = mock.mock.calls[1][1].signal
+  w.unmount()
+  expect(signal.aborted).toBe(true)
+  expect(mock.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+})

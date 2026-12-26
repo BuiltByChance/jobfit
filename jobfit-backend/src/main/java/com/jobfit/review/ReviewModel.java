@@ -13,7 +13,7 @@ interface ReviewModel {
 
     enum State {
         OK, NO_KEY, TIMEOUT, CONNECTION, ACCESS, LIMIT, UPSTREAM, RESPONSE,
-        FORMAT, VERDICT, CITATION, GUIDE, QUESTION, SCENE, CHECK, OFF_TOPIC, ASSUMPTION, UNSAFE
+        FORMAT, CITATION, UNSAFE, EMPTY
     }
 
     record Result(State state, int inputTokens, int outputTokens, ReviewPrompt.Advice advice) {

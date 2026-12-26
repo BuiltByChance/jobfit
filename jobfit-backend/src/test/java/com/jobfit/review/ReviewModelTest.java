@@ -14,10 +14,22 @@ import static com.jobfit.review.ReviewModel.State;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReviewModelTest {
-    private record Scenario(String id, String skill, String kind, List<ReviewInput.Clue> clues) {
-        ReviewInput input() { return new ReviewInput(skill, kind, clues); }
+    private record Scenario(String id, String resume, String posting, String source) {
+        ReviewInput input() { return new ReviewInput(resume, posting, source); }
     }
-    private record Label(String id, String verdict, List<String> ids) {}
+    private record Probe(int job, String status, List<Integer> required, List<Integer> forbidden) {
+        boolean matches(ReviewPrompt.Item item) {
+            var ids = item.evidence().stream().map(ReviewInput.Span::number).toList();
+            return job == item.target().number() && status.equals(item.status())
+                    && ids.containsAll(required) && java.util.Collections.disjoint(ids, forbidden);
+        }
+    }
+    private record Label(String id, List<Probe> checks, List<Integer> skip) {
+        boolean matches(ReviewPrompt.Advice advice) {
+            return advice != null && checks.stream().allMatch(p -> advice.items().stream().anyMatch(p::matches))
+                    && advice.items().stream().noneMatch(i -> skip.contains(i.target().number()));
+        }
+    }
 
     private <T> T fixture(String name, Class<T> type) throws Exception {
         try (var stream = getClass().getResourceAsStream("/review/" + name + ".json")) {
@@ -26,7 +38,7 @@ class ReviewModelTest {
         }
     }
 
-    @Test void matchesIndependentLabelsOnAllSyntheticCases() throws Exception {
+    @Test void syntheticExpectationsAreSeparateAndReferToExistingSentences() throws Exception {
         var scenarios = fixture("inputs", Scenario[].class);
         var labels = fixture("labels", Label[].class);
         var seen = new HashSet<String>();
@@ -36,11 +48,18 @@ class ReviewModelTest {
             var scenario = scenarios[i];
             assertTrue(seen.add(scenario.id()));
             var label = labels[i];
-            var basis = scenario.input().basis();
+            var input = scenario.input();
             assertEquals(scenario.id(), label.id());
-            assertEquals(label.verdict(), basis.verdict(), label.id());
-            assertEquals(label.ids().size(), basis.ids().size(), label.id());
-            assertTrue(label.ids().containsAll(basis.ids()), label.id());
+            assertFalse(label.checks().isEmpty());
+            for (var probe : label.checks()) {
+                assertTrue(probe.job() > 0 && probe.job() <= input.posting.size());
+                assertFalse(label.skip().contains(probe.job()));
+                assertEquals(probe.status().equals("missing"), probe.required().isEmpty());
+                for (int n : probe.required()) {
+                    assertTrue(n > 0 && n <= input.resume.size());
+                    assertFalse(probe.forbidden().contains(n));
+                }
+            }
         }
     }
 
@@ -59,12 +78,12 @@ class ReviewModelTest {
         var model = new QwenClient(() -> "");
         var scenario = fixture("inputs", Scenario[].class)[0];
         assertEquals(State.NO_KEY, model.generate(scenario.input(),
-                new ReviewPrompt(ReviewPrompt.Version.v2), ReviewModel.Model.FLASH).state());
+                new ReviewPrompt(ReviewPrompt.Version.analysis3), ReviewModel.Model.FLASH).state());
     }
 
     @Test void hidesUpstreamMessagesRejectsTruncationAndCountsUsage() throws Exception {
         var example = fixture("inputs", Scenario[].class)[0].input();
-        var prompt = new ReviewPrompt(ReviewPrompt.Version.v2);
+        var prompt = new ReviewPrompt(ReviewPrompt.Version.analysis3);
         byte[] privateBody = "do-not-return".getBytes(StandardCharsets.UTF_8);
         for (int status : List.of(200, 302, 400, 401, 403, 429, 500)) {
             var r = QwenClient.evaluate(status, privateBody, example, prompt);
@@ -82,58 +101,58 @@ class ReviewModelTest {
         item.put("finish_reason", "stop");
         assertEquals(State.FORMAT, QwenClient.evaluate(200, JSON.writeValueAsBytes(body), example, prompt).state());
         msg.put("content", """
-                {"verdict":"team","evidence":["E1"],"guide":"cache","focus":"缓存",
-                 "question":"如果你有参与，如何验证缓存更新前后的读值？"}
-                """);
-        var ok = QwenClient.evaluate(200, JSON.writeValueAsBytes(body), example, prompt);
-        assertEquals(State.OK, ok.state());
-        assertEquals(40, ok.outputTokens());
-        assertEquals("缓存", ok.advice().focus());
+            {"items":[{"job":1,"point":"Java","status":"direct","refs":[1,3],
+             "action":"join","anchor":"预约接口"}]}
+            """);
+        var checked = QwenClient.evaluate(200, JSON.writeValueAsBytes(body), example, prompt);
+        assertEquals(State.OK, checked.state());
+        assertEquals(40, checked.outputTokens());
     }
 
-    // Explicit, billable evaluation. Never enabled in the ordinary test suite, regardless of installed keys.
+    // Paid calls are explicit, restricted to the fixed synthetic fixtures and never part of normal CI.
     @Test
-    @EnabledIfEnvironmentVariable(named = "JOBFIT_RUN_MODEL_EVAL", matches = "compare|coach|scenario|record|holdout")
-    void runSyntheticEvaluation() throws Exception {
-        var key = System.getenv("DASHSCOPE_API_KEY");
-        assertTrue(key != null && !key.isBlank(), "需要本机百炼密钥");
-        var client = new QwenClient(() -> key.strip());
+    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents")
+    void compareModelAgainstSyntheticExpectations() throws Exception {
         String mode = System.getenv("JOBFIT_RUN_MODEL_EVAL");
-        boolean compare = mode.equals("compare");
-        boolean holdout = mode.equals("holdout");
-        var scenarios = fixture("inputs", Scenario[].class);
-        var versions = compare ? List.of(ReviewPrompt.Version.v1, ReviewPrompt.Version.v2) :
-                List.of(switch (mode) {
-                    case "coach" -> ReviewPrompt.Version.v3;
-                    case "scenario" -> ReviewPrompt.Version.v4;
-                    default -> ReviewPrompt.Version.v5;
-                });
-        var models = !holdout ? List.of(ReviewModel.Model.values()) :
-                List.of(ReviewModel.Model.valueOf(System.getenv("JOBFIT_EVAL_MODEL")));
-        for (var version : versions) {
-            var prompt = new ReviewPrompt(version);
-            System.out.println("PROMPT " + version + " " + prompt.digest);
-            for (var scenario : scenarios) {
-                if (!scenario.id().startsWith(holdout ? "h" : "t")) continue;
-                for (var model : models) {
-                    if (!compare && scenario.input().basis().verdict().equals("conflict")) {
-                        System.out.printf("LOCAL %s %s %s CONFLICT%n", version, model.id, scenario.id());
-                        continue;
-                    }
-                    long start = System.nanoTime();
-                    var result = client.generate(scenario.input(), prompt, model);
-                    long elapsed = (System.nanoTime() - start) / 1_000_000;
-                    System.out.printf("EVAL %s %s %s %s %d %d %d%n", version, model.id, scenario.id(),
-                            result.state(), result.inputTokens(), result.outputTokens(), elapsed);
-                    if (result.advice() != null && "true".equals(System.getenv("JOBFIT_EVAL_QUESTIONS"))) {
-                        var advice = result.advice();
-                        System.out.printf("ACCEPTED %s %s %s %s%n", version, model, scenario.id(),
-                                advice.scene() + advice.question() + advice.check());
-                    }
-                    if (List.of(State.NO_KEY, State.ACCESS, State.CONNECTION, State.LIMIT, State.UPSTREAM,
-                            State.TIMEOUT).contains(result.state())) fail("模型评测暂停 " + result.state());
+        boolean manual = "documents".equals(mode);
+        var scenarios = fixture(manual ? "documents" : "inputs", Scenario[].class);
+        var labels = fixture("labels", Label[].class);
+        var version = ReviewPrompt.Version.valueOf(System.getenv("JOBFIT_EVAL_PROMPT"));
+        var model = ReviewModel.Model.valueOf(System.getenv("JOBFIT_EVAL_MODEL"));
+        var prompt = new ReviewPrompt(version);
+        var client = new QwenClient(() -> System.getenv("DASHSCOPE_API_KEY"));
+        int cases = 0, matched = 0, accepted = 0, input = 0, output = 0;
+        System.out.printf("PROMPT %s %s %s%n", version, model, prompt.digest);
+        for (int i = 0; i < scenarios.length; i++) {
+            var scenario = scenarios[i];
+            if (mode.equals("held") != scenario.id().startsWith("h")) continue;
+            if (mode.equals("smoke") && cases >= 2) break;
+            long start = System.nanoTime();
+            var result = client.generate(scenario.input(), prompt, model);
+            long elapsed = (System.nanoTime() - start) / 1_000_000;
+            cases++;
+            boolean ok = !manual && labels[i].matches(result.advice());
+            if (ok) matched++;
+            if (result.advice() != null) accepted++;
+            input += result.inputTokens();
+            output += result.outputTokens();
+            System.out.printf("EVAL %s %s %s %s %d %d %d %s%n", version, model.id, scenario.id(),
+                    result.state(), result.inputTokens(), result.outputTokens(), elapsed, manual ? "READ" : ok ? "MATCH" : "CHECK");
+            if (result.advice() != null && "true".equals(System.getenv("JOBFIT_EVAL_DETAILS"))) {
+                for (var row : result.advice().items()) {
+                    if (row.localEvidence()) System.out.printf("DICTIONARY %s J%d%n", scenario.id(), row.target().number());
+                    System.out.printf("ITEM %s J%d %s %s %s %s%n", scenario.id(), row.target().number(),
+                            row.status(), row.evidence().stream().map(ReviewInput.Span::number).toList(),
+                            row.point(), row.tip());
                 }
+                if (result.advice().omitted() > 0) System.out.printf("OMITTED %s %d%n", scenario.id(), result.advice().omitted());
             }
+            if (List.of(State.NO_KEY, State.ACCESS, State.CONNECTION, State.LIMIT, State.UPSTREAM,
+                    State.TIMEOUT).contains(result.state())) fail("模型评测暂停 " + result.state());
         }
+        assertEquals(switch (mode) { case "smoke" -> 2; case "dev" -> 16; case "documents" -> 4; default -> 12; }, cases);
+        if (manual) matched = -1; // -1 indicates the longer cases require a qualitative review.
+        System.out.printf("SUMMARY %s %s %s %d %d %d %d %d%n", mode, version, model, cases, accepted,
+                matched, input, output);
     }
 }

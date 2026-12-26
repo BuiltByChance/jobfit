@@ -15,11 +15,8 @@
 !jobfit-backend/src/main/java/**/*.java
 !jobfit-backend/src/main/resources/skills.json
 !jobfit-backend/src/main/resources/review/guides.json
-!jobfit-backend/src/main/resources/review/v1.txt
-!jobfit-backend/src/main/resources/review/v2.txt
-!jobfit-backend/src/main/resources/review/v3.txt
-!jobfit-backend/src/main/resources/review/v4.txt
-!jobfit-backend/src/main/resources/review/v5.txt
+!jobfit-backend/src/main/resources/review/analysis3.txt
+!jobfit-backend/src/main/resources/review/analysis4.txt
 !jobfit-backend/src/main/resources/application.yml
 !jobfit-backend/src/main/resources/application-demo.yml
 !jobfit-backend/src/main/resources/application-mysql.yml

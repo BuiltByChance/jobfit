@@ -38,7 +38,7 @@ class ReviewAccess {
     }
 
     @Bean
-    ReviewModel coachModel() {
+    ReviewModel reviewModel() {
         return new QwenClient(() -> QwenClient.readSecret(keyFile));
     }
 }

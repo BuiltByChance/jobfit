@@ -51,7 +51,7 @@ class ReviewAllowance {
         }
         int available = available(limits, List.of(site, account));
         if (available <= 0) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "今日 AI 自测额度已用完，本地对照仍可用");
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "今日 AI 分析额度已用完，本地对照仍可用");
         }
         int count = db.update("""
                 UPDATE review_allowance SET attempts = CASE WHEN day_key = ? THEN attempts + 1 ELSE 1 END,

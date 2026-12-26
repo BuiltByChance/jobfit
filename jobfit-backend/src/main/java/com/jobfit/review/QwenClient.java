@@ -54,7 +54,7 @@ final class QwenClient implements ReviewModel {
             if (!valid(key)) return Result.failed(State.NO_KEY);
             byte[] json = JSON.writeValueAsBytes(prompt.request(input, model.id));
             var request = HttpRequest.newBuilder(ENDPOINT)
-                    .timeout(Duration.ofSeconds(20))
+                    .timeout(Duration.ofSeconds(55))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + key)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(json)).build();

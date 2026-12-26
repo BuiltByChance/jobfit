@@ -35,7 +35,7 @@ export const statusLabel = {
   conflict: '表述待核对',
 } as const
 
-// This text stays in the current tab. The model receives no raw sentences.
+// Local comparisons never send text. Full-document analysis has its own editable, redacted copy.
 export function reviewText(input: string) {
   return maskDetails(input.replace(/[\u200B-\u200D\uFEFF]/gu, ''))
     .replace(/(?:https?:\/\/|www\.)[^\s，。；,;]+/giu, '[链接已隐藏]')

@@ -1,5 +1,5 @@
 // Explicitly opt in on a disposable, loopback-only staging stack with account 1 allowed.
-// One paid question. The browser never needs a provider key, just a fresh local JobFit account.
+// One paid analysis on synthetic texts. The browser never needs a provider key, just a fresh local JobFit account.
 import { chromium, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -14,7 +14,7 @@ if (
   target.password ||
   target.hash ||
   target.search ||
-  process.env.JOBFIT_EXERCISE_CHECK !== 'true'
+  process.env.JOBFIT_ANALYSIS_CHECK !== 'true'
 )
   throw new Error('需要明确启用本机隔离环境的真实模型联调')
 const browser = await chromium.launch({
@@ -31,6 +31,17 @@ try {
   const failures = []
   let paid = 0
   const tag = 'QA-LOCAL-NOT-FOR-REQUEST'
+  const resume = [
+    '求职方向　后端开发实习',
+    '教育背景　软件工程本科',
+    '实验室预约系统',
+    '我用 Java 编写预约接口，校验用户所选的时段。',
+    'Redis 缓存由队友负责。',
+    '在另一个课程项目中用 Python 编写日志清洗脚本。',
+    '为预约接口写了并发测试，核对同一时段是否只创建一条预约记录。',
+  ].join('\n')
+  const posting = '用 Java 开发预约接口并验证并发请求。\n熟悉 Redis 缓存。\n有 Docker 经验优先。'
+  const localEdit = 'QA-LOCAL-DRAFT'
   page.on('pageerror', (e) => failures.push(e.name))
   await context.route('**/*', (route) => {
     const r = route.request()
@@ -40,20 +51,16 @@ try {
       url.origin !== target.origin ||
       !url.pathname.startsWith('/staging/') ||
       privateMarker.includes(tag) ||
+      privateMarker.includes(localEdit) ||
       privateMarker.includes('@example.invalid')
     ) {
       failures.push('unexpected route or text')
       return route.abort()
     }
-    if (url.pathname.endsWith('/review/question')) {
+    if (url.pathname.endsWith('/review/analysis')) {
       paid += 1
       const sent = r.postDataJSON()
-      const allowed = {
-        skill: 'Java',
-        kind: 'required',
-        clues: [{ signal: 'practice', topic: '接口' }],
-        confirmed: true,
-      }
+      const allowed = { resume, posting, source: 'description', confirmed: true }
       if (paid > 1 || r.method() !== 'POST' || JSON.stringify(sent) !== JSON.stringify(allowed)) {
         failures.push('unexpected model payload')
         return route.abort()
@@ -88,60 +95,76 @@ try {
   await expect(page.locator('.nickname')).toHaveText('练习同学')
   await expect(dialog).toHaveCount(0)
   await page.locator('.review-entry').click()
-  await button('更换材料').click()
-  await dialog
-    .locator('#review-resume')
-    .fill('我用 Java 编写预约接口。' + tag + '。qa_contact@example.invalid')
-  await dialog.locator('#review-posting').fill('必须熟悉 Java。团队欢迎沟通。')
-  await button('开始对照').click()
-  await button('AI 技能自测').click()
-  await expect(button('确认发送并生成')).toBeEnabled()
-  await expect(dialog.locator('.coach-preview')).toContainText('个人操作')
-  await expect(label('线索 E1 的话题')).toHaveValue('接口')
-  expect(paid).toBe(0)
-  for (const width of [390, 320, 760, 1366]) await screen('preview', width)
-  const wait = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/review/question'), {
-    timeout: 30000,
+  await dialog.locator('.analysis-entry').click()
+  const before = await dialog.locator('#analysis-job').inputValue()
+  expect(before).not.toMatch(/https?:|@example/)
+  await button('改用岗位原文').click()
+  await label('读取整份简历').setInputFiles({
+    name: '虚构简历.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('姓名：示例同学｜qa_contact@example.invalid\\n' + tag + '\\n' + resume),
   })
-  await button('确认发送并生成').click()
+  const cv = dialog.locator('#analysis-cv')
+  const jd = dialog.locator('#analysis-job')
+  await expect(cv).toHaveValue(/日志清洗/)
+  await expect(cv).not.toHaveValue(/qa_contact|示例同学/)
+  await cv.fill(resume)
+  await jd.fill(posting)
+  const checkbox = dialog.getByRole('checkbox')
+  const send = button('确认发送并分析')
+  await expect(send).toBeDisabled()
+  await checkbox.check()
+  await expect(send).toBeEnabled()
+  await jd.fill(posting + '\\n核对')
+  await expect(checkbox).not.toBeChecked()
+  await expect(send).toBeDisabled()
+  await jd.fill(posting)
+  expect(paid).toBe(0)
+  for (const width of [390, 320, 760, 1366]) await screen('documents', width)
+  const wait = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/review/analysis'), {
+    timeout: 70000,
+  })
+  await checkbox.check()
+  await send.click()
   const reply = await wait
   expect(paid).toBe(1)
   expect(failures).toEqual([])
-  if (reply.status() !== 200) throw new Error('生成未通过或服务不可用，HTTP ' + reply.status())
+  if (reply.status() !== 200) throw new Error('分析未通过或服务不可用，HTTP ' + reply.status())
   const payload = await reply.json()
-  expect(payload.advice.verdict).toBe('practice')
-  expect(payload.advice.evidence).toEqual(['E1'])
-  expect(payload.advice.guide).toBe('backend')
-  expect(payload.advice.check).toMatch(/^记录/)
+  const items = payload.advice.items
+  const java = items.find((row) => row.point.includes('Java'))
+  expect(java.status).toBe('direct')
+  expect(java.evidence.map((ref) => ref.number)).toEqual([4, 7])
+  expect(items.find((row) => row.point.includes('Redis'))?.status).toBe('boundary')
+  expect(items.find((row) => row.point.includes('Docker'))?.status).toBe('missing')
   expect(JSON.stringify(payload)).not.toMatch(/QA-LOCAL|example\.invalid|Bearer |sk-[a-zA-Z0-9]{12,}/)
-  await expect(dialog.locator('.coach-scene')).toContainText(payload.advice.question)
-  for (const width of [1366, 768, 390, 320]) await screen('exercise', width)
-  await dialog.locator('summary').click()
-  await expect(dialog.locator('details')).toContainText('简历第 1 句')
-  await button('将自测题加入清单').click()
+  const result = dialog.locator('.result-card[data-target*="Java"]')
+  await expect(result).toContainText('核对同一时段是否')
+  await expect(result).not.toContainText('日志清洗')
+  await expect(dialog.locator('.result-card')).toHaveCount(items.length)
+  for (const width of [1366, 768, 390, 320]) await screen('results', width)
+  await result.getByRole('button', { name: '修改简历第 4 句' }).click()
+  for (const width of [390, 1366]) await screen('editor', width)
+  await dialog.locator('#edit-evidence').fill(localEdit)
+  await button('保存到草稿').click()
   await button('返回对照').click()
-  await button('查看自测题').click()
-  await expect(dialog.locator('.coach-scene')).toContainText(payload.advice.question)
-  await button('返回对照').click()
-  await dialog.locator('.review-summary button').click()
-  const notes = await label('修改清单内容').inputValue()
-  expect(notes).toContain('模拟练习')
-  expect(notes).toContain(payload.advice.question)
-  expect(notes).not.toContain(tag)
+  await dialog.locator('.analysis-entry').click()
+  await dialog.getByRole('button', { name: /查看草稿/ }).click()
+  const draft = await label('脱敏简历草稿').inputValue()
+  expect(draft).toContain(localEdit)
+  expect(draft).toContain('日志清洗')
+  expect(draft).toContain('核对同一时段是否')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  const clean = await page.evaluate(
-    ({ tag, q }) => {
-      const stored = JSON.stringify(localStorage) + JSON.stringify(sessionStorage)
-      return !stored.includes(tag) && !stored.includes(q)
-    },
-    { tag, q: payload.advice.question },
+  const storage = await page.evaluate(
+    () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
   )
-  expect(clean).toBe(true)
+  for (const value of [localEdit, tag, '日志清洗', 'qa_contact', java.tip])
+    expect(storage).not.toContain(value)
   expect(paid).toBe(1)
   expect(failures).toEqual([])
   console.log(
-    '通过  确认前无发送、真实模型调用一次、引用与技能一致、原文未出站、复看不扣费、清单与本机存储隔离',
+    '通过  两份预览逐字核对、编辑失效、真实调用一次、跨段引用、分工与缺证、改写仅进本地草稿、复看不扣费',
   )
 } finally {
   await browser.close()

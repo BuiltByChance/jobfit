@@ -1,0 +1,164 @@
+import type { Job, Resume } from '../types'
+import { maskForAnalysis, needsMasking } from './privacy'
+
+export type Access = { available: boolean; model: string; remaining: number; version: string }
+export type Materials = { resume: string; posting: string; source: 'summary' | 'description' }
+export type Reference = { number: number; start: number; end: number }
+export const findingLabels = {
+  direct: '有实践描述',
+  related: '有相关线索',
+  boundary: '需核对表述',
+  missing: '暂未找到依据',
+} as const
+export type FindingStatus = keyof typeof findingLabels
+const actions = ['join', 'keep', 'method', 'result', 'verify', 'scope', 'task', 'skip'] as const
+export type AnalysisItem = {
+  localEvidence?: boolean
+  status: FindingStatus
+  target: Reference
+  point: string
+  evidence: Reference[]
+  action: (typeof actions)[number]
+  tip: string
+}
+export type Analysis = {
+  model: string
+  remaining: number
+  version: string
+  advice: { items: AnalysisItem[]; omitted: number }
+}
+export type ReviewSession = {
+  sent: Materials
+  report: Analysis
+  edits: Record<number, string>
+  merged?: number[][]
+}
+export const MAX_CV = 16000
+export const MAX_JD = 12000
+
+function storedResume(cv: Resume) {
+  return [
+    cv.targetRole && '求职方向　' + cv.targetRole,
+    cv.education && '学历　' + cv.education,
+    cv.experienceMonths > 0 && '相关经历　' + cv.experienceMonths + ' 个月',
+    cv.skills.length && '技能　' + cv.skills.join('、'),
+    cv.projectText,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function summary(job: Job) {
+  // A board entry has provenance, not the original job description. Do not include external
+  // links, employer identity, dates, pay or contact details from the listing.
+  const evidence = job.description
+    .split('\n')
+    .filter((s) => /^(任职要求|岗位职责|职位名称)提到　/u.test(s))
+  return [
+    '职位　' + job.title,
+    job.jobType && '类型　' + job.jobType,
+    job.education && '学历　' + job.education,
+    ...evidence,
+    !evidence.length && job.skills.length && '技能标签　' + job.skills.join('、'),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function makePreview(job: Job, cv: Resume, localText: string, posting: string): Materials {
+  const isSummary = !posting && (!!job.board || !job.description.trim())
+  return {
+    resume: maskForAnalysis(localText || storedResume(cv)),
+    posting: maskForAnalysis(posting || (isSummary ? summary(job) : job.description)),
+    source: isSummary ? 'summary' : 'description',
+  }
+}
+
+export function sanitize(materials: Materials): Materials {
+  return {
+    resume: maskForAnalysis(materials.resume),
+    posting: maskForAnalysis(materials.posting),
+    source: materials.source,
+  }
+}
+
+// Preserve punctuation, spaces, blank lines and UTF-16 offsets to reconstruct a local draft.
+// Keep in sync with ReviewInput.split. Refuse mismatches instead of linking the wrong sentence.
+export function sections(text: string): Reference[] {
+  const result: Reference[] = []
+  for (const m of text.matchAll(/[^\n。；！？!?;]+[。；！？!?;]*/gu)) {
+    const start = m.index + m[0].length - m[0].trimStart().length
+    const end = m.index + m[0].trimEnd().length
+    if (start < end) result.push({ number: result.length + 1, start, end })
+  }
+  return result
+}
+export const extract = (text: string, ref: Reference) => text.slice(ref.start, ref.end)
+export function problem(copy: Materials) {
+  if (!copy.resume.trim() || !copy.posting.trim()) return '请先填写简历和岗位两份材料。'
+  if (copy.resume.length > MAX_CV || copy.posting.length > MAX_JD)
+    return '预览超过字数限制，请自行精简。系统不会截断或发送超长内容。'
+  if (needsMasking(copy.resume) || needsMasking(copy.posting))
+    return '请重新遮盖或手动删除联系方式、身份信息和异常字符。'
+  const cv = sections(copy.resume).length
+  const job = sections(copy.posting).length
+  if (!cv || !job || cv > 320 || job > 240) return '请检查材料。简历最多 320 句，岗位最多 240 句。'
+  return ''
+}
+export function requestFor(copy: Materials, confirmed: boolean) {
+  if (!confirmed || problem(copy)) throw new Error('请先检查脱敏预览并确认本次发送')
+  return { resume: copy.resume, posting: copy.posting, source: copy.source, confirmed: true }
+}
+
+function correct(ref: Reference, parts: Reference[]) {
+  const part = parts[ref?.number - 1]
+  return !!part && part.number === ref.number && ref.start === part.start && ref.end === part.end
+}
+
+export function matchesPreview(result: Analysis, sent: Materials, access: Access) {
+  const report = result?.advice
+  if (
+    !report ||
+    !Array.isArray(report.items) ||
+    !report.items.length ||
+    !Number.isInteger(report.omitted) ||
+    report.omitted < 0 ||
+    report.omitted + report.items.length > 5 ||
+    result.model !== access.model ||
+    result.version !== access.version
+  )
+    return false
+  const cv = sections(sent.resume)
+  const job = sections(sent.posting)
+  return report.items.every((item) => {
+    if (
+      !item ||
+      !Object.hasOwn(findingLabels, item.status) ||
+      !actions.includes(item.action) ||
+      !correct(item.target, job) ||
+      typeof item.point !== 'string' ||
+      !item.point.trim() ||
+      !extract(sent.posting, item.target).includes(item.point) ||
+      typeof item.tip !== 'string' ||
+      !item.tip.trim() ||
+      !Array.isArray(item.evidence) ||
+      item.evidence.length > 4 ||
+      (item.status === 'missing') !== !item.evidence.length
+    )
+      return false
+    return item.evidence.every(
+      (ref, i) => correct(ref, cv) && (!i || ref.number > item.evidence[i - 1].number),
+    )
+  })
+}
+
+export function draftText(session: ReviewSession) {
+  let result = session.sent.resume
+  for (const ref of sections(session.sent.resume).reverse()) {
+    const replacement = session.edits[ref.number]
+    if (replacement !== undefined) {
+      result = result.slice(0, ref.start) + replacement + result.slice(ref.end)
+    }
+  }
+  return result
+}

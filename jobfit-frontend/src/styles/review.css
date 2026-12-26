@@ -192,14 +192,7 @@ dialog:has(.review .review-target) {
   color: #304b78;
   font-size: 13px;
 }
-.review-tip .coach-entry {
-  gap: 5px;
-  margin-top: 8px;
-  font-size: 13px;
-  color: #234db6;
-  font-weight: 600;
-}
-.review-actions {
+.review-tip .review-actions {
   justify-content: space-between;
   margin-top: auto;
 }
@@ -326,4 +319,32 @@ dialog:has(.review .review-target) {
   .review-skill h3 {
     font-size: 16px;
   }
+}
+
+.analysis-entry {
+  display: flex;
+  gap: 12px;
+  padding: 13px 15px;
+  width: 100%;
+  align-items: center;
+  color: #234fb4;
+  background: #f1f6ff;
+  text-align: left;
+  border: 1px solid #d9e6ff;
+  border-radius: 12px;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.analysis-entry:hover {
+  border-color: #8baef6;
+}
+.analysis-entry span {
+  flex: 1;
+  font-size: 14px;
+}
+.analysis-entry small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: #516380;
 }

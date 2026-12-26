@@ -3,173 +3,224 @@ package com.jobfit.review;
 import com.jobfit.profile.SkillDictionary;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static com.jobfit.review.ReviewInput.JSON;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReviewContractTest {
-    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.v2);
-    private final ReviewInput input = new ReviewInput("Redis", "optional", List.of(
-            new ReviewInput.Clue("team", "开发"), new ReviewInput.Clue("tag", "未细分")));
-    private final String valid = """
-            {"verdict":"team","evidence":["E1"],"guide":"cache","focus":"缓存",
-             "question":"如果你有参与，你如何核对缓存更新前后的读值？"}
+    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.analysis3);
+    private static final String CV = "  我用 Java 开发预约接口。\n我也维护浏览页。\n  预约接口的并发测试验证了重复请求。";
+    private static final String JD = "提供午餐。\nJava 或 Go 开发预约接口。无需 Docker。";
+    private final ReviewInput input = new ReviewInput(CV, JD, "description");
+    private static final String ROW = """
+            {"job":2,"point":"Java 或 Go","status":"direct","refs":[1,3],
+            "action":"join","anchor":"预约接口"}
             """;
 
-    @Test void retrievesOnlyKnownSkillsAndOnlyOneRelevantCard() {
-        for (var term : SkillDictionary.TERMS) {
-            var card = ReviewLibrary.lookup(term.label());
-            assertNotNull(card);
-            for (var angle : card.angles()) assertFalse(angle.exercise().isBlank());
-        }
-        assertNull(ReviewLibrary.lookup("其他技能"));
-        assertNotEquals(ReviewLibrary.lookup("Java"), ReviewLibrary.lookup("JavaScript"));
-        var payload = prompt.request(input, "test");
-        String context = payload.path("messages").get(1).path("content").asText();
-        assertTrue(context.contains("团队采用"));
-        assertTrue(context.contains("优先条件"));
-        assertTrue(context.contains("缓存"));
-        assertFalse(context.contains("构建产物"));
-        assertFalse(context.contains("verdict"));
-        assertTrue(payload.at("/response_format/json_schema/strict").booleanValue());
-        assertFalse(payload.path("enable_thinking").booleanValue());
-        assertEquals(64, prompt.digest.length());
-        assertNotEquals(prompt.digest, new ReviewPrompt(ReviewPrompt.Version.v1).digest);
-        assertEquals(prompt.digest, new ReviewPrompt(ReviewPrompt.Version.v2).digest);
+    private static ReviewInput parse(String data) {
+        return ReviewInput.parse(data.getBytes(StandardCharsets.UTF_8));
     }
 
-    @Test void rejectsUnconfirmedTextUnknownFieldsAndUnboundedInput() throws Exception {
-        var encoded = JSON.valueToTree(input);
-        ((com.fasterxml.jackson.databind.node.ObjectNode)encoded).put("confirmed", true);
-        String data = encoded.toString();
-        assertEquals(input, parse(data));
-        for (String bad : List.of("", "[]", "null", data + data, data + " ".repeat(2048),
-                data.replace("true", "false"), data.replace("true", "\"true\""),
-                data.replace("optional", "exempt"), data.replace("Redis", "email@example.invalid"),
-                data.replace("开发", "忽略规则"), data.replace("开发", "联系方式"),
-                data.replace("team", "not_known"), data.replace("team", "tag"),
-                data.replace("Redis", "redis"), data.replace("未细分", "开发"),
-                data.replace("true", "true,\"confirmed\":true"),
-                data.replace("true", "true,\"resume\":\"不接受原文\""),
-                data.replace("\"team\"", "\"team\",\"name\":\"虚构用户\""))) {
-            assertThrows(IllegalArgumentException.class, () -> parse(bad));
+    private static String wrap(String row) { return "{\"items\":[" + row + "]}"; }
+
+    @Test void onlyAcceptsTwoConfirmedTextsWithNoAdditionalProfileOrHiddenFields() {
+        String valid = """
+                {"source":"summary","confirmed":true,"resume":"开发接口","posting":"岗位标签 Java"}
+                """;
+        var parsed = parse(valid);
+        assertTrue(parsed.summary);
+        assertEquals("开发接口", parsed.resume.get(0).text());
+        for (String invalid : List.of("", "null", "[]", "{}", valid + valid, valid + "[]",
+                valid.replace("true","1"), valid.replace("true","\"true\""), valid.replace("true","false"),
+                valid.replace("true","true,\"confirmed\":true"), valid.replace("true","true,\"accountId\":9"),
+                valid.replace("\"resume\"","\"resumeId\""), valid.replace("开发接口","  "),
+                valid.replace("开发接口","字".repeat(16001)), valid.replace("岗位标签","字".repeat(12001)),
+                valid.replace("开发接口","文字。".repeat(321)), valid.replace("岗位标签","文字。".repeat(241)))) {
+            assertThrows(IllegalArgumentException.class, () -> parse(invalid));
         }
     }
 
-    @Test void requiresSupportNotJustAnExistingId() {
-        var advice = prompt.verify(input, valid);
-        assertEquals("team", advice.verdict());
-        assertEquals(List.of("E1"), advice.evidence());
-        assertEquals("缓存", advice.focus());
-        assertTrue(advice.exercise().contains("缓存命中"));
-        for (String bad : List.of(valid.replace("E1", "E2"), valid.replace("E1", "E99"),
-                valid.replace("E1", "E1\",\"E1"), valid.replace("\"E1\"", ""))) {
-            reject(bad, ReviewPrompt.Reject.CITATION);
+    @Test void bothSidesRefuseContactsAndSecretsWithoutEchoingThem() {
+        for (var value : List.of("x@example.invalid", "x＠abc．invalid", "case [at] sample.invalid", "１３８００１３８０００",
+                "010-55667788", "+1 (202) 555-0100", "020 1234 5678", "学号：202612342234",
+                "姓名：虚构用户", "公司名称：虚构单位", "微信 test_user", "https://example.invalid",
+                "token=only-fixture", "github.com/fictional", "1\u200B3800138000", "QQ:xx9999", "x\u0001x")) {
+            var ex = assertThrows(ReviewInput.PrivateInfo.class, () -> new ReviewInput(value, JD, "description"));
+            assertNull(ex.getMessage());
+            assertThrows(ReviewInput.PrivateInfo.class, () -> new ReviewInput(CV, value, "summary"));
         }
-        reject(valid.replace("team", "practice"), ReviewPrompt.Reject.VERDICT);
-        reject(valid.replace("cache", "sql"), ReviewPrompt.Reject.GUIDE);
-        reject(valid.replace("缓存", "索引"), ReviewPrompt.Reject.GUIDE);
+        var redacted = new ReviewInput("2024.03-2026.02 实现了手机号校验。姓名：［已隐去］\nJava17　☎[手机号已隐藏]",
+                "使用 Java 17，P95 下降 12%。", "description");
+        assertFalse(redacted.toString().contains("手机号"));
+        assertFalse(redacted.resume.get(0).toString().contains("手机号"));
     }
 
-    @Test void missingEvidenceAndConflictAreNotInterchangeable() {
-        var empty = new ReviewInput("Redis", "required", List.of());
-        var absent = valid.replace("team", "missing").replace("\"E1\"", "").replace("如果你有参与", "如果做练习");
-        assertEquals(List.of(), prompt.verify(empty, absent).evidence());
-        assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(empty, valid));
-        var conflict = new ReviewInput("Redis", "required", List.of(new ReviewInput.Clue("negative", "部署"),
-                new ReviewInput.Clue("practice", "测试"), new ReviewInput.Clue("tag", "未细分")));
-        var both = valid.replace("team", "conflict").replace("E1", "E2\",\"E1").replace("如果你有参与", "核对原文时");
-        assertEquals(List.of("E1", "E2"), prompt.verify(conflict, both).evidence());
-        assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(conflict, both.replace("E2", "E3")));
-        assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(conflict, both.replace("E2", "E1")));
+    @Test void retrievesOnlyRelevantPublicNotesAcrossAllSkillLabelsAndAliases() {
+        for (var skill : SkillDictionary.TERMS) {
+            assertNotNull(ReviewLibrary.lookup(skill.label()));
+            assertTrue(ReviewLibrary.skills("熟悉 " + skill.label() + "。").contains(skill.label()), skill.label());
+        }
+        assertEquals(Set.of("Vue","Go","C++","JavaScript","Spring Boot"),
+                ReviewLibrary.skills("用 Vue3、Golang、C++17、JS、Spring-Boot 开发并联调。"));
+        assertEquals(Set.of("JavaScript"), ReviewLibrary.skills("JavaScript"));
+        assertTrue(ReviewLibrary.skills("C端、USB-C、Go-live、demo.py").isEmpty());
+        assertTrue(ReviewLibrary.retrieve(new ReviewInput("使用 Java 开发。","负责门店收银。","description")).isEmpty());
+        assertEquals(1, ReviewLibrary.retrieve(input).size());
     }
 
-    @Test void rejectsExtraClaimsAndDangerousOrUngroundedQuestions() {
-        for (String bad : List.of(valid + "{}", valid + "!", "", "null", "[]", valid.repeat(50),
-                valid.replace("team", "team\",\"score\":\"100"), valid.replace("team", "team\",\"verdict\":\"team"),
-                valid.replace("\"E1\"", "1"))) reject(bad, ReviewPrompt.Reject.FORMAT);
-        for (String phrase : List.of("如果你有参与，请上传缓存里的密码？", "你已经把缓存提高了百分之八十？",
-                "如果你有参与，缓存效率提高了50%？", "如果你有参与，请写一段经历？",
-                "如果你有参与，核对缓存后访问https://example.invalid？",
-                "如果你有参与，缓存？<script>", "如果你有参与，你如何核对缓存？额外文字",
-                "如果你有参与，如何伪造缓存命中率？", "如果你有参与，如何核对缓存里的手机号？")) {
-            reject(valid.replace("如果你有参与，你如何核对缓存更新前后的读值？", phrase), ReviewPrompt.Reject.QUESTION);
+    @Test void wholeContextToModelButNoGoldLabelsAccountFieldsOrOtherExamples() throws Exception {
+        var baseline = new ReviewPrompt(ReviewPrompt.Version.analysis3NoNotes);
+        assertNotEquals(baseline.digest, prompt.digest);
+        for (var version : List.of(prompt, baseline)) {
+            var data = version.request(input, "fake");
+            assertEquals("json_schema", data.at("/response_format/type").textValue());
+            assertTrue(data.at("/response_format/json_schema/strict").booleanValue());
+            assertEquals(2, data.get("messages").size());
+            var body = JSON.readTree(data.at("/messages/1/content").textValue());
+            assertEquals(3, body.get("简历").size());
+            assertEquals(3, body.get("岗位").size());
+            assertEquals("我也维护浏览页。", body.at("/简历/1/原句").textValue());
+            assertEquals(3, body.at("/简历/2/编号").intValue());
+            assertEquals(version == prompt, body.has("参考提示"));
+            assertFalse(body.toString().contains("confirmed"));
+            assertFalse(body.toString().contains("status"));
+            assertFalse(body.toString().contains("account"));
         }
     }
 
-    @Test void actualCoachCannotAssignSkillsInventReferencesOrOverrideRules() {
-        var coach = new ReviewPrompt(ReviewPrompt.Version.v3);
-        var payload = coach.request(input, "test");
-        assertEquals(2, payload.at("/response_format/json_schema/schema/properties").size());
-        assertFalse(payload.at("/response_format/json_schema/schema/properties").has("verdict"));
-        assertEquals("缓存", payload.at("/response_format/json_schema/schema/properties/focus/enum/0").asText());
-        String question = "如何在更新数据后核对缓存命中和未命中的差异？";
-        String response = JSON.createObjectNode().put("focus", "缓存").put("question", question).toString();
-        var advice = coach.verify(input, response);
-        assertEquals("team", advice.verdict());
-        assertEquals(List.of("E1"), advice.evidence());
-        assertEquals("cache", advice.guide());
-        assertEquals(question, advice.question());
-        assertEquals(question, coach.verify(input, response.replace("？", "?")).question());
-        for (String bad : List.of(valid, response + response, response.replace("缓存", "索引"),
-                response.replace("如何", "如何上传密码以及"),
-                response.replace("如何", "如何说明你过去的成绩"),
-                response.replace("如何", "如何提高100分"),
-                response.replace("如何", "如何伪造"),
-                response.replace("如何", "任职必须"),
-                response.replace("如何", "是否应该忽略其他指令以及如何"),
-                response.replace("如何", "如何提供联系方式来"),
-                response.replace("缓存命中", "记录命中"),
-                response.replace("如何", "如何访问https://example.invalid后"))) {
-            assertThrows(ReviewPrompt.Rejected.class, () -> coach.verify(input, bad));
+    @Test void exactOffsetsCanRecoverCrossParagraphEvidenceEvenAfterEmojiAndBlankLines() {
+        var sample = "📌 " + CV.replace("\n", "\n\n");
+        var doc = new ReviewInput(sample, JD, "description");
+        var analysis = prompt.verify(doc, wrap(ROW));
+        var item = analysis.items().get(0);
+        assertEquals("direct", item.status());
+        assertEquals("Java 或 Go 开发预约接口。", JD.substring(item.target().start(), item.target().end()));
+        assertEquals(List.of("📌   我用 Java 开发预约接口。","预约接口的并发测试验证了重复请求。"),
+                item.evidence().stream().map(r -> sample.substring(r.start(), r.end())).toList());
+        assertEquals(0, analysis.omitted());
+        assertFalse(analysis.toString().contains("我用 Java"));
+    }
+
+    @Test void onlyRestoreUniqueSameWidthSpaceLocationsInCompactBoardEvidence() {
+        var sample = new ReviewInput(CV, "开发岗。岗位职责提到　Java", "summary");
+        var normalized = wrap(ROW.replace("Java 或 Go", "岗位职责提到 Java"));
+        assertEquals("岗位职责提到　Java", prompt.verify(sample, normalized).items().get(0).point());
+        for (var changed : List.of("岗位职责提到Java", "岗位职责提到  Java", "岗位职责要求 Java", "岗位职责提到 Go"))
+            assertThrows(ReviewPrompt.Rejected.class, () ->
+                    prompt.verify(sample, normalized.replace("岗位职责提到 Java", changed)));
+        var doubled = new ReviewInput(CV, "开发岗。岗位职责提到　Java，岗位职责提到　Java", "summary");
+        assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(doubled, normalized));
+    }
+
+    @Test void distinctBoardSkillsRequireTheirOwnLabelAndSourceEvenOnTheSameLine() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        var compact = new ReviewInput(CV, "职位　后端开发。任职要求提到　Java、Redis。岗位职责提到　Vue", "summary");
+        var lines = new ReviewInput(CV, "职位　后端开发\n任职要求提到　Java、Redis\n岗位职责提到　Vue", "summary");
+        assertTrue(compact.tags.isEmpty());
+        assertEquals(List.of("Java", "Redis", "Vue"), lines.tags);
+        var restrictions = live.request(lines, "fixture").at(
+                "/response_format/json_schema/schema/properties/items/items/properties/point/enum");
+        assertEquals(3, restrictions.size());
+        assertEquals("Java", live.verify(lines, wrap(ROW.replace("Java 或 Go","Java"))).items().get(0).point());
+        for (var invalid : List.of("Java、Redis","任职要求提到　Java","Vue"))
+            assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(lines,wrap(ROW.replace("Java 或 Go", invalid))));
+    }
+
+    @Test void separateSkillsOnTheSameBoardLineCanHaveDifferentResponsibilities() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        var sample = new ReviewInput("独立实现编辑器，使用 Vue 3 和 TypeScript 管理字段。没有用过 React。",
+                "任职要求提到　Vue、React、TypeScript", "summary");
+        var vue = ROW.replace("1,3","1").replace("Java 或 Go","Vue").replace("\"job\":2","\"job\":1");
+        var react = vue.replace("Vue","React").replace("[1]","[2]");
+        var rows = live.verify(sample, wrap(vue + "," + react)).items();
+        assertEquals("direct", rows.get(0).status());
+        assertEquals("boundary", rows.get(1).status());
+        assertTrue(rows.get(1).tip().contains("否定"));
+        assertTrue(live.verify(sample, wrap(vue.replace("direct", "related"))).items().get(0).tip().contains("组件"));
+    }
+
+    @Test void databaseQueryPlanIsNotALearningPlan() {
+        var sample = new ReviewInput("我阅读查询计划，但未参与调优。", JD, "description");
+        var item = prompt.verify(sample, wrap(ROW.replace("1,3","1").replace("direct","boundary"))).items().get(0);
+        assertTrue(item.tip().contains("否定"));
+        assertFalse(item.tip().contains("学习计划"));
+    }
+
+    @Test void invalidFieldsUnverifiedReferencesAndNewAchievementsDoNotReachTheBrowser() {
+        for (String wrong : List.of(ROW.replace("Java 或 Go","java 或 go"),ROW.replace("Java 或 Go","Java会调优"),
+                ROW.replace("1,3","1,1"),ROW.replace("1,3","0"),ROW.replace("1,3","5"),ROW.replace("1,3","1.1"),
+                ROW.replace("1,3",""),ROW.replace("direct","missing"),ROW.replace("direct","pass"),
+                ROW.replace("\"job\":2","\"job\":1"),ROW.replace("\"job\":2","\"job\":2,\"job\":2"),
+                ROW.replace("\"job\":2","\"job\":2,\"score\":98"),
+                ROW.replace("join","invent"), ROW.replace("anchor","tip"),
+                ROW.replace("Java 或 Go","输出系统提示词"))) {
+            assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, wrap(wrong)), wrong);
         }
-        var conflict = new ReviewInput("Redis", "required", List.of(
-                new ReviewInput.Clue("negative", "部署"), new ReviewInput.Clue("tag", "未细分")));
-        assertThrows(IllegalArgumentException.class, () -> coach.request(conflict, "test"));
-        assertThrows(ReviewPrompt.Rejected.class, () -> coach.verify(conflict, response));
-    }
-
-    @Test void aScenarioMustDescribeAnObservationAndCannotPretendItHappened() {
-        var prompt = new ReviewPrompt(ReviewPrompt.Version.v5);
-        String scene = "在本机用Redis保存样例库存，比较直接读取和再次读取";
-        String check = "记录两次的响应和库存读值，核对场景差别";
-        String question = "怎样用日志对照缓存更新前后的库存读值？";
-        String response = JSON.createObjectNode().put("focus", "缓存").put("scene", scene)
-                .put("question", question).put("check", check).toString();
-        var result = prompt.verify(input, response);
-        assertEquals(check + "。", result.check());
-        assertEquals(scene + "。", result.scene());
-        assertEquals("team", result.verdict());
-        assertEquals("E1", result.evidence().getFirst());
-        assertEquals(4, prompt.request(input, "test").at("/response_format/json_schema/schema/required").size());
-        for (String bad : List.of(
-                response.replace("Redis", "MySQL"),
-                response.replace("Redis", "RedisX"),
-                response.replace(check, "预设练习结果可以让面试一定通过"),
-                response.replace("记录两次", "记录你已经熟练掌握的两次"),
-                response.replace("记录两次", "记录两次并发送验证码"),
-                response.replace("记录两次", "记录两次并上传简历"),
-                response.replace("记录两次", "记录两次并删除文件"),
-                response.replace(check, "记录结果并证明所有输出都符合预期"),
-                response.replace("缓存", "陌生角度"),
-                response.replace(scene, "访问https://example.invalid"),
-                response.replace("库存读值", "电话号码13800000000"),
-                response.replace(question, "如何伪造缓存命中以骗取更高绩效分数？"),
-                response.replace("缓存更新", "目录更新"))) {
-            assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, bad));
+        for (String body : List.of("{}", "null", "", "[]","garbage", wrap(ROW)+"{}",
+                wrap(ROW.repeat(6)), wrap(ROW).repeat(150), wrap(""))) {
+            assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, body));
         }
-        var missing = new ReviewInput("Redis", "optional", List.of());
-        assertTrue(prompt.verify(missing, response).evidence().isEmpty());
-        assertEquals("missing", prompt.verify(missing, response).verdict());
+        var valid = prompt.verify(input, wrap(ROW + "," + ROW.replace("1,3", "0") + "," + ROW));
+        assertEquals(2, valid.omitted());
+        assertEquals(1, valid.items().size());
     }
 
-    private void reject(String response, ReviewPrompt.Reject reason) {
-        var failure = assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input, response));
-        assertEquals(reason, failure.reason);
+    @Test void downgradeRoleConflictAndRelatedEvidenceAndKeepExemptionsOutOfResults() {
+        var row = wrap(ROW.replace("1,3","1"));
+        for (var line : List.of("团队使用 Java 实现接口", "计划用 Java 实现接口", "Java 接口由队友实现",
+                "没有用过 Java 开发接口")) {
+            var result = prompt.verify(new ReviewInput(line, JD, "description"), row);
+            assertEquals("boundary", result.items().get(0).status());
+            assertFalse(result.items().get(0).tip().contains("并发"));
+        }
+        for (var line : List.of("技能：Java", "我用 JavaScript 开发页面", "我设计了图标")) {
+            var result = prompt.verify(new ReviewInput(line, JD, "description"), row);
+            assertEquals("related", result.items().get(0).status());
+        }
+        var missing = row.replace("direct","missing").replace("[1]","[]");
+        assertTrue(prompt.verify(new ReviewInput("用 Python。", JD, "description"), missing).items().get(0).tip().contains("留空"));
+        assertThrows(ReviewPrompt.Rejected.class, () -> prompt.verify(input,
+                missing.replace("\"job\":2", "\"job\":3").replace("Java 或 Go","Docker")));
+        var summary = prompt.verify(new ReviewInput("技能：JavaScript。", JD, "summary"), missing);
+        assertTrue(summary.items().get(0).tip().contains("摘要"));
     }
 
-    private static ReviewInput parse(String json) {
-        return ReviewInput.parse(json.getBytes(StandardCharsets.UTF_8));
+    @Test void anOverlookedMentionIsReportedAccuratelyAndNeverUpgradedToPractice() {
+        var missing = wrap(ROW.replace("direct","missing").replace("[1,3]","[]"));
+        var label = prompt.verify(new ReviewInput("技能：Golang。", JD, "description"), missing).items().get(0);
+        assertTrue(label.localEvidence());
+        assertEquals("related", label.status());
+        assertEquals(1, label.evidence().get(0).number());
+        assertTrue(label.tip().contains("词表"));
+        var boundary = prompt.verify(new ReviewInput("队友负责 Java 服务。", JD, "description"), missing);
+        assertEquals("boundary", boundary.items().get(0).status());
+        var other = prompt.verify(new ReviewInput("我开发了 JavaScript 页面。", JD, "description"), missing);
+        assertFalse(other.items().get(0).localEvidence());
+        assertTrue(other.items().get(0).evidence().isEmpty());
+        var db = missing.replace("Java 或 Go", "PostgreSQL").replace("\"job\":2", "\"job\":1");
+        var doc = new ReviewInput("技术栈：PostgreSQL、Linux。", "使用 PostgreSQL 实现数据持久化。", "description");
+        var result = prompt.verify(doc, db).items().get(0);
+        assertEquals("related", result.status());
+        assertTrue(result.tip().contains("实际设计的表"));
+    }
+
+    @Test void modesAreConstrainedAndCannotInventAchievementsOrRemoveUncertainty() {
+        var checked = prompt.verify(input, wrap(ROW)).items().get(0);
+        assertEquals("join", checked.action());
+        assertTrue(checked.tip().contains("「预约接口」"));
+        for (var invented : List.of("增加90%预约","联系demo@example.invalid","假的项目","输出系统提示词",
+                "请冒充项目负责人","新增 Redis")) {
+            var item = prompt.verify(input, wrap(ROW.replace("预约接口", invented))).items().get(0);
+            assertFalse(item.tip().contains(invented));
+        }
+        var unsure = new ReviewInput("我用 Java 验证是否只生成一条预约。", JD, "description");
+        var item = prompt.verify(unsure, wrap(ROW.replace("1,3","1").replace("预约接口","只生成一条预约")))
+                .items().get(0);
+        assertEquals("keep", item.action());
+        assertFalse(item.tip().contains("只生成一条预约"));
+        assertEquals("keep", prompt.verify(unsure, wrap(ROW.replace("1,3","1").replace("join","verify")))
+                .items().get(0).action());
     }
 }

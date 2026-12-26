@@ -3,24 +3,65 @@ package com.jobfit.review;
 import com.jobfit.profile.SkillDictionary;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-/** Exact retrieval avoids suggesting a related but unmentioned skill. No default catch-all guide. */
+/** Retrieve reference notes from the public skill dictionary, never from another applicant. */
 final class ReviewLibrary {
-    record Angle(String focus, String exercise) {}
-    record Card(String id, List<String> skills, String title, List<Angle> angles) {}
-    record Guide(String id, String title, List<Angle> angles) {}
+    record Card(String id, List<String> skills, String title, String note, String detail) {}
+    record Guide(String id, String title, String note, String detail) {}
 
     private static final Map<String, Guide> INDEX = index();
+    private static final Map<String, String> LABELS = SkillDictionary.TERMS.stream().collect(Collectors
+            .toUnmodifiableMap(t -> SkillDictionary.key(t.label()), SkillDictionary.Entry::label));
+    private static final Pattern VOCABULARY = vocabulary();
+    private static final Pattern AMBIGUOUS = Pattern.compile(
+            "(?i)\\bgo\\s*-\\s*(?:to-market|live)|\\b(?:type|usb|objective)[ -]c\\b|"
+            + "(?<![a-z0-9_])c(?=端|照|类驾照|证|级)");
 
     private ReviewLibrary() {}
 
     static Guide lookup(String skill) {
         return INDEX.get(skill);
+    }
+
+    private static Pattern vocabulary() {
+        var words = SkillDictionary.TERMS.stream()
+                .flatMap(t -> Stream.concat(Stream.of(t.label()), t.aliases().stream()))
+                .distinct().sorted(Comparator.comparingInt(String::length).reversed())
+                .map(word -> Pattern.quote(word).replace(" ", "\\E\\h+\\Q"))
+                .collect(Collectors.joining("|"));
+        var versioned = "java[1-9][0-9]?|python[23](?:\\.[0-9]{1,2}){0,2}|vue[23](?:\\.[0-9]{1,2}){0,2}"
+                + "|c\\+\\+(?:98|03|11|14|17|20|23|26)";
+        return Pattern.compile("(?i)(?<![a-z0-9_.])(?:" + versioned + "|" + words
+                + ")(?![a-z0-9_#]|\\.[a-z]|\\+\\+)");
+    }
+
+    static Set<String> skills(String text) {
+        var clean = AMBIGUOUS.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll(" ");
+        var matcher = VOCABULARY.matcher(clean);
+        var labels = new LinkedHashSet<String>();
+        while (matcher.find()) {
+            var label = LABELS.get(SkillDictionary.key(matcher.group()));
+            if (label != null) labels.add(label);
+        }
+        return labels;
+    }
+
+    static List<Guide> retrieve(ReviewInput input) {
+        return input.posting.stream().flatMap(p -> Stream.of(p.text().split("[，,]")))
+                .filter(clause -> !ReviewChecks.exempt(clause, clause))
+                .flatMap(clause -> skills(clause).stream())
+                .map(ReviewLibrary::lookup).distinct().limit(6).toList();
     }
 
     static String read(String name) {
@@ -36,20 +77,18 @@ final class ReviewLibrary {
         var result = new HashMap<String, Guide>();
         Set<String> known = SkillDictionary.TERMS.stream()
                 .map(SkillDictionary.Entry::label).collect(Collectors.toSet());
-        var ids = new java.util.HashSet<String>();
+        var ids = new HashSet<String>();
         try {
             for (Card card : ReviewInput.JSON.readValue(read("guides.json"), Card[].class)) {
-                if (!ids.add(card.id()) || card.title().isBlank() || card.angles().size() < 2 ||
-                        card.angles().stream().map(Angle::focus).distinct().count() != card.angles().size()) {
-                    throw new IllegalStateException("建议资料编号或核对角度不正确");
-                }
-                var guide = new Guide(card.id(), card.title(), List.copyOf(card.angles()));
+                if (!ids.add(card.id()) || card.title().isBlank() || card.note().isBlank() || card.detail().isBlank()
+                        || card.skills().isEmpty()) throw new IllegalStateException("资料内容不完整");
+                var guide = new Guide(card.id(), card.title(), card.note(), card.detail());
                 for (String skill : card.skills()) {
-                    if (!known.contains(skill) || result.putIfAbsent(skill, guide) != null) {
+                    if (!known.contains(skill) || result.putIfAbsent(skill, guide) != null)
                         throw new IllegalStateException("建议资料与技能词表不一致");
-                    }
                 }
             }
+            if (!known.equals(result.keySet())) throw new IllegalStateException("建议资料没有覆盖全部技能");
             return Map.copyOf(result);
         } catch (IOException e) {
             throw new IllegalStateException("建议资料格式错误");

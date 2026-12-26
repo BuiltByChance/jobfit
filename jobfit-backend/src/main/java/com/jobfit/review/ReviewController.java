@@ -26,7 +26,7 @@ class ReviewController {
     private final Accounts accounts;
     private final ReviewAllowance allowance;
     private final ReviewModel model;
-    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.v5);
+    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.analysis4);
     private final Set<Long> active = ConcurrentHashMap.newKeySet();
     private final Semaphore parallel = new Semaphore(2);
 
@@ -48,21 +48,20 @@ class ReviewController {
                 allowance.remaining(id, access.limits, Instant.now()));
     }
 
-    @PostMapping(value = "/question", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Reply question(HttpServletRequest request, Principal principal) {
+    @PostMapping(value = "/analysis", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Reply analyze(HttpServletRequest request, Principal principal) {
         long id = accounts.current(principal).id();
         if (!access.allowed(id)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号未开通 AI 自测，本地对照仍可用");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号未开通 AI 分析，本地对照仍可用");
         }
         ReviewInput input;
         try {
-            if (request.getContentLengthLong() > 2048) throw new IllegalArgumentException();
-            input = ReviewInput.parse(request.getInputStream().readNBytes(2049));
+            if (request.getContentLengthLong() > ReviewInput.MAX_BYTES) throw new IllegalArgumentException();
+            input = ReviewInput.parse(request.getInputStream().readNBytes(ReviewInput.MAX_BYTES + 1));
+        } catch (ReviewInput.PrivateInfo ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先移除联系方式、个人标识或密钥，再确认发送");
         } catch (IOException | IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "只接受已确认的技能和经历线索");
-        }
-        if (input.basis().verdict().equals("conflict")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先核对简历里相互矛盾的表述");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请检查两份材料的内容、长度和发送确认");
         }
         if (!active.add(id)) throw busy();
         try {
@@ -78,7 +77,7 @@ class ReviewController {
                     String message = switch (result.state()) {
                         case TIMEOUT, LIMIT, CONNECTION, ACCESS, UPSTREAM, NO_KEY ->
                                 "模型暂时不可用，已保留本地建议。此请求未自动重试";
-                        default -> "这次生成的练习未通过核对，已保留本地建议";
+                        default -> "这次未得到能核对原句的分析，已保留本地建议";
                     };
                     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, message);
                 }
@@ -92,6 +91,6 @@ class ReviewController {
     }
 
     private static ResponseStatusException busy() {
-        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "正在生成其他练习，请稍后再试");
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "正在分析其他材料，请稍后再试");
     }
 }

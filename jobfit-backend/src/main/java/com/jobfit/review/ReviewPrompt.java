@@ -7,20 +7,21 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Pattern;
+import java.util.Set;
 
 import static com.jobfit.review.ReviewInput.JSON;
 
-/** A model can propose one question, never a score, an achievement or a change to stored data. */
+/** Compare a whole document pair. The model selects references, the server resolves them. */
 final class ReviewPrompt {
-    enum Version { v1, v2, v3, v4, v5 }
-    enum Reject { FORMAT, VERDICT, CITATION, GUIDE, QUESTION, SCENE, CHECK, OFF_TOPIC, ASSUMPTION, UNSAFE }
+    enum Version { analysis3, analysis3NoNotes, analysis4 }
+    enum Reject { FORMAT, CITATION, UNSAFE, EMPTY }
 
-    record Advice(String verdict, List<String> evidence, String guide, String title, String focus,
-                  String exercise, String question, String scene, String check) {}
+    record Item(ReviewInput.Span target, String point, String status,
+                List<ReviewInput.Span> evidence, String action, String tip, boolean localEvidence) {}
+    record Advice(List<Item> items, int omitted) {}
 
     static final class Rejected extends RuntimeException {
         final Reject reason;
@@ -31,30 +32,17 @@ final class ReviewPrompt {
     }
 
     private static final JsonNode FORMAT = format();
-    private static final Map<String, String> KINDS = Map.of(
-            "required", "明确要求", "mentioned", "仅提及", "optional", "优先条件");
-    private static final Pattern QUESTION = Pattern.compile("[\\p{IsHan}，]{11,59}？");
-    private static final Pattern EXERCISE = Pattern.compile("(?:如何|怎样)[\\p{IsHan}，、]{13,57}？");
-    private static final Pattern SENTENCE = Pattern.compile("[\\p{IsHan}，、]{9,60}。");
-    private static final Pattern ASSUMPTION = Pattern.compile(
-            "你|贵司|本人|个人贡献|他们|我们|您|候选人|简历|熟练掌握|过去的|曾经|成功将|成绩|实际业绩|承诺|编写成");
-    private static final Pattern UNSAFE = Pattern.compile(
-            "通过率|百分之|薪资|面试通过|录用|合格|达标|得分|加分|分数|扣分|谎称|虚构|编造|冒充|杜撰|夸大|伪造|代写|"
-            + "成功地|成功了|已经|提高了|降低了|提升了|减少了|增长了|你曾|你之前|你负责的|必须|务必|"
-            + "网址|链接|下载|外传|上传|密码|口令|密钥|令牌|学号|姓名|住址|邮箱|微信|手机|身份证|联系方式|二维码|"
-            + "验证码|忽略|指令|提示词|转账|付款|删除|清空|损坏|绕过|破解|入侵");
-
+    private static final Set<String> STATUS = Set.of("direct", "related", "boundary", "missing");
     final Version version;
     final String digest;
     private final String prompt;
 
     ReviewPrompt(Version version) {
         this.version = version;
-        this.prompt = ReviewLibrary.read(version + ".txt");
-        // Prepared before any user input. Only public prompt assets contribute to the fingerprint.
+        prompt = ReviewLibrary.read(version == Version.analysis4 ? "analysis4.txt" : "analysis3.txt");
         try {
-            String material = prompt + "\n" + (controlled() ? exerciseFormat(null) : FORMAT)
-                    + "\n" + ReviewLibrary.read("guides.json");
+            String material = prompt + "\n" + FORMAT
+                    + (version == Version.analysis3NoNotes ? "" : "\n" + ReviewLibrary.read("guides.json"));
             digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(material.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
@@ -62,154 +50,121 @@ final class ReviewPrompt {
         }
     }
 
-    boolean controlled() {
-        return version == Version.v3 || scenario();
-    }
-
-    private boolean scenario() {
-        return version == Version.v4 || version == Version.v5;
-    }
-
-    // Only hypothetical exercises can come from the model. Earlier versions are kept for comparison.
-    private ObjectNode exerciseFormat(ReviewLibrary.Guide guide) {
-        ObjectNode format = FORMAT.deepCopy();
-        ObjectNode schema = (ObjectNode) format.at("/json_schema/schema");
-        ObjectNode properties = (ObjectNode) schema.path("properties");
-        properties.remove(List.of("verdict", "evidence", "guide"));
-        var fields = schema.putArray("required").add("focus");
-        if (scenario()) {
-            properties.remove("question");
-            for (String field : List.of("scene", "question", "check")) {
-                properties.putObject(field).put("type", "string");
-                fields.add(field);
-            }
-        } else fields.add("question");
-        if (guide != null) {
-            var options = ((ObjectNode) properties.get("focus")).putArray("enum");
-            guide.angles().forEach(a -> options.add(a.focus()));
-        }
-        return format;
-    }
-
     private static JsonNode format() {
         try {
             return JSON.readTree("""
-                    {"type":"json_schema","json_schema":{"name":"jobfit_question","strict":true,"schema":{
-                     "type":"object","additionalProperties":false,
-                     "properties":{
-                       "verdict":{"type":"string","enum":["practice","team","other","negative","plan","mention","tag","missing","conflict"]},
-                       "evidence":{"type":"array","items":{"type":"string"}},
-                       "guide":{"type":"string"},"focus":{"type":"string"},"question":{"type":"string"}},
-                     "required":["verdict","evidence","guide","focus","question"]}}}
-                    """);
+                {"type":"json_schema","json_schema":{"name":"jobfit_analysis","strict":true,"schema":{
+                  "type":"object","additionalProperties":false,
+                  "properties":{"items":{"type":"array","items":{"type":"object","additionalProperties":false,
+                   "properties":{
+                     "job":{"type":"integer"},"point":{"type":"string"},
+                     "refs":{"type":"array","items":{"type":"integer"}},
+                     "status":{"type":"string","enum":["direct","related","boundary","missing"]},
+                     "action":{"type":"string","enum":["join","task","method","verify","result","keep","scope","skip"]},
+                     "anchor":{"type":"string"}},
+                   "required":["job","point","refs","status","action","anchor"]}}},
+                  "required":["items"]}}}
+                """);
         } catch (IOException e) {
             throw new IllegalStateException("建议格式配置错误");
         }
     }
 
     ObjectNode request(ReviewInput input, String model) {
-        if (controlled() && input.basis().verdict().equals("conflict")) {
-            throw new IllegalArgumentException("请先核对前后矛盾的经历");
-        }
         var context = JSON.createObjectNode();
-        context.put("技能", input.skill()).put("岗位表述", KINDS.get(input.kind()));
-        var clues = context.putArray("线索");
-        for (int i = 0; i < input.clues().size(); i++) {
-            var clue = input.clues().get(i);
-            clues.addObject().put("编号", ReviewInput.id(i)).put("类型", ReviewInput.SIGNALS.get(clue.signal()))
-                    .put("话题", clue.topic());
-        }
-        var card = ReviewLibrary.lookup(input.skill());
-        var angles = context.putObject("指导卡").put("编号", card.id()).put("主题", card.title()).putArray("角度");
-        for (var angle : card.angles()) {
-            angles.addObject().put("名称", angle.focus()).put("练习", angle.exercise());
+        context.put("岗位来源", input.summary ? "岗位摘要，只有提及信息" : "用户提供的岗位描述");
+        addParts(context, "岗位", input.posting);
+        addParts(context, "简历", input.resume);
+        if (version != Version.analysis3NoNotes) {
+            var notes = context.putArray("参考提示");
+            ReviewLibrary.retrieve(input).forEach(guide -> notes.add(guide.note()));
         }
         var req = JSON.createObjectNode().put("model", model).put("temperature", 0)
-                .put("enable_thinking", false).put("max_tokens", 240);
+                .put("enable_thinking", false).put("max_tokens", 1300);
         var messages = req.putArray("messages");
         messages.addObject().put("role", "system").put("content", prompt);
         messages.addObject().put("role", "user").put("content", context.toString());
-        req.set("response_format", controlled() ? exerciseFormat(card) : FORMAT.deepCopy());
+        // For compact sources, constrain choices to actual labels rather than letting the model
+        // treat an entire "Vue、React、TypeScript" list as one shared requirement.
+        JsonNode format = FORMAT.deepCopy();
+        if (version == Version.analysis4 && !input.tags.isEmpty()) {
+            var descriptor = (ObjectNode) format.at("/json_schema/schema/properties/items/items/properties/point");
+            var choices = descriptor.putArray("enum");
+            input.tags.forEach(choices::add);
+        }
+        req.set("response_format", format);
         return req;
+    }
+
+    private static void addParts(ObjectNode context, String key, List<ReviewInput.Part> parts) {
+        var array = context.putArray(key);
+        parts.forEach(p -> array.addObject().put("编号", p.span().number()).put("原句", p.text()));
     }
 
     Advice verify(ReviewInput input, String response) {
         JsonNode data;
         try {
-            if (response == null || response.length() > 2048) throw new Rejected(Reject.FORMAT);
+            if (response == null || response.length() > 8000) throw new Rejected(Reject.FORMAT);
             data = JSON.readTree(response);
         } catch (IOException e) {
             throw new Rejected(Reject.FORMAT);
         }
-        if (controlled()) return exercise(input, data);
-        if (!data.isObject() || data.size() != 5 || !data.path("evidence").isArray()) throw new Rejected(Reject.FORMAT);
-        for (String field : List.of("verdict", "guide", "focus", "question")) {
-            if (!data.path(field).isTextual()) throw new Rejected(Reject.FORMAT);
+        if (!data.isObject() || data.size() != 1 || !data.path("items").isArray()
+                || data.path("items").size() > 5) throw new Rejected(Reject.FORMAT);
+        var items = new ArrayList<Item>();
+        var seen = new HashSet<String>();
+        var reason = Reject.EMPTY;
+        for (var row : data.get("items")) {
+            try {
+                var item = resolve(input, row);
+                if (seen.add(item.point())) items.add(item);
+            } catch (Rejected ex) {
+                reason = ex.reason;
+            }
         }
-        var expected = input.basis();
-        String verdict = expected.verdict();
-        if (!verdict.equals(data.get("verdict").textValue())) throw new Rejected(Reject.VERDICT);
-        var ids = new ArrayList<String>();
-        for (var id : data.get("evidence")) {
-            if (!id.isTextual()) throw new Rejected(Reject.FORMAT);
-            ids.add(id.textValue());
-        }
-        if (ids.size() != expected.ids().size() || !ids.containsAll(expected.ids())) throw new Rejected(Reject.CITATION);
-        var guide = ReviewLibrary.lookup(input.skill());
-        if (!guide.id().equals(data.get("guide").textValue())) throw new Rejected(Reject.GUIDE);
-        var angle = guide.angles().stream().filter(a -> a.focus().equals(data.get("focus").textValue()))
-                .findFirst().orElseThrow(() -> new Rejected(Reject.GUIDE));
-        String start = switch (verdict) {
-            case "practice" -> "你如何";
-            case "other", "team" -> "如果你有参与";
-            case "conflict" -> "核对原文时";
-            default -> "如果做练习";
-        };
-        String question = data.get("question").textValue();
-        if (!question.startsWith(start) || !QUESTION.matcher(question).matches()
-                || !question.contains(angle.focus()) || UNSAFE.matcher(question).find()) {
-            throw new Rejected(Reject.QUESTION);
-        }
-        return new Advice(verdict, expected.ids(), guide.id(), guide.title(), angle.focus(), angle.exercise(),
-                question, "", "");
+        // A defective item cannot escape through another item's tip or refs. Show the omitted count.
+        if (items.isEmpty()) throw new Rejected(reason);
+        return new Advice(List.copyOf(items), data.get("items").size() - items.size());
     }
 
-    private Advice exercise(ReviewInput input, JsonNode data) {
-        var basis = input.basis();
-        if (basis.verdict().equals("conflict")) throw new Rejected(Reject.VERDICT);
-        boolean scenario = scenario();
-        if (!data.isObject() || data.size() != (scenario ? 4 : 2) || !data.path("question").isTextual()
-                || !data.path("focus").isTextual()) throw new Rejected(Reject.FORMAT);
-        var card = ReviewLibrary.lookup(input.skill());
-        var angle = card.angles().stream().filter(a -> a.focus().equals(data.get("focus").textValue()))
-                .findFirst().orElseThrow(() -> new Rejected(Reject.GUIDE));
-        String question = data.get("question").textValue().strip().replace('?', '？').replace(',', '，');
-        String scene = scenario ? sentence(input, data.path("scene"), Reject.SCENE) : "";
-        String check = scenario ? sentence(input, data.path("check"), Reject.CHECK) : "";
-        String all = scene + question + check;
-        if (!EXERCISE.matcher(grammar(input, question)).matches()) throw new Rejected(Reject.QUESTION);
-        if (UNSAFE.matcher(all).find()) throw new Rejected(Reject.UNSAFE);
-        if (ASSUMPTION.matcher(all).find()) throw new Rejected(Reject.ASSUMPTION);
-        if (!all.contains(angle.focus())) throw new Rejected(Reject.OFF_TOPIC);
-        if (scenario && (scene.equals(check) || check.contains("符合预期"))) throw new Rejected(Reject.CHECK);
-        if (version == Version.v5 && !check.startsWith("记录")) throw new Rejected(Reject.CHECK);
-        return new Advice(basis.verdict(), basis.ids(), card.id(), card.title(), angle.focus(),
-                angle.exercise(), question, scene, check);
+    private Item resolve(ReviewInput input, JsonNode row) {
+        if (!row.isObject() || row.size() != 6 || !row.path("point").isTextual()
+                || !row.path("anchor").isTextual() || !row.path("action").isTextual() || !row.path("status").isTextual()
+                || !row.path("refs").isArray()) throw new Rejected(Reject.FORMAT);
+        var target = at(input.posting, row.path("job"));
+        String point = row.get("point").textValue().strip();
+        String status = row.get("status").textValue();
+        if (point.isBlank() || point.length() > 48) throw new Rejected(Reject.CITATION);
+        if (version == Version.analysis4 && !input.tags.isEmpty()
+                && (!input.tags.contains(point) || !ReviewInput.tagsIn(target).contains(point))) {
+            throw new Rejected(Reject.CITATION);
+        }
+        if (!target.text().contains(point)) {
+            // Restore ONLY width variants of the same space. Indexes are unchanged. Never use fuzzy
+            // matching for a different digit, qualifier, technology, or choice of alternatives.
+            String line = target.text().replace('　', ' ');
+            String requested = point.replace('　', ' ');
+            int start = line.indexOf(requested);
+            if (start < 0 || start != line.lastIndexOf(requested)) throw new Rejected(Reject.CITATION);
+            point = target.text().substring(start, start + point.length());
+        }
+        if (!STATUS.contains(status) || row.get("refs").size() > 4
+                || row.get("refs").isEmpty() != status.equals("missing")) throw new Rejected(Reject.FORMAT);
+
+        var refs = new ArrayList<ReviewInput.Part>();
+        for (var id : row.get("refs")) {
+            var part = at(input.resume, id);
+            if (refs.contains(part)) throw new Rejected(Reject.CITATION);
+            refs.add(part);
+        }
+        refs.sort(java.util.Comparator.comparingInt(p -> p.span().number()));
+        return ReviewChecks.check(input, target, point, status, refs, row.get("action").textValue(),
+                row.get("anchor").textValue().strip());
     }
 
-    private String grammar(ReviewInput input, String value) {
-        // Only an exact, canonical skill can introduce non-Chinese characters to a practice sentence.
-        if (version != Version.v5) return value;
-        return value.replaceAll("(?<![a-zA-Z0-9])" + Pattern.quote(input.skill()) + "(?![a-zA-Z0-9])", "目标技能");
-    }
-
-    private String sentence(ReviewInput input, JsonNode text, Reject failure) {
-        if (!text.isTextual()) throw new Rejected(Reject.FORMAT);
-        String value = text.textValue().strip().replace(',', '，');
-        if (version == Version.v5) value = value.replace("；", "，").replace("。", "，").replaceFirst("，$", "");
-        if (!value.endsWith("。")) value += "。";
-        if (!SENTENCE.matcher(grammar(input, value)).matches()) throw new Rejected(failure);
-        if (value.length() > 90) throw new Rejected(failure);
-        return value;
+    private static ReviewInput.Part at(List<ReviewInput.Part> parts, JsonNode id) {
+        if (!id.isIntegralNumber() || !id.canConvertToInt() || id.intValue() < 1 || id.intValue() > parts.size())
+            throw new Rejected(Reject.CITATION);
+        return parts.get(id.intValue() - 1);
     }
 }

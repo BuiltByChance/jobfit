@@ -101,12 +101,11 @@ onBeforeUnmount(cancelRead)
       {{ job.trim() ? '仅分析这段岗位原文。' : '留空使用当前岗位的技能标签。' }}
     </p>
     <p class="materials-safety">
-      <ShieldCheck
-        :size="16"
-      />原文件和粘贴内容只在当前页面处理。请检查个人信息，关闭对话框后清除本次材料。
+      <ShieldCheck :size="16" />文件只在本机读取。此处只做本地对照，使用 AI
+      时会先让你检查并确认发送的文本。
     </p>
     <p v-if="hasChecklist" class="hint">
-      更换材料会清空本次修改清单和自测题，原简历和匹配分数保持不变。
+      更换材料会清空本次清单、AI 结果和本地草稿，请先复制要保留的内容。
     </p>
     <footer class="row wrap">
       <button class="outline" type="button" @click="emit('cancel')">返回</button>
