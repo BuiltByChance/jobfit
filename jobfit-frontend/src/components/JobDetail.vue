@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import {
   Bookmark,
   ArrowUpRight,
@@ -12,6 +12,8 @@ import {
   ArrowLeft,
   Clock3,
   Search,
+  ListChecks,
+  ChevronRight,
 } from 'lucide-vue-next'
 import type { Result, Resume } from '../types'
 import { salary, months } from '../api'
@@ -30,6 +32,11 @@ const emit = defineEmits<{ save: []; back: [] }>()
 const job = computed(() => props.item.job)
 const source = computed(() => (job.value.sourceUrl ? originalLink(job.value.sourceUrl) : undefined))
 const comparing = ref(false)
+const reviewing = ref(false)
+const EvidenceReview = defineAsyncComponent(() => import('./EvidenceReview.vue'))
+watch([job, () => props.resume, authRevision, user, () => options.value?.board?.batch], () => {
+  reviewing.value = false
+})
 const alternatives = computed(() => {
   if (!user.value || !options.value || !resumes.value.length) return []
   return [...resumes.value, options.value.sample].filter((r) => r.id !== props.resume.id)
@@ -155,6 +162,11 @@ const past = computed(() => {
       @rules="dialog = 'rules'"
       @compare="comparing = true"
     />
+    <button v-if="!job.sample" class="review-entry" aria-haspopup="dialog" @click="reviewing = true">
+      <ListChecks :size="19" /><strong>差距分析与修改建议</strong> <span>逐项核对简历</span
+      ><ChevronRight :size="17" />
+    </button>
+    <EvidenceReview v-if="reviewing" :job="job" :resume="resume" @close="reviewing = false" />
     <ResumeComparison
       v-if="comparing && alternatives.length"
       :job="job"
