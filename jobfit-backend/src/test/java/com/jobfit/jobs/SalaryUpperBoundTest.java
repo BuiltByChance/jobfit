@@ -11,7 +11,7 @@ class SalaryUpperBoundTest {
     private JobSearch search(String unit, Integer maximum) {
         // Neither a lower bound nor salary ordering should trigger the unit check.
         return new JobSearch(null, null, null, null, null, unit, null, maximum,
-                null, null, "match", null, null);
+                null, null, "match", null, null, null);
     }
 
     @ParameterizedTest

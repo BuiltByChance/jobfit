@@ -16,7 +16,8 @@ record JobSearch(
         @Max(value = 200000, message = "最高薪资不能超过 {value} 元") Integer maxSalary,
         @Min(0) Long resumeId, Boolean saved,
         @Pattern(regexp = "match|newest|salary|relevance|bm25f", message = "请选择有效的排序方式") String sort,
-        @Min(1) @Max(1000000) Integer page, @Min(1) @Max(50) Integer size) {
+        @Min(1) @Max(1000000) Integer page, @Min(1) @Max(50) Integer size,
+        Boolean tagged) {
 
     private static final Set<String> PRICED = Set.of("MONTH", "DAY");
 
@@ -51,7 +52,8 @@ record JobSearch(
         String pay = effectiveUnit();
         if (pay != null && !"UNKNOWN".equals(pay)) return job -> false;
         String location = city == null ? "" : city.strip();
-        return job -> (type == null || type.isBlank() || type.equals(job.jobType()))
+        return job -> (tagged == null || tagged == !job.skills().isEmpty())
+                && (type == null || type.isBlank() || type.equals(job.jobType()))
                 && (category == null || category.isBlank() || category.strip().equals(job.category()))
                 && (location.isEmpty() || java.util.Arrays.asList(job.city().split("、")).contains(location));
     }

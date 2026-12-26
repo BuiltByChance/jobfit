@@ -20,6 +20,11 @@ class ApplicationController {
         return service.list(principal);
     }
 
+    @GetMapping("/statuses")
+    List<ApplicationService.Status> statuses(Principal principal) {
+        return service.statuses(principal);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApplicationRow.View add(@Valid @RequestBody ApplicationInput.Create form, Principal principal) {

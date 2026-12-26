@@ -65,6 +65,11 @@ class JobBoardTest extends ApiTest {
                 .andExpect(jsonPath("$.items[0].job.sourceUrl").value(URL));
         mvc.perform(get("/api/jobs").param("source", "sample")).andExpect(jsonPath("$.total").value(24));
         mvc.perform(get("/api/jobs").param("source", "all")).andExpect(jsonPath("$.total").value(27));
+        mvc.perform(get("/api/jobs").param("source","board").param("tagged","false"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].job.id").value(NONE));
+        mvc.perform(get("/api/jobs").param("source","board").param("tagged","true"))
+                .andExpect(jsonPath("$.total").value(2));
         mvc.perform(get("/api/jobs").param("unit","MONTH")).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get("/api/jobs").param("city","广")).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get("/api/jobs").param("sort","newest").param("size","1").param("page","2"))
@@ -111,6 +116,14 @@ class JobBoardTest extends ApiTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.sourceUrl").value(URL))
                 .andExpect(jsonPath("$.postingId").value(JAVA)).andExpect(jsonPath("$.company").value("示例甲"));
         var listing = Map.of("title","其他","company","其他","city","广州","jobType","实习","sourceUrl",URL);
+        mvc.perform(get("/api/applications/statuses")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/applications/statuses").session(alice))
+                .andExpect(jsonPath("$[0].stage").value("PLANNED"))
+                .andExpect(jsonPath("$[0].postingId").value(JAVA))
+                .andExpect(jsonPath("$[0].sourceUrl").value(URL))
+                .andExpect(jsonPath("$[0].note").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[0].resumeTitle").doesNotHaveJsonPath());
+        mvc.perform(get("/api/applications/statuses").session(bob)).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post("/api/applications").session(alice).with(csrf()).contentType(APPLICATION_JSON)
                         .content(json.writeValueAsBytes(Map.of("listing",listing,"progress",progress))))
                 .andExpect(status().isConflict());

@@ -35,6 +35,14 @@ class ApplicationService {
                 .stream().map(ApplicationRow::view).toList();
     }
 
+    record Status(Long postingId, String sourceUrl, String stage) {}
+
+    /** Listing badges need only the two possible lookup keys and the current stage. */
+    List<Status> statuses(Principal principal) {
+        return mapper.selectList(owned(accounts.current(principal).id()).select("posting_id", "source_url", "stage"))
+                .stream().map(row -> new Status(row.postingId, row.sourceUrl, row.stage)).toList();
+    }
+
     @Transactional
     ApplicationRow.View add(Principal principal, ApplicationInput.Create form) {
         if ((form.postingId() == null) == (form.listing() == null)) {

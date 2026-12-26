@@ -19,7 +19,7 @@ class SalaryUnitTest {
 
     private void check(Integer min, Integer max, String sort, String unit, String expected) {
         var filter = new JobSearch(null, null, null, null, null, unit, min, max,
-                null, null, sort, null, null);
+                null, null, sort, null, null, null);
         String actual;
         try {
             actual = filter.effectiveUnit();
