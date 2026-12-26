@@ -25,6 +25,8 @@ spring.datasource.password=<开发库密码>
 
 先请求 `GET /api/session`，保留会话 Cookie。写入时以 `X-CSRF-TOKEN` 请求头发送返回的 `csrfToken`。注册使用 `POST /api/auth/register` 和 JSON 字段 `username`、`displayName`、`password`。登录使用 `POST /api/auth/login` 和表单字段 `username`、`password`。退出使用 `POST /api/auth/logout`。登录或退出后重新获取会话。部署时使用同源代理、HTTPS 和 `JOBFIT_SECURE_COOKIE=true`。
 
+会话响应的 `persistent` 表示服务连接了 MySQL 或文件型 H2。浏览器据此提示重启后是否能找回账号和练习记录。会话本身保存在应用内存中，重启应用后需重新登录。自动切换岗位批次不需要重启应用。
+
 ## 简历与岗位接口
 
 | 路径 | 方法 | 用途 |
@@ -73,6 +75,8 @@ Spring 先筛选候选 ID。Python [倒排索引](../jobfit-retrieval/jobfit_ir/
 更换展示顺序时保留 `retrieval=bm25f`，例如 `sort=match`。先按指定顺序排完所有命中结果再分页。Java 计算简历匹配度，内部服务仅接收站内岗位字段、查询、候选 ID 及分页参数，按匹配度排序时收到的是 ID 顺序。简历、收藏和会话均留在应用层。
 
 数据库来源每个索引最多 2,000 条。精简快照最多 50,000 条，Java 和 Python 只读加载同一文件，按摘要复用索引，查询时只传摘要、查询、候选 ID 和分页排序参数。请求体限制为 4 MiB。摘要不符或排序服务不可用时可改用关键词全匹配。已挂载快照时，BM25F 需要选定一个来源。`source=board` 可用 `tagged=true` 或 `tagged=false` 区分是否识别出技能，省略则返回两类。[精简文件导出和挂载](../deploy/staging/)
+
+使用 `JOBFIT_BOARD_DIR` 启用[在线换批](../deploy/staging/README.md#自动更新测试站)。该配置与 `JOBFIT_BOARD_FILE` 互斥。`GET /api/jobs/options` 返回 `board.batch`、`board.latest` 和 `boardUpdate`。最后一项仅包含检查状态、上次成功时间和下次计划时间，不公开文件路径、下载地址或内部错误信息。精简岗位搜索结果带有 `boardBatch`，取自本次查询使用的快照。客户端发现批次与页面上的数量和筛选项不一致时重新读取选项。
 
 **关键词全匹配**　省略 `retrieval` 或指定 `retrieval=keyword`，搭配常规排序参数即可使用。
 

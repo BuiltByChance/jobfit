@@ -7,10 +7,71 @@
 | `/staging/` 页面、静态文件和 API | Nginx 保留前缀，转发到 `127.0.0.1:18095` 的 Spring Boot 应用 |
 | 站内 BM25F 计算 | 应用通过 Compose 内部网络调用 `ranker:8767`。浏览器只请求站内 API |
 | 测试账号、简历、收藏、投递 | 持久版使用独立 MySQL 8.4 和外部数据卷。临时检查可用 H2 内存库 |
-| 岗位来源 | 应用和排序服务只读挂载同一份精简快照。V7 从普通岗位表中移除旧示例 |
+| 岗位来源 | 应用和排序服务只读加载同一份精简快照。后台检查新发布，校验通过后在线切换 |
 | 根路径下的演示站 | 保持原来的应用和 MySQL，不连接测试网络 |
 
 请使用虚构资料和单独的练习密码。测试站使用 `JOBFIT_STAGING_SESSION`，作用域为 `/staging`，设置了 `Secure`、`HttpOnly` 和 `SameSite=Lax`。代理只向测试应用转发该 Cookie，测试版不读写根站保留的简历编号。两个路径仍在同一个浏览器源下。需要运行不受信任的代码时，应另用独立的域名和环境。
+
+## 自动更新测试站
+
+运行四个容器。`app` 保存会话并提供前端和接口，`db` 持久保存用户记录，`ranker` 提供 BM25F，`refresh` 从 [Job Radar](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) 获取公开发布文件。测试站数据库不接入课程站。更新服务没有数据库连接、Docker 控制权限或对外端口，也不接收用户的简历和搜索词。
+
+每天按北京时间 **13:30 和 21:30** 检查。首次启动和错过检查时间时立即补查。相同清单会跳过两个大文件。下载中断时，可在 GitHub 的文件地址和资产 API 之间切换并续传。失败后按 30、90、180 分钟间隔重试，遇到下个固定时间则提前检查。需要复核的批次等下个固定时间再检查。
+
+### 首次启用
+
+1. 按下方「固定岗位文件与临时检查」准备已核验的精简文件。记录文件摘要、对应来源清单名和该清单的发布时间（含时区）。核对旧内存版是否有需要迁移的记录。下面命令在 Linux 上从新版本的源码根目录运行，需 Docker Compose、Python 3.11+ 和私有部署目录的管理权限。
+2. 只在首次部署时执行初始化。将占位符替换为已确认的值。`seed` 遇到已有目录会停止。现有数据库和精简库升级时直接复用，不重复初始化。
+
+```sh
+set -eu
+base=/opt/jobfit-staging
+digest='<精简文件 SHA-256>'
+manifest='<来源 manifest-...json 文件名>'
+published='<清单的 ISO 8601 发布时间>'
+export JOBFIT_STAGE_SECRETS="$base/secrets"
+export JOBFIT_STAGE_CATALOG="$base/catalog"
+python3 -B deploy/staging/init_db.py --secrets "$JOBFIT_STAGE_SECRETS"
+(
+  cd jobfit-retrieval
+  python3 -B -m jobfit_ir.refresh --root "$JOBFIT_STAGE_CATALOG" seed \
+    --source "$base/data/$digest.board.jsonl" --sha256 "$digest" \
+    --manifest "$manifest" --published "$published"
+)
+chown 10001:10001 "$JOBFIT_STAGE_CATALOG/files" "$JOBFIT_STAGE_CATALOG/state" \
+  "$JOBFIT_STAGE_CATALOG/files/$digest.board.jsonl" "$JOBFIT_STAGE_CATALOG/files/$digest.release.json" \
+  "$JOBFIT_STAGE_CATALOG/state/active"
+```
+
+### 启动、检查与升级
+
+以后始终使用同一项目名、外部卷和两条目录路径。下面的 `stage` 函数也适用于后续升级。自动版使用 `catalog.yaml`，固定文件版使用 `board.yaml`，不能同时启用。
+
+```sh
+export JOBFIT_STAGE_SECRETS=/opt/jobfit-staging/secrets
+export JOBFIT_STAGE_CATALOG=/opt/jobfit-staging/catalog
+stage() {
+  docker compose -p jobfit-staging -f deploy/staging/compose.yaml \
+    -f deploy/staging/mysql.yaml -f deploy/staging/catalog.yaml -f deploy/staging/refresh.yaml "$@"
+}
+stage config --quiet
+stage build
+stage up -d --no-build --wait --wait-timeout 200
+stage ps
+stage exec -T refresh python -B -m jobfit_ir.refresh status
+python3 -B deploy/staging/verify.py https://119.29.135.147 --persistent --auto
+```
+
+将验证命令中的地址换成对应站点。`checking` 期间可先查看 `stage logs --tail 12 refresh`。`unchanged` 或 `activated` 表示检查成功，`lastSuccess` 和 `nextCheck` 记录检查时间，`latest` 才是岗位最近观察日。`failed` 会重试，`blocked` 需查看 `reason`。`large-removal` 表示新批次中缺少超过四分之一的原链接，即使总量增长也暂停发布。`coverage` 表示技能识别量过低或某类岗位全部消失。`stale` 表示数据已过旧或日期异常。服务失败时原批次继续提供检索。
+
+要手动触发同样的检查，运行 `stage exec -T refresh python -B -m jobfit_ir.refresh once`。用 `audit` 替代 `once` 会强制下载和复算，只输出校验结果，保留在线批次。两者与定时检查共用文件锁。更新进程中断时锁随进程释放。
+
+### 数据流与恢复
+
+1. 工作容器在限额内存盘中核对清单、文件大小和 SHA-256，筛选近 7 天仍有记录的技术类校招、实习，排除关闭、缺席、已过期、正文不足和重复项。用前端共享词表提取技能，只把精简记录、摘要与计数写入持久目录。下载文件、原始正文和临时 SQLite 库在此轮处理结束后移除。不要把该目录放入仓库或静态目录。
+2. 新文件按摘要命名。更新服务写入 `files/candidate`，只读挂载 `state`。应用每 15 秒检查一次，验证文件摘要、日期、技能、历史链接保留率，再让排序服务预建索引并试搜 Java。仅当试搜成功、候选与旧版本都没变时，应用原子替换 `state/active`。首个摘要指向当前版本，第二个用于回退。排序服务同时支持切换前已发出的请求。
+3. 新批次不重启应用。链接相同的岗位沿用原编号。下架时保留原用户的历史收藏和投递快照。清理缓存时保留当前、前一版、待处理版本和最近三个导出。账号、简历、收藏和投递记录保存在外部 MySQL 卷，应用重启后需重新登录。
+4. 若发布后确认新批次有问题，先 `stage stop refresh`。核验 `state/active` 中第二个摘要对应的精简文件、元数据和 SHA-256。在没有正在写入的候选时停止 `app` 和 `ranker`，备份指针，交换两个摘要后通过同目录重命名原子替换指针，保持文件属主为 10001。只启动 `ranker` 与 `app`，复查批次和搜索结果。核清问题后再启用更新服务。整个过程不用重建数据库。
 
 ## 固定岗位文件与临时检查
 
