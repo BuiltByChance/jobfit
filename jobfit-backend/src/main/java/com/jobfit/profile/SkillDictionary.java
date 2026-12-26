@@ -48,6 +48,10 @@ public final class SkillDictionary {
             term("数据清洗"), term("数据结构"), term("推荐系统"), term("算法"));
 
     private static final Pattern SPACES = Pattern.compile("(?U)\\s+");
+    private static final Pattern JAVA_VERSION = Pattern.compile("java[1-9][0-9]?\\+?");
+    private static final Pattern PYTHON_VERSION = Pattern.compile("python[23](?:\\.[0-9]{1,2}){0,2}\\+?");
+    private static final Pattern VUE_VERSION = Pattern.compile("vue[23](?:\\.[0-9]{1,2}){0,2}\\+?");
+    private static final Pattern CPP_VERSION = Pattern.compile("c\\+\\+(?:98|03|11|14|17|20|23|26)\\+?");
     private static final Map<String, String> KEYS = initialize();
 
     private static Entry term(String label, String... aliases) {
@@ -80,6 +84,10 @@ public final class SkillDictionary {
 
     public static String key(String text) {
         String normalized = normalize(text);
+        if (JAVA_VERSION.matcher(normalized).matches()) return "java";
+        if (PYTHON_VERSION.matcher(normalized).matches()) return "python";
+        if (VUE_VERSION.matcher(normalized).matches()) return "vue";
+        if (CPP_VERSION.matcher(normalized).matches()) return "c++";
         return KEYS.getOrDefault(normalized, normalized);
     }
 }

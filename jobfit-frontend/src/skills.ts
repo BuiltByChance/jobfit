@@ -12,6 +12,32 @@ function escapeWord(s: string) {
   return s.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&').replace(/\s+/g, '\\s+')
 }
 
+// Accept attached versions only for these skills. Keep digits in names such as HTML5.
+const versions = new Map([
+  ['java', /java[1-9][0-9]?\+?/u],
+  ['python', /python[23](?:\.[0-9]{1,2}){0,2}\+?/u],
+  ['vue', /vue[23](?:\.[0-9]{1,2}){0,2}\+?/u],
+  ['c++', /c\+\+(?:98|03|11|14|17|20|23|26)\+?/u],
+])
+
+// Mask only the ambiguous expression. Keep UTF-16 offsets for the original quotes.
+const nonSkills = [
+  /(?<![a-z0-9_.])go(?:\s*-\s*to\s*-\s*market|\s*\/\s*no\s*-\s*go|\s*-\s*back\s*-\s*n|\s*-\s*live)(?![a-z0-9_])/giu,
+  /(?<![a-z0-9_.])c(?=\s*(?:端|照|证|档|口|形臂|(?:类\s*)?(?:驾照|驾驶证)|类\s*(?:论文|期刊|会议|缺陷)))/giu,
+  /(?<![a-z0-9_])(?:objective|object|obj|objetive)(?:\s*-\s*|\s+)c(?:\+\+)?(?![a-z0-9_+#])/giu,
+  // Interfaces, standards and ratings. Keep language references such as C-Model and MISRA-C.
+  /(?:(?<![a-z0-9_])(?:type|usb)(?:\s*-\s*|\s+)|°\s*)c(?![a-z0-9_+#])/giu,
+  /(?<![a-z0-9_])(?:ccf|asil|dvb|biss|pore|ttp|sw|system)\s*-\s*c(?![a-z0-9_+#])/giu,
+  /(?<![a-z0-9_.])c\s*-\s*(?:level|ncap|iasi|icap|star|sam|eval|v2x|phy|mold|shell|os)(?![a-z0-9_])/giu,
+]
+
+function maskNonSkills(text: string) {
+  for (const pattern of nonSkills) {
+    text = text.replace(pattern, (hit) => '·'.repeat(hit.length))
+  }
+  return text
+}
+
 class Vocabulary {
   labels = new Map<string, string>()
   pattern?: RegExp
@@ -26,6 +52,9 @@ class Vocabulary {
     }
     // Longest first keeps Spring Boot together and separates C, C# and C++.
     const choices = [...names].sort((a, b) => b.length - a.length).map(escapeWord)
+    for (const [language, version] of versions) {
+      if (this.labels.has(language)) choices.unshift(version.source + '(?!\\.\\d)')
+    }
     if (choices.length) {
       const skill = `(?:${choices.join('|')})(?![a-z0-9_#]|\\.[a-z])`
       // Treat "+" as a separator only before another known skill. Look ahead
@@ -33,8 +62,16 @@ class Vocabulary {
       this.pattern = new RegExp(`(?<![a-z0-9_.])${skill}(?:(?!\\+)|(?=\\+\\s*${skill}))`, 'giu')
     }
   }
+  label(s: string) {
+    const name = canonical(s)
+    const exact = this.labels.get(name)
+    if (exact) return exact
+    for (const [language, version] of versions) {
+      if (version.exec(name)?.[0] === name) return this.labels.get(language)
+    }
+  }
   key(s: string) {
-    return canonical(this.labels.get(canonical(s)) ?? s)
+    return canonical(this.label(s) ?? s)
   }
 }
 
@@ -62,7 +99,7 @@ function* mentions(clause: string, dict: Vocabulary) {
   if (!dict.pattern) return
   for (const match of clause.matchAll(dict.pattern)) {
     const word = match[0]
-    const label = dict.labels.get(canonical(word))
+    const label = dict.label(word)
     if (!label || (ambiguous.has(word) && !/[\u3400-\u9fff]/u.test(clause))) continue
     if (word.toLowerCase() === 'c' && clause[match.index + word.length] === ':') continue
     yield { label, word, index: match.index }
@@ -89,7 +126,7 @@ export function compareJobSkills(
   for (const skill of skills) {
     const key = canonical(skill)
     if (!key) continue
-    const label = dict.labels.get(key)
+    const label = dict.label(key)
     if (label) known.add(label)
     else if (!unknown.has(key)) unknown.set(key, skill.trim())
   }
@@ -110,7 +147,7 @@ export function compareJobSkills(
           ' '.repeat(s.length),
         )
       const quoted = new Set<string>()
-      for (const { label, word, index } of mentions(searchable, dict)) {
+      for (const { label, word, index } of mentions(maskNonSkills(searchable), dict)) {
         // A repeated name or alias in one clause counts once. Keep other clauses and fields.
         if (quoted.has(label)) continue
         quoted.add(label)
@@ -163,9 +200,10 @@ export function suggestSkills(text: string, known: string[], terms?: readonly Sk
       const clause = part.trim()
       if (!clause) continue
       if (affirmative.test(clause)) skip = false
-      if (uncertain.test(clause)) skip = true
+      const searchable = maskNonSkills(clause)
+      if (uncertain.test(searchable)) skip = true
       if (skip) continue
-      for (const { label, word, index } of mentions(clause, dict)) {
+      for (const { label, word, index } of mentions(searchable, dict)) {
         const key = canonical(label)
         if (seen.has(key)) continue
         seen.add(key)

@@ -28,4 +28,20 @@ class SkillDictionaryTest {
         assertNotEquals(Qualifications.key("Java"), Qualifications.key("JavaScript"));
         assertNotEquals(Qualifications.key("Spring"), Qualifications.key("Spring Boot"));
     }
+
+    @Test void languageVersionsDeduplicateWithoutChangingTheEnteredTag() {
+        assertEquals(List.of("Java8+", "Python3", "JavaScript"),
+                Qualifications.normalizeSkills(List.of("Java8+", "Java", "JAVA17",
+                        "Python3", "Python3.12", "Ｐｙｔｈｏｎ", "JavaScript")));
+        assertEquals("python", Qualifications.key("Python 3.12.1"));
+        assertEquals("java", Qualifications.key("Ｊａｖａ８＋"));
+        assertEquals("c++", Qualifications.key("Ｃ＋＋１７"));
+        assertEquals("vue", Qualifications.key("Vue2.0"));
+        assertNotEquals("c++", Qualifications.key("C++123"));
+        assertNotEquals("vue", Qualifications.key("Vue20"));
+        for (String other : List.of("Python3D", "Python300", "Java8++", "JavaScript", "Java8.foo")) {
+            assertNotEquals("python", Qualifications.key(other));
+            assertNotEquals("java", Qualifications.key(other));
+        }
+    }
 }
