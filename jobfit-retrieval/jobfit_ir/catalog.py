@@ -10,12 +10,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .batches import Catalog, Plan, today
+from .batches import Catalog, FIELD_NAMES, Plan, today
 from .radar import DEFAULT_HOME, download, latest
 
-NAMES = {"title": "标题", "kind": "类型", "company": "公司", "cities": "城市",
-         "duties": "职责", "requirements": "要求", "skills": "技能", "family": "职类",
-         "degree": "学历", "url": "链接", "deadline": "截止日"}
 KINDS = {"added": "新增", "updated": "内容变化", "removed": "退出"}
 ERRORS = (OSError, sqlite3.Error, ValueError, KeyError, TypeError, lzma.LZMAError)
 
@@ -65,7 +62,7 @@ def display(store: Catalog, plan: Plan, kind="", limit=5, *, rollback=False):
           f"仅观察时间变化 {info['observed']:,} · 未变 {info['same']:,} · 退出 {info['removed']:,}")
     if info["fields"]:
         print("变更字段（可重复）", "、".join(
-            f"{NAMES[k]} {v:,}" for k, v in sorted(info["fields"].items())))
+            f"{FIELD_NAMES[k]} {v:,}" for k, v in sorted(info["fields"].items())))
     if info["reasons"]:
         print("退出原因", "、".join(f"{k} {v:,}" for k, v in info["reasons"].items()))
         print("退出本批不一定代表招聘结束，请核对来源原文。")
@@ -76,7 +73,7 @@ def display(store: Catalog, plan: Plan, kind="", limit=5, *, rollback=False):
         for item in rows[:limit]:
             job = item.job
             print(KINDS[kind], clean(job.company), clean(job.title), clean(job.id),
-                  item.reason or "、".join(NAMES[k] for k in item.fields))
+                  item.reason or "、".join(FIELD_NAMES[k] for k in item.fields))
     if plan.target == plan.previous:
         print("该批次已启用。")
     elif rollback:

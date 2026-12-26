@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS activation (
 OBSERVATIONS = {"seen", "text_seen"}
 TRACKED = tuple(name for name in Job.__slots__ if name not in OBSERVATIONS | {"id"})
 ABSENT = "本批技术校招和实习中未见此 ID"
+FIELD_NAMES = {"title": "标题", "kind": "类型", "company": "公司", "cities": "城市",
+               "duties": "职责", "requirements": "要求", "skills": "技能", "family": "职类",
+               "degree": "学历", "url": "链接", "deadline": "截止日"}
 
 
 def now() -> str:

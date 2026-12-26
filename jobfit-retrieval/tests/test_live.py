@@ -128,6 +128,39 @@ class LiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LabServer(REPLAY_INDEX, self.store, True)
 
+    def test_changes_are_pinned_local_and_never_include_full_bodies(self):
+        old = self.call("/meta")[1]["catalog"]
+        self.assertFalse(old["canInspect"])
+        jobs = {"A": {"title": "Java 测试岗", "apply_end": "2020-03-01"},
+                "B": {"cities": '["深圳"]'}, "C": {"miss_count": 1},
+                **{str(n): {} for n in range(8)}}
+        target = self.store.stage(fixture(self.root, 3, jobs), DAY)
+        self.store.activate(target, 1, allow_large_removal=True)
+        meta = self.call("/meta")[1]["catalog"]
+        self.assertTrue(meta["canInspect"])
+        query = {"snapshot": meta["token"], "state": "added"}
+        code, page = self.call("/changes", query)
+        self.assertEqual((code, page["total"], len(page["items"])), (200, 8, 5))
+        self.assertEqual(len(self.call("/changes", {**query, "page": 2})[1]["items"]), 3)
+        self.assertEqual(self.call("/changes", {**query, "page": 3})[0], 400)
+        self.assertEqual(self.call("/changes", query, origin="https://example.org")[0], 403)
+        self.assertEqual(self.call("/changes", {**query, "snapshot": old["token"]})[0], 409)
+        self.assertEqual(self.call("/changes", {"state": "removed"})[0], 409)
+        updates = {**query, "state": "updated", "query": "虚构 ｊＡva"}
+        result = self.call("/changes", updates)[1]
+        self.assertEqual(result["total"], 1)
+        self.assertIn("截止日 2020-02-29 → 2020-03-01", result["items"][0]["changes"])
+        self.assertNotIn("requirements", str(result))
+        self.assertNotIn("duties", str(result))
+        self.assertEqual(self.call("/changes", {**updates, "query": "开发工程师A"})[1]["total"], 1)
+        self.assertEqual(self.call("/changes", {**updates, "query": "深圳"})[1]["total"], 1)
+        self.assertEqual(self.call("/changes", {**updates, "query": "北京"})[1]["total"], 0)
+        history = {**query, "state": "removed", "reason": "最近采集中缺席"}
+        self.assertEqual(self.call("/changes", history)[1]["items"][0]["id"], "C")
+        for bad in [{"state": "other"}, {"query": 1}, {"page": True}, {"query": "x" * 81},
+                    {"reason": "最近采集中缺席"}, {"file": "/tmp/job"}]:
+            self.assertEqual(self.call("/changes", {**query, **bad})[0], 400)
+
     def test_startup_modes_are_explicit(self):
         with patch("jobfit_ir.__main__.Catalog", return_value=self.store), \
                 patch("jobfit_ir.__main__.serve") as serve, \

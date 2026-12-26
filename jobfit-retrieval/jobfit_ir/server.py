@@ -26,6 +26,7 @@ REPLAY_ORIGIN = f"http://127.0.0.1:{REPLAY_WEB}"
 PAGE_SIZE = 8
 MAX_REQUEST = 8192
 SEARCH_ROUTES = ("/search", "/compare", "/openings")
+CHANGE_ROUTE = "/changes"
 
 
 def metadata(index: Index, sample: bool) -> dict:
@@ -115,9 +116,15 @@ class LabServer(ThreadingHTTPServer):
         if not self.live:
             return respond(self.fixed[0], params, route=route)
         view, day = self.live.current, today()
-        if isinstance(params, dict) and "snapshot" in params:
-            if params.pop("snapshot") != view.token(day):
-                return None
+        if isinstance(params, dict):
+            if route == CHANGE_ROUTE or "snapshot" in params:
+                if params.get("snapshot") != view.token(day):
+                    return None
+                params = {key: val for key, val in params.items() if key != "snapshot"}
+            if route == CHANGE_ROUTE:
+                if not view.changes:
+                    raise ValueError("此批次没有可对照的历史明细")
+                return view.changes.page(params)
         return respond(view.index, params, route=route, not_before=day)
 
 
@@ -151,7 +158,10 @@ class LabHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
 
     def do_OPTIONS(self):
-        self.reply(204 if self.authorized() and self.path in ("/meta", *SEARCH_ROUTES) else 403)
+        self.reply(204 if self.authorized() and (self.path == "/meta" or self.is_query()) else 403)
+
+    def is_query(self):
+        return self.path in SEARCH_ROUTES or (self.server.live is not None and self.path == CHANGE_ROUTE)
 
     def do_GET(self):
         if not self.authorized():
@@ -170,7 +180,7 @@ class LabHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(size))
         if not self.authorized():
             return self.reply(403)
-        if self.path not in SEARCH_ROUTES:
+        if not self.is_query():
             return self.reply(404)
         if self.headers.get_content_type() != "application/json":
             return self.reply(415)
