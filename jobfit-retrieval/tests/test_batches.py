@@ -8,13 +8,14 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, redirect_stdout
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
 from jobfit_ir import catalog
 from jobfit_ir.batches import ABSENT, Catalog, today
+from jobfit_ir.radar import Release
 from jobfit_ir.search import Index
 
 
@@ -204,3 +205,77 @@ class BatchTests(unittest.TestCase):
         with patch("builtins.input", side_effect=["2", "1", ""]), redirect_stdout(io.StringIO()):
             catalog.manage(self.c)
         self.assertEqual(self.c.active(), (1, first))
+
+    def release(self):
+        return Release(self.base.name, datetime.fromisoformat("2020-02-29T11:00:00+08:00"))
+
+    def test_lightweight_check_never_downloads_or_writes(self):
+        def run():
+            out = io.StringIO()
+            args = ["catalog", "--home", str(self.c.home), "check", "--json"]
+            with (patch("sys.argv", args), patch.object(catalog, "today", return_value=DAY),
+                  patch.object(catalog, "latest", return_value=self.release()),
+                  patch.object(catalog, "download", side_effect=AssertionError), redirect_stdout(out)):
+                self.assertEqual(catalog.main(), 0)
+            self.assertNotIn("虚构技术中心", out.getvalue())
+            return json.loads(out.getvalue())
+
+        self.assertEqual(run()["state"], "empty")
+        self.assertFalse(self.c.home.exists())
+        key = self.c.stage(self.base, DAY)
+        self.assertEqual(run()["state"], "saved")
+        self.assertEqual(self.c.history(), [])
+        self.c.activate(key, 0)
+        before = self.c.path.read_bytes()
+        result = run()
+        self.assertEqual((result["state"], result["active"], result["saved"]), ("current", key, key))
+        self.assertEqual(self.c.path.read_bytes(), before)
+
+    def test_menu_reuses_only_an_exact_match_and_rechecks_integrity(self):
+        key = self.c.stage(self.base, DAY)
+        with (patch.object(catalog, "latest", return_value=self.release()),
+              patch.object(catalog, "today", return_value=DAY),
+              patch.object(catalog, "download", side_effect=AssertionError),
+              patch("builtins.input", side_effect=["4", "1", "YES", "1"]),
+              redirect_stdout(io.StringIO())):
+            catalog.manage(self.c)
+            self.assertEqual(self.c.active(), (0, None))
+            catalog.manage(self.c)
+            self.assertEqual(self.c.active(), (1, key))
+            catalog.manage(self.c)
+            self.assertEqual(self.c.active(), (1, key))
+            with self.c._open(write=True) as db:
+                db.execute("UPDATE batch SET documents = X'00' WHERE id = ?", (key,))
+            with self.assertRaisesRegex(ValueError, "损坏"):
+                catalog.build(self.c, None, DAY, 7, reuse=True)
+            self.assertEqual(len(self.c.history()), 1)
+
+    def test_menu_refilters_new_day_or_changed_window_and_distinguishes_source(self):
+        key = self.c.stage(self.base, DAY)
+        self.c.activate(key, 0)
+        for as_of, days in ((DAY + timedelta(days=1), 7), (DAY, 4)):
+            with (patch.object(catalog, "latest", return_value=self.release()),
+                  patch.object(catalog, "download", return_value=self.base) as download,
+                  redirect_stdout(io.StringIO()) as out):
+                plan = catalog.build(self.c, None, as_of, days, reuse=True)
+                download.assert_called_once()
+                self.assertNotEqual(plan.target, key)
+                self.assertIn("重新筛选", out.getvalue())
+        with redirect_stdout(io.StringIO()) as out:
+            other = Release(fixture(self.path, 2, {"x": {}}).name, self.release().published)
+            self.assertIsNone(catalog.check(self.c, other, DAY, 7, structured=True))
+            self.assertEqual(json.loads(out.getvalue())["state"], "different")
+        self.assertEqual(self.c.active(), (1, key))
+
+    def test_menu_examples_cannot_bypass_large_change_confirmation(self):
+        first, other = self.two()
+        with (patch("builtins.input", side_effect=["2", "1", "?", "YES"]),
+              redirect_stdout(io.StringIO()) as out):
+            catalog.manage(self.c)
+        for term in ("新名称", "开发工程师8", "已过截止日"):
+            self.assertIn(term, out.getvalue())
+        self.assertEqual(self.c.active(), (1, first))
+        with (patch("builtins.input", side_effect=["2", "1", "?", "REPLACE"]),
+              redirect_stdout(io.StringIO())):
+            catalog.manage(self.c)
+        self.assertEqual(self.c.active(), (2, other))
