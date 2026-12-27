@@ -78,6 +78,45 @@ it('没有标签时可补贴正文，未命中词表时不制造结论', async (
   expect(w.text()).toContain('原文中未识别到技能')
   expect(w.find('.review-actions').exists()).toBe(false)
 })
+it('本机核对把明确豁免单列，统计、导航和修改清单只含其余技能', async () => {
+  const w = setup()
+  await w.get('.review-target button').trigger('click')
+  await w.get('#review-resume').setValue('我用 Docker 部署应用。')
+  await w.get('#review-posting').setValue('熟悉 Java。无需 Docker 实战经验。')
+  await w.get('form').trigger('submit')
+  expect(w.get('.review-summary').text()).toContain('共 1 项，0 项有实践描述')
+  expect(w.get('.review-nav').text()).not.toContain('Docker')
+  expect(w.get('.review-exempt summary').text()).toContain('Docker')
+  expect(w.get('.review-exempt').text()).toContain('第 2 句')
+  expect(w.get('.review-exempt').text()).toContain('无需 Docker 实战经验')
+  await w.get('.review-actions .outline').trigger('click')
+  await w.get('.review-summary button').trigger('click')
+  const text = w.get<HTMLTextAreaElement>('.review-list textarea').element.value
+  expect(text).toContain('Java')
+  expect(text).not.toContain('Docker')
+  await w.get('.review-list .link').trigger('click')
+  await w.get('.review-target button').trigger('click')
+  await w.get('#review-posting').setValue('必须掌握 Docker。')
+  await w.get('form').trigger('submit')
+  expect(w.find('.review-exempt').exists()).toBe(false)
+  expect(w.get('.review-summary').text()).toContain('共 1 项，1 项有实践描述')
+  expect(w.get('.review-summary button').attributes('disabled')).toBeDefined()
+})
+it('只识别到明确豁免时仍能查原文并返回材料，不显示未识别或修改按钮', async () => {
+  const w = mount(EvidenceReview, {
+    props: {
+      manual: { resume: '学习 Docker。', posting: '不要求 Docker 实战经验。', source: 'description' },
+    },
+    global: { stubs: { teleport: true } },
+  })
+  expect(w.text()).not.toContain('未识别到技能')
+  expect(w.find('.review-actions').exists()).toBe(false)
+  expect(w.find('.review-summary').exists()).toBe(false)
+  expect(w.get<HTMLDetailsElement>('.review-exempt').element.open).toBe(true)
+  expect(w.get('.review-exempt').text()).toContain('不要求 Docker 实战经验')
+  await w.get('.review-target button').trigger('click')
+  expect(w.emitted('close')).toHaveLength(1)
+})
 it('异步读取取消后迟到的内容不能覆盖用户编辑', async () => {
   let complete!: (value: string) => void
   vi.spyOn(reader, 'readResume').mockImplementation(

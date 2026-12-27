@@ -133,7 +133,12 @@ export function fromDescription(input: string, terms: Terms): Need[] {
         next && /^(?:任选其一|(?:掌握)?(?:其中)?一(?:项|门|种)即可|有经验者优先)$/u.test(next[0].trim())
           ? sentence.slice(part.index, next.index + next[0].length)
           : part[0]
-      for (const need of grouped(clause, terms)) {
+      // A waiver can share a sentence with a requirement even without a comma.
+      const segments =
+        needKind(clause) === 'exempt'
+          ? clause.split(/(?=但是?|不过|然而|仍需|仍要|\b(?:but|however)\b)/iu)
+          : [clause]
+      for (const need of segments.flatMap((text) => grouped(text.trim(), terms))) {
         need.sentence = number + 1
         const key = [...need.skills].sort().join('|')
         const previous = distinct.get(key)
@@ -236,7 +241,7 @@ export function compareEvidence(needs: Need[], resume: CV, terms: Terms): Findin
     return { need, skill, tag, status, evidence: found }
   }
   return needs
-    .filter((n) => n.skills.length)
+    .filter((n) => n.skills.length && n.kind !== 'exempt')
     .map(
       (need) =>
         need.skills

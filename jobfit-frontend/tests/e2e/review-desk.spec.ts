@@ -316,6 +316,39 @@ test('摘要的第六项可在本机定位并修改，手机上操作不会再�
   expect(requests).toHaveLength(1)
 })
 
+test('访客核对原文时单列豁免，不纳入统计或待修改项', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', (req) => {
+    if (req.method() !== 'GET') writes.push(new URL(req.url()).pathname)
+  })
+  await page.goto('/#/review')
+  await page.locator('#analysis-cv').fill('我用 Docker 部署课程系统。')
+  const job = page.locator('#analysis-job')
+  await job.fill('必须熟悉 Java，掌握 Redis 优先。无需 Docker 和 Linux 实战经验。')
+  await button(page, '本地对照').click()
+  await expect(page.locator('.review-summary')).toContainText('共 2 项，0 项有实践描述')
+  await expect(page.locator('.review-nav button')).toHaveCount(2)
+  await expect(page.locator('.review-nav')).not.toContainText('Docker')
+  const waived = page.locator('.review-exempt')
+  await expect(waived.locator('summary')).toContainText('Docker、Linux')
+  await waived.locator('summary').press('Enter')
+  await expect(waived.locator('.review-quote')).toHaveCount(1)
+  await expect(waived.locator('.review-quote')).toBeVisible()
+  await expect(waived).toContainText('岗位第 2 句')
+  await page.setViewportSize({ width: 320, height: 780 })
+  await expect(waived).toContainText('无需 Docker 和 Linux 实战经验')
+  expect(await waived.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await button(page, '返回材料').click()
+  await job.fill('不要求 Docker 实战经验。')
+  await button(page, '本地对照').click()
+  await expect(waived.locator('.review-quote')).toBeVisible()
+  await expect(button(page, '加入修改清单')).toHaveCount(0)
+  await expect(page.locator('.review-summary')).toHaveCount(0)
+  await button(page, '返回材料').click()
+  await expect(job).toHaveValue('不要求 Docker 实战经验。')
+  expect(writes).toEqual([])
+})
+
 test('不选站内岗位也能从文件核对，登录前后都不自动发送材料', async ({ page }) => {
   const writes: string[] = []
   page.on('request', (req) => {

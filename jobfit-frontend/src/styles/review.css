@@ -211,6 +211,22 @@ dialog:has(.review .review-target) {
   color: var(--body);
   text-align: center;
 }
+.review-exempt {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.review-exempt summary {
+  color: var(--ink);
+  font-weight: 600;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.review-exempt .review-quote small {
+  font-size: 12px;
+}
 .review-note {
   color: var(--muted);
   font-size: 12px;

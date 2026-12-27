@@ -141,3 +141,18 @@ it('招聘方在同一句中明确不同优先级，不能把必需项降为加�
   expect(fromDescription('有 Redis 经验优先。必须能使用 Redis。', terms)).toHaveLength(1)
   expect(fromDescription('至少掌握 Java、Go、Python 中的一种', terms)).toHaveLength(1)
 })
+
+it('明确豁免保留出处，不作为技能缺口或实践证据，独立的要求仍然核对', () => {
+  const source = '不要求 Docker 实战经验。使用 Java，熟悉 Redis 优先。Python is not required.'
+  const needs = fromDescription(source, terms)
+  expect(needs.filter((n) => n.kind === 'exempt').map((n) => n.sentence)).toEqual([1, 3])
+  const cv = { skills: [], projectText: '我用 Docker 部署应用。' }
+  const visible = (text: string) =>
+    compareEvidence(fromDescription(text, terms), cv, terms).map((item) => item.skill)
+  expect(visible(source)).toEqual(['Java', 'Redis'])
+  expect(visible('无需 Docker 和 Redis。')).toEqual([])
+  expect(visible('Docker 证书不要求。必须会使用 Docker。')).toEqual(['Docker'])
+  expect(visible('不要求 Docker 经验但必须掌握 Java。')).toEqual(['Java'])
+  expect(visible('熟悉 Vue 但不要求 Docker。')).toEqual(['Vue'])
+  expect(visible('Docker is not required but Java is required.')).toEqual(['Java'])
+})

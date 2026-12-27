@@ -56,6 +56,10 @@ const terms = computed(() => options.value?.skillDictionary ?? [])
 const needs = computed(() =>
   pasting.value ? fromDescription(pasting.value, terms.value) : props.job ? fromJob(props.job) : [],
 )
+const exempt = computed(() => needs.value.filter((n) => n.kind === 'exempt'))
+const exemptQuotes = computed(() => [
+  ...new Map(exempt.value.map((n) => [n.sentence + ' ' + n.excerpt, n])).values(),
+])
 const findings = computed(() =>
   compareEvidence(
     needs.value,
@@ -311,13 +315,20 @@ watch(view, async () => {
             </section>
           </div>
         </template>
-        <div v-else class="review-empty">
+        <div v-else-if="!exempt.length" class="review-empty">
           <FileText :size="30" />
           <h3>{{ pasting ? '原文中未识别到技能' : '这个岗位暂时没有技能标签' }}</h3>
           <p>可以粘贴更完整的岗位职责或任职要求，再核对简历中的相关经历。</p>
           <button v-if="manual" class="primary" @click="emit('close')">返回材料</button>
           <button v-else class="primary" @click="view = 'materials'">粘贴岗位原文</button>
         </div>
+        <details v-if="exempt.length" class="review-exempt" :open="!current">
+          <summary>岗位明确不要求 · {{ exempt.map(describeNeed).join('、') }}</summary>
+          <p>以下内容不计入对照项，也无需加入修改清单。</p>
+          <p v-for="(item, index) in exemptQuotes" :key="index" class="review-quote">
+            <small>岗位第 {{ item.sentence }} 句</small>{{ item.excerpt }}
+          </p>
+        </details>
         <p class="review-note">
           <ShieldCheck :size="15" />逐项对照在本机完成。AI 分析需另行确认，原简历和匹配分数保持不变。
         </p>
