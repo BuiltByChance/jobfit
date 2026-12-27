@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  ArrowUpRight,
   BriefcaseBusiness,
   ChevronLeft,
   FileInput,
@@ -10,11 +11,13 @@ import {
   Sparkles,
 } from 'lucide-vue-next'
 import { api, messageOf } from '../api'
+import { originalLink } from '../lab'
 import { dialog, resumes, user } from '../state'
 import type { Job, Resume } from '../types'
 import { FileProblem, readResume } from '../imports/readResume'
 import {
   draftText,
+  lacksJobContent,
   makePreview,
   matchesPreview,
   MAX_CV,
@@ -48,7 +51,15 @@ const initial: Materials =
   props.job && props.resume
     ? makePreview(props.job, props.resume, props.localText ?? '', props.posting ?? '')
     : { resume: '', posting: '', source: 'description' }
-const preview = ref<Materials>({ ...(props.existing?.sent ?? initial) })
+const emptySummary = initial.source === 'summary' && lacksJobContent(initial)
+const sourceUrl = computed(() => props.job?.sourceUrl && originalLink(props.job.sourceUrl))
+const preview = ref<Materials>(
+  props.existing
+    ? { ...props.existing.sent }
+    : emptySummary
+      ? { resume: initial.resume, posting: '', source: 'description' }
+      : { ...initial },
+)
 const access = ref<Access>()
 const checking = ref(false)
 const reading = ref(false)
@@ -318,6 +329,16 @@ async function analyze() {
           改用修改稿
         </button>
       </div>
+      <div v-if="sourceUrl || emptySummary" class="posting-guide">
+        <span v-if="emptySummary">摘要里没有技能标签。请粘贴岗位职责或任职要求，再做对照。</span>
+        <span v-else-if="preview.source === 'summary'"
+          >摘要只列技能名。要核对具体任务和优先条件，请改用岗位原文。</span
+        >
+        <span v-else>只需粘贴岗位职责和任职要求。请去掉招聘方的联系方式。</span>
+        <a v-if="sourceUrl" :href="sourceUrl" class="link" target="_blank" rel="noopener noreferrer">
+          查看招聘原文<ArrowUpRight :size="14" />
+        </a>
+      </div>
       <div class="analysis-preview">
         <div class="analysis-field">
           <div>
@@ -370,7 +391,7 @@ async function analyze() {
               }}</label
             >
             <button
-              v-if="initial.source === 'summary'"
+              v-if="initial.source === 'summary' && !emptySummary"
               class="link"
               @click="togglePosting"
               :disabled="busy"

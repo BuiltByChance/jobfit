@@ -85,6 +85,23 @@ class ReviewApiTest extends ApiTest {
         verifyNoInteractions(client);
     }
 
+    @Test void metadataOrRedactionAloneCannotSpendQuota() throws Exception {
+        var account = newUser();
+        doReturn(true).when(access).allowed(anyLong());
+        String header = "职位　课程助理\n类型　实习\n学历　本科";
+        for (String body : List.of(
+                VALID.replace("负责 Redis 缓存。", header.replace("\n","\\n")),
+                VALID.replace("description", "summary").replace("负责 Redis 缓存。", "职位　课程助理"),
+                VALID.replace("description", "summary").replace("负责 Redis 缓存。", "类型　实习\\n技能标签　［已隐去］、［已隐去］"),
+                VALID.replace("团队采用 Redis 存储数据。", "［已隐去］\\n[邮箱已隐藏] ｜ [手机号已隐藏]"),
+                VALID.replace("负责 Redis 缓存。", "［已隐去］。"))) {
+            submit(account, body).andExpect(status().isBadRequest())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("请补充可核对")));
+        }
+        mvc.perform(get(OPTIONS).session(account)).andExpect(jsonPath("$.remaining").value(12));
+        verifyNoInteractions(client);
+    }
+
     @Test void returnsOnlyVerifiedReferencesAndTracksEachAccountSeparately() throws Exception {
         var first = newUser();
         var second = newUser();

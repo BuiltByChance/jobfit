@@ -58,6 +58,8 @@ function summary(job: Job) {
   const evidence = job.description
     .split('\n')
     .filter((s) => /^(任职要求|岗位职责|职位名称)提到　/u.test(s))
+  // Do not make the title itself look like a requirement. It may even contain multiple sentences.
+  if (!evidence.length && !job.skills.length) return ''
   return [
     '职位　' + job.title,
     job.jobType && '类型　' + job.jobType,
@@ -98,12 +100,39 @@ export function sections(text: string): Reference[] {
   return result
 }
 export const extract = (text: string, ref: Reference) => text.slice(ref.start, ref.end)
+
+// Ignore our redaction markers only for the presence check. Never change the preview or
+// require a dictionary match for user-provided responsibilities, including non-IT work.
+const withoutMasks = (text: string) => text.replace(/［已隐去］|\[(?:邮箱|证件号|手机号)已隐藏\]/gu, '')
+const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text)
+
+export function lacksJobContent({ posting, source }: Materials) {
+  const text = withoutMasks(posting)
+  if (!hasWords(text)) return true
+  const lines = text
+    .split(/[\n。；;！!？?]/u)
+    .map((s) => s.trim())
+    .filter(hasWords)
+  const board =
+    source === 'summary' || (lines.length >= 2 && lines.some((line) => /^职位\s/u.test(line)))
+  return (
+    board &&
+    lines.every(
+      (line) =>
+        /^(?:职位|类型|学历)(?:\s+.*)?$/u.test(line) ||
+        /^(?:(?:任职要求|岗位职责|职位名称)提到|技能标签)[、，,\s]*$/u.test(line),
+    )
+  )
+}
+
 export function problem(copy: Materials) {
   if (!copy.resume.trim() || !copy.posting.trim()) return '请先填写简历和岗位两份材料。'
   if (copy.resume.length > MAX_CV || copy.posting.length > MAX_JD)
     return '预览超过字数限制，请自行精简。系统不会截断或发送超长内容。'
   if (needsMasking(copy.resume) || needsMasking(copy.posting))
     return '请重新遮盖或手动删除联系方式、身份信息和异常字符。'
+  if (!hasWords(withoutMasks(copy.resume))) return '请在简历中保留可供核对的经历或技能。'
+  if (lacksJobContent(copy)) return '缺少可核对的岗位内容，请补充岗位职责或任职要求。'
   const cv = sections(copy.resume).length
   const job = sections(copy.posting).length
   if (!cv || !job || cv > 320 || job > 240) return '请检查材料。简历最多 320 句，岗位最多 240 句。'

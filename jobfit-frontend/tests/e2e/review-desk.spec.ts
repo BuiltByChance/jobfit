@@ -86,6 +86,57 @@ async function register(page: Page) {
   await expect(page.locator('.nickname')).toHaveText('对照测试')
 }
 
+test('只有职位信息时等待原文，补入非技术岗位职责可发送，改回空摘要则取消确认', async ({ page }) => {
+  const sourceUrl = 'https://example.invalid/posting/42'
+  const apiCalls: string[] = []
+  await page.route('**/api/jobs?*', async (route) => {
+    const response = await route.fetch()
+    const json: Results = await response.json()
+    for (const { job } of json.items)
+      Object.assign(job, {
+        sample: false,
+        board: true,
+        sourceUrl,
+        title: '实习助理',
+        description: '未识别到技能标签。',
+        skills: [],
+      })
+    await route.fulfill({ response, json })
+  })
+  await page.route('**/api/review/options', (r) =>
+    r.fulfill({ json: { model: 'fixture', version: 'analysis5', remaining: 12, available: true } }),
+  )
+  await page.route('**/api/review/analysis', (route) => {
+    apiCalls.push('analysis')
+    return route.abort()
+  })
+  await page.goto('/#/')
+  await page.locator('.signin').click()
+  await register(page)
+  await page.locator('.review-entry-ai').click()
+  const dialog = page.getByRole('dialog')
+  const link = dialog.getByRole('link', { name: '查看招聘原文' })
+  await expect(link).toHaveAttribute('href', sourceUrl)
+  await expect(link).toHaveAttribute('rel', /noreferrer/)
+  const field = dialog.locator('#analysis-job')
+  const consent = dialog.getByRole('checkbox')
+  const send = button(page, '确认发送并分析')
+  await dialog.locator('#analysis-cv').fill('我整理了课堂材料。')
+  await expect(field).toHaveValue('')
+  await expect(dialog).toContainText('摘要里没有技能标签')
+  await expect(consent).toBeDisabled()
+  await expect(send).toBeDisabled()
+  await field.fill('编写教案并组织活动。')
+  await consent.check()
+  await expect(send).toBeEnabled()
+  await field.fill('职位　实习助理\n类型　实习\n学历　本科')
+  await expect(consent).not.toBeChecked()
+  await expect(consent).toBeDisabled()
+  await expect(send).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toContainText('请补充岗位职责或任职要求')
+  expect(apiCalls).toEqual([])
+})
+
 test('摘要的第六项可在本机定位并修改，手机上操作不会再发请求', async ({ page }) => {
   const access = { model: 'fixture', version: 'analysis5', available: true, remaining: 12 }
   const line = '下一步计划用 Playwright 测试表单。'

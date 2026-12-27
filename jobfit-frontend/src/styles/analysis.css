@@ -66,6 +66,22 @@
   font-size: 14px;
   line-height: 1.35;
 }
+.posting-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  background: #eff5ff;
+  color: #40577c;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.posting-guide .link {
+  color: #244fae;
+  font-weight: 600;
+}
 .analysis-preview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

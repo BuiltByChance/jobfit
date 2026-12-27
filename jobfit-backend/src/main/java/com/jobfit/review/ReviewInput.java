@@ -31,6 +31,10 @@ final class ReviewInput {
             "(?<!\\d)(?:\\+?\\d{1,3}[ .-])?(?:\\(?\\d{2,4}\\)?[ .-])?\\d(?:[ .()-]?\\d){6,17}[xX]?(?!\\d)");
     private static final Pattern DATES = Pattern.compile(
             "(?:19|20)\\d{2}[.-](?:0?[1-9]|1[0-2])\\h*-\\h*(?:19|20)\\d{2}[.-](?:0?[1-9]|1[0-2])");
+    private static final Pattern MASK = Pattern.compile("［已隐去］|\\[(?:邮箱|证件号|手机号)已隐藏]");
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]");
+    private static final Pattern HEADER = Pattern.compile(
+            "(?:职位|类型|学历)(?:\\h+.*)?|(?:(?:任职要求|岗位职责|职位名称)提到|技能标签)[、，,\\h]*");
 
     // Offsets are UTF-16 in both Java and the browser. Only these offsets, never a model's
     // transcription of evidence, may identify a sentence in the confirmed copy.
@@ -49,9 +53,21 @@ final class ReviewInput {
         summary = source.equals("summary");
         this.resume = split(resume, 16000, 320);
         this.posting = split(posting, 12000, 240);
+        if (!WORD.matcher(MASK.matcher(resume).replaceAll("")).find() || lacksJobContent(posting, summary))
+            throw new InsufficientContent();
         var labels = this.posting.stream().flatMap(p -> tagsIn(p).stream()).distinct().toList();
         tags = summary && !labels.isEmpty() && labels.stream().allMatch(s -> ReviewLibrary.lookup(s) != null)
                 ? labels : List.of();
+    }
+
+    // A job with only a board title, type and degree does not give the model a task
+    // to check. Reject it before the quota reservation, even if copied into the JD field.
+    private static boolean lacksJobContent(String posting, boolean summary) {
+        var lines = java.util.Arrays.stream(MASK.matcher(posting).replaceAll("").split("[\\n。；;！!？?]"))
+                .map(String::strip).filter(WORD.asPredicate()).toList();
+        if (lines.isEmpty()) return true;
+        boolean board = summary || (lines.size() >= 2 && lines.stream().anyMatch(line -> line.matches("职位\\h.*")));
+        return board && lines.stream().allMatch(HEADER.asMatchPredicate());
     }
 
     private static final Pattern TAGS = Pattern.compile("^(?:(?:任职要求|岗位职责|职位名称)提到|技能标签)\\h+(.+)$");
@@ -105,6 +121,7 @@ final class ReviewInput {
     }
 
     static final class PrivateInfo extends IllegalArgumentException {}
+    static final class InsufficientContent extends IllegalArgumentException {}
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("请核对两份预览材料并确认发送");
     }

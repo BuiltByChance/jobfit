@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import EvidenceReview from '../../src/components/EvidenceReview.vue'
+import ReviewAnalysis from '../../src/components/ReviewAnalysis.vue'
 import { options, user } from '../../src/state'
 import { candidate, intern, optionsData, profile } from './fixtures'
 import {
@@ -86,6 +87,83 @@ afterEach(() => {
   vi.restoreAllMocks()
   mock.mockReset()
 })
+it('仅有站内基本信息或遮盖标记不能发送，保留自带岗位原文与单个技能', () => {
+  const header = '职位　实习助理\n类型　实习\n学历　本科'
+  for (const copy of [
+    { ...sent, posting: header },
+    { ...sent, source: 'summary' as const, posting: '职位　课程助理' },
+    { ...sent, source: 'summary' as const, posting: header + '\n技能标签　［已隐去］、［已隐去］' },
+    { ...sent, posting: '［已隐去］。' },
+    { ...sent, resume: '［已隐去］\n[邮箱已隐藏] ｜ [手机号已隐藏]' },
+  ]) {
+    expect(problem(copy)).toContain('核对')
+    expect(() => requestFor(copy, true)).toThrow()
+  }
+  for (const copy of [
+    { ...sent, posting: header + '\n编写教案并组织活动。' },
+    {
+      ...sent,
+      source: 'summary' as const,
+      posting: '职位　后端开发。任职要求提到　Java、Redis。岗位职责提到　Vue',
+    },
+    { ...sent, posting: '学历 本科及以上，能撰写活动材料。' },
+    { ...sent, source: 'summary' as const, posting: '职位　实习生\n职位名称提到　C++' },
+    { ...sent, source: 'summary' as const, posting: '技能标签　C', resume: 'C' },
+  ])
+    expect(requestFor(copy, true)).toEqual({ ...copy, confirmed: true })
+})
+
+it('无标签的站内岗位直接填原文，不把职位、原文网址和来源信息拼进请求', async () => {
+  mock.mockResolvedValueOnce(response(access))
+  const empty = {
+    ...board,
+    title: '实习助理！欢迎报名',
+    skills: [],
+    description: '本次未识别到技能标签。',
+    sourceUrl: 'https://example.invalid/recruit/42',
+  }
+  const w = mount(ReviewAnalysis, { props: { job: empty, resume: saved, localText: cv } })
+  expect(makePreview(empty, saved, cv, '').posting).toBe('')
+  await flushPromises()
+  const check = w.get<HTMLInputElement>('.analysis-confirm input')
+  const post = w.get<HTMLTextAreaElement>('#analysis-job')
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(cv)
+  expect(post.element.value).toBe('')
+  expect(check.element.disabled).toBe(true)
+  expect(w.text()).toContain('摘要里没有技能标签')
+  expect(w.text()).not.toContain('使用岗位摘要')
+  const link = w.get('.posting-guide a')
+  expect(link.attributes('href')).toBe(empty.sourceUrl)
+  expect(link.attributes('rel')).toContain('noreferrer')
+  expect(link.attributes('target')).toBe('_blank')
+  await post.setValue('编写教案并组织活动。')
+  await check.setValue(true)
+  expect(w.get<HTMLButtonElement>('.analysis-send .primary').element.disabled).toBe(false)
+  await post.setValue('职位　助理\n类型　实习\n学历　本科')
+  expect(check.element.checked).toBe(false)
+  expect(check.element.disabled).toBe(true)
+  expect(mock).toHaveBeenCalledTimes(1)
+  await post.setValue(jd)
+  await check.setValue(true)
+  mock.mockResolvedValueOnce(response(report()))
+  await w.get('.analysis-send .primary').trigger('click')
+  await flushPromises()
+  expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ ...sent, confirmed: true })
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
+it('不可信的来源网址不生成原文入口，保留有效摘要供核对', async () => {
+  user.value = null
+  const w = mount(ReviewAnalysis, {
+    props: { job: { ...board, sourceUrl: 'http://example.invalid/' }, resume: saved },
+  })
+  expect(w.find('.posting-guide a').exists()).toBe(false)
+  expect(w.get<HTMLTextAreaElement>('#analysis-job').element.value).toContain('任职要求提到　Java')
+  expect(mock).not.toHaveBeenCalled()
+  w.unmount()
+})
+
 async function open() {
   mock.mockResolvedValueOnce(response(access))
   const w = setup()

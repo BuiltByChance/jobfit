@@ -42,6 +42,18 @@ class ReviewContractTest {
         }
     }
 
+    @Test void acceptOriginalNontechnicalResponsibilitiesAndSingleLabelsWithoutChangingTheInput() {
+        var text = "职位　课程助理\n类型　实习\n学历　本科\n编写教案并组织活动。";
+        assertEquals("编写教案并组织活动。",
+                new ReviewInput("我编写了教案。", text, "description").posting.getLast().text());
+        assertEquals("学历 本科及以上，能撰写活动材料。",
+                new ReviewInput(CV, "学历 本科及以上，能撰写活动材料。", "description").posting.getFirst().text());
+        assertEquals(List.of("C++"), new ReviewInput(CV, "职位　实习生\n职位名称提到　C++", "summary").tags);
+        assertEquals("C", new ReviewInput("C", "技能标签　C", "summary").resume.getFirst().text());
+        assertEquals("［已隐去］。", new ReviewInput("［已隐去］。我制作了表格。", text, "description")
+                .resume.getFirst().text());
+    }
+
     @Test void bothSidesRefuseContactsAndSecretsWithoutEchoingThem() {
         for (var value : List.of("x@example.invalid", "x＠abc．invalid", "case [at] sample.invalid", "１３８００１３８０００",
                 "010-55667788", "+1 (202) 555-0100", "020 1234 5678", "学号：202612342234",

@@ -60,6 +60,8 @@ class ReviewController {
             input = ReviewInput.parse(request.getInputStream().readNBytes(ReviewInput.MAX_BYTES + 1));
         } catch (ReviewInput.PrivateInfo ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先移除联系方式、个人标识或密钥，再确认发送");
+        } catch (ReviewInput.InsufficientContent ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请补充可核对的简历内容和岗位职责或任职要求");
         } catch (IOException | IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请检查两份材料的内容、长度和发送确认");
         }
