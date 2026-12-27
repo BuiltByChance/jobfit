@@ -81,3 +81,25 @@
     flex: 1 0 auto;
   }
 }
+.draft-again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.draft-again button {
+  font-size: 14px;
+  min-height: 38px;
+  line-height: 1.4;
+  padding: 9px 14px;
+}
+@media (max-width: 650px) {
+  .draft-again button {
+    width: 100%;
+  }
+}

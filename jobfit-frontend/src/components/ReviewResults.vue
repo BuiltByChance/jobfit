@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Check, ChevronLeft, FilePenLine, Lightbulb, PencilLine, RotateCcw } from 'lucide-vue-next'
 import ReviewDraft from './ReviewDraft.vue'
+import ReviewComparison from './ReviewComparison.vue'
 import { restoreChange, saveChange } from '../review/draft'
 import { needsMasking, maskForAnalysis } from '../review/privacy'
 import {
@@ -96,6 +97,7 @@ watch(mode, async (current, previous) => {
           <FilePenLine :size="16" />查看草稿{{ changed ? '（已修改）' : '' }}
         </button>
       </div>
+      <ReviewComparison v-if="session.comparison" :comparison="session.comparison" />
       <p v-if="report.advice.omitted" class="analysis-notice">
         另有 {{ report.advice.omitted }} 项未能核对或重复，已略去。
       </p>
@@ -164,7 +166,9 @@ watch(mode, async (current, previous) => {
         <button v-if="!standalone" class="link" @click="emit('back')">
           <ChevronLeft :size="15" />返回对照
         </button>
-        <button class="link" @click="emit('again')">调整发送材料</button>
+        <button class="link" @click="emit('again')">
+          {{ changed ? '用修改稿再核对' : '调整发送材料' }}
+        </button>
       </div>
     </template>
 
@@ -239,6 +243,7 @@ watch(mode, async (current, previous) => {
       @back="mode = 'results'"
       @save="emit('save', $event)"
       @edit="edit(undefined, [parts[$event - 1]])"
+      @again="emit('again')"
     />
   </div>
 </template>

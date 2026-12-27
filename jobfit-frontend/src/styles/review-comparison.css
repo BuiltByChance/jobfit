@@ -1,0 +1,114 @@
+.review-comparison {
+  border: 1px solid #d4e2fc;
+  border-radius: 12px;
+  background: #f5f8ff;
+  overflow: hidden;
+  min-width: 0;
+}
+.review-comparison summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  list-style: none;
+  cursor: pointer;
+  gap: 5px 9px;
+  color: #264f9c;
+  padding: 12px 15px;
+}
+.review-comparison summary:focus-visible {
+  outline-offset: -3px;
+}
+.review-comparison summary::-webkit-details-marker {
+  display: none;
+}
+.review-comparison summary span {
+  font-size: 13px;
+  color: #425f89;
+}
+.review-comparison summary svg:last-child {
+  margin-left: auto;
+}
+.review-comparison[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.comparison-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 15px 15px;
+}
+.comparison-body article {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.comparison-body h4 {
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.comparison-body small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+.comparison-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.comparison-pair.unchanged {
+  grid-template-columns: minmax(0, 1fr);
+}
+.comparison-pair > div {
+  padding: 12px 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+}
+.comparison-pair > div + div {
+  border-left: 1px solid var(--line);
+}
+.comparison-pair .result-label {
+  margin-left: 6px;
+  display: inline-block;
+}
+.comparison-pair p {
+  white-space: pre-wrap;
+  color: var(--body);
+}
+.comparison-alone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .review-comparison summary span {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .comparison-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .comparison-pair > div + div {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.revision-preview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: #27487d;
+  background: #eff4ff;
+}

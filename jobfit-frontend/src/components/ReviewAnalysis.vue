@@ -14,6 +14,7 @@ import { dialog, resumes, user } from '../state'
 import type { Job, Resume } from '../types'
 import { FileProblem, readResume } from '../imports/readResume'
 import {
+  draftText,
   makePreview,
   matchesPreview,
   MAX_CV,
@@ -28,6 +29,7 @@ import {
   type ReviewSession,
 } from '../review/analysis'
 import { maskForAnalysis } from '../review/privacy'
+import { compareFindings, isRevision } from '../review/recheck'
 import ReviewResults from './ReviewResults.vue'
 import '../styles/analysis.css'
 
@@ -49,6 +51,22 @@ const access = ref<Access>()
 const checking = ref(false)
 const reading = ref(false)
 const sentBefore = computed(() => !!props.existing)
+const draft = computed(() => (props.existing ? draftText(props.existing) : ''))
+const hasChanges = computed(() => !!props.existing && draft.value !== props.existing.sent.resume)
+const samePosting = computed(
+  () =>
+    props.existing &&
+    preview.value.posting === props.existing.sent.posting &&
+    preview.value.source === props.existing.sent.source,
+)
+const canCompare = computed(
+  () =>
+    !!props.existing &&
+    isRevision(props.existing, preview.value) &&
+    (!access.value?.available ||
+      (access.value.model === props.existing.report.model &&
+        access.value.version === props.existing.report.version)),
+)
 const editing = ref(!sentBefore.value)
 const confirmed = ref(false)
 const selected = ref('')
@@ -207,8 +225,15 @@ async function togglePosting() {
   postingBox.value?.focus()
 }
 
-function revisePreview() {
+function useCopy(useDraft: boolean) {
+  if (!props.existing) return
   confirmed.value = false
+  const copy = props.existing.sent
+  preview.value = sanitize({ ...copy, resume: useDraft ? draft.value : copy.resume })
+  sourceName.value = useDraft ? '我的修改稿' : '上次确认的副本'
+}
+function revisePreview() {
+  useCopy(hasChanges.value)
   editing.value = true
   void options()
 }
@@ -227,7 +252,8 @@ async function analyze() {
     if (!matchesPreview(data, sent, account)) {
       error.value = '引用与确认的原文不符，未显示本次结果。仍可使用本地对照。'
     } else {
-      emit('save', { sent, report: data, edits: {} })
+      const comparison = props.existing ? compareFindings(props.existing, sent, data) : undefined
+      emit('save', { sent, report: data, edits: {}, comparison })
       editing.value = false
       return
     }
@@ -259,6 +285,27 @@ async function analyze() {
         </div>
         <button class="link" @click="existing ? (editing = false) : emit('back')" :disabled="sending">
           <ChevronLeft :size="15" />{{ existing ? '返回上次结果' : '返回对照' }}
+        </button>
+      </div>
+      <div v-if="existing && hasChanges" class="revision-preview">
+        <p v-if="checking">正在核对本次分析权限。</p>
+        <p v-else-if="canCompare">已带入修改稿和上次的岗位。分析后可在本机对比两次结果。</p>
+        <p v-else>材料或分析版本有变化，本次将单独分析。需要对比时请使用修改稿和原岗位。</p>
+        <button
+          v-if="samePosting && preview.resume === draft"
+          class="link"
+          @click="useCopy(false)"
+          :disabled="busy"
+        >
+          改用上次原稿
+        </button>
+        <button
+          v-else-if="samePosting && preview.resume === existing.sent.resume"
+          class="link"
+          @click="useCopy(true)"
+          :disabled="busy"
+        >
+          改用修改稿
         </button>
       </div>
       <div class="analysis-preview">
@@ -361,7 +408,7 @@ async function analyze() {
       <p v-if="invalid && hasPair" role="alert" class="invalid">{{ invalid }}</p>
       <p v-if="error" role="alert" class="invalid">{{ error }}</p>
       <p v-if="existing" class="analysis-notice">
-        重新分析成功后会替换上次结果和本地草稿。请先复制要保留的内容。
+        成功后将以这次预览为新的草稿。要保留旧版本，请先返回上次结果下载。取消或失败时仍可返回。
       </p>
       <div v-if="standalone" class="local-check">
         <button

@@ -287,7 +287,16 @@ it('修改与复看均不扣费，重发需要重新授权，换材料清空结�
   await w.findAll('.analysis-buttons .link')[1].trigger('click')
   await flushPromises()
   expect(w.get('.analysis-send .primary').attributes('disabled')).toBeDefined()
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(
+    cv.replace('我用 Java 开发预约接口。', 'QA-LOCAL-EDIT'),
+  )
+  expect(w.get('.revision-preview').text()).toContain('已带入修改稿')
+  await w.get('.analysis-confirm input').setValue(true)
+  await w.get('.revision-preview .link').trigger('click')
   expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(cv)
+  expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+  await w.get('.revision-preview .link').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toContain('QA-LOCAL-EDIT')
   await w.get('.analysis-head .link').trigger('click')
   await w.get('.analysis-buttons .link').trigger('click')
   await w.get('.review-target button').trigger('click')
@@ -295,6 +304,41 @@ it('修改与复看均不扣费，重发需要重新授权，换材料清空结�
   await w.get('form').trigger('submit')
   expect(w.get('.analysis-entry').text()).not.toContain('查看 AI 对照结果')
   expect(mock.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+  w.unmount()
+})
+
+it('再次核对中途取消或模型失败时保留原结果和合并草稿，不会自动重发', async () => {
+  const w = await completed()
+  await w.get('.result-join').trigger('click')
+  await w.get('#edit-evidence').setValue('预约接口经历合并后的说明。')
+  await w.get('.analysis-buttons .primary').trigger('click')
+  const current = '预约接口经历合并后的说明。\n另一个项目维护导航栏样式。'
+  await w.get('.analysis-results .outline').trigger('click')
+  for (const fail of [false, true]) {
+    mock.mockResolvedValueOnce(response(access))
+    await w.get('.draft-again button').trigger('click')
+    await flushPromises()
+    expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(current)
+    expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+    if (fail) {
+      mock
+        .mockResolvedValueOnce(response({ message: '模型超时' }, 502))
+        .mockResolvedValueOnce(response(access))
+      await submit(w)
+      expect(w.text()).toContain('模型超时')
+      expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+    } else {
+      await w.get('#analysis-job').setValue('另一份工作。')
+      expect(w.get('.revision-preview').text()).toContain('单独分析')
+    }
+    await w.get('.analysis-head .link').trigger('click')
+    expect(w.findAll('.result-card')).toHaveLength(2)
+    await w.get('.analysis-results .outline').trigger('click')
+    expect(w.get<HTMLTextAreaElement>('.analysis-draft').element.value).toBe(current)
+  }
+  const posts = mock.mock.calls.filter(([, req]) => req.method === 'POST')
+  expect(posts).toHaveLength(2)
+  expect(JSON.parse(posts[1][1].body)).toEqual({ ...sent, resume: current, confirmed: true })
   w.unmount()
 })
 

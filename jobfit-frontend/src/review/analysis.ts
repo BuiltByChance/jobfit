@@ -1,4 +1,5 @@
 import type { Job, Resume } from '../types'
+import type { Comparison } from './recheck'
 import { maskForAnalysis, needsMasking } from './privacy'
 
 export type Access = { available: boolean; model: string; remaining: number; version: string }
@@ -32,6 +33,7 @@ export type ReviewSession = {
   report: Analysis
   edits: Record<number, string>
   merged?: number[][]
+  comparison?: Comparison
 }
 export const MAX_CV = 16000
 export const MAX_JD = 12000

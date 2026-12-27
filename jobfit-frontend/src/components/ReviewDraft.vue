@@ -7,7 +7,7 @@ import { needsMasking } from '../review/privacy'
 import '../styles/review-draft.css'
 
 const props = defineProps<{ session: ReviewSession }>()
-const emit = defineEmits<{ back: []; save: [ReviewSession]; edit: [number] }>()
+const emit = defineEmits<{ back: []; save: [ReviewSession]; edit: [number]; again: [] }>()
 const draft = computed(() => draftText(props.session))
 const changed = computed(() => changes(props.session))
 const sensitive = computed(() => needsMasking(draft.value))
@@ -125,4 +125,10 @@ async function download(type: 'docx' | 'txt') {
     </button>
   </div>
   <p v-if="message" role="status" class="analysis-foot">{{ message }}</p>
+  <div v-if="changed.length" class="draft-again">
+    <span>可用这份修改稿核对同一个岗位。下一步先预览，确认后才会再次调用千问。</span>
+    <button class="outline" :disabled="sensitive || downloading" @click="emit('again')">
+      用修改稿再核对
+    </button>
+  </div>
 </template>
