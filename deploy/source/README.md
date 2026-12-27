@@ -97,6 +97,10 @@ docker compose -f deploy/source/compose.mysql.yaml up -d --wait
 
 ## 在本机检查镜像
 
+请使用支持 `RUN --mount=type=cache` 的 Docker BuildKit。构建器在 `jobfit-web-maven` 中复用 Maven 仓库。改动前端后仍会重新生成 JAR，但可复用已经下载的依赖。缓存位于构建机，最终运行镜像只复制 JAR、启动脚本和演示用的 SQL 文件。只让相互信任的构建任务共用同一构建器。
+
+第一次构建、清理缓存后或新增依赖时仍需要联网。要验证缓存，先正常构建一次，再在临时副本中修改 `jobfit-frontend/index.html` 的标题。仅将 Maven 步骤改成 `RUN --network=none --mount=type=cache,id=jobfit-web-maven,target=/root/.m2/repository,sharing=locked mvn -o -B -ntp -Pweb -DskipTests package`，在同一个构建器中重建。检查该步骤确实运行，并验证新标题进入 JAR。这个检查只限制 Maven 步骤的网络，Node 和基础镜像仍可能需要联网。
+
 ```sh
 docker build --file deploy/source/Dockerfile --tag jobfit-preview .
 docker run --rm -i --network none --entrypoint /bin/sh jobfit-preview -s < deploy/source/test-entrypoint.sh

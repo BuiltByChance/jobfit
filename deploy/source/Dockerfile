@@ -20,7 +20,10 @@ COPY jobfit-backend/src/main/resources/review/ src/main/resources/review/
 COPY jobfit-backend/src/main/resources/application.yml jobfit-backend/src/main/resources/application-demo.yml jobfit-backend/src/main/resources/application-mysql.yml src/main/resources/
 COPY jobfit-backend/src/main/resources/db/migration/V*.sql src/main/resources/db/migration/
 COPY --from=ui /build/jobfit-frontend/dist/ /build/jobfit-frontend/dist/
-RUN mvn -B -ntp -Pweb -DskipTests package
+# Frontend updates invalidate the JAR layer. Keep public Maven artifacts on the
+# builder across releases, outside the application image and outside settings.xml.
+RUN --mount=type=cache,id=jobfit-web-maven,target=/root/.m2/repository,sharing=locked \
+    mvn -B -ntp -Pweb -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
