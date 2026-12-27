@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 61fe9fb](https://github.com/BuiltByChance/jobfit/tree/61fe9fb9e76ae6208cc156624de37304d2f88d5b/jobfit-frontend)的 21 个测试文件共 184 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
+2026 年 12 月 27 日复验，[前端版本 53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-frontend)的 22 个测试文件共 196 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 28 | 29 | 96.55% |
-| 再计入 App 和 5 个页面 | 34 | 35 | 97.14% |
+| 组件目录内的 Vue 和 React 组件 | 29 | 30 | 96.67% |
+| 再计入 App 和 5 个页面 | 35 | 36 | 97.22% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,325 / 2,617，即 88.84%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,396 / 2,691，即 89.03%。
 
 ## 组件目录
 
@@ -32,6 +32,7 @@
 | [components/MatchPanel.tsx](../jobfit-frontend/src/components/MatchPanel.tsx) | [matching.spec.ts](../jobfit-frontend/tests/unit/matching.spec.ts) | MatchBridge 挂载 React 评分卡，明细区分不适用和 0 分，并回传查看规则事件 |
 | [components/Modal.vue](../jobfit-frontend/src/components/Modal.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | Modal 正确聚焦，按取消和关闭发出事件，卸载回收原生对话框 |
 | [components/Pager.vue](../jobfit-frontend/src/components/Pager.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 限制为五个页码，在首尾页禁用越界操作 |
+| [components/PasswordDialog.vue](../jobfit-frontend/src/components/PasswordDialog.vue) | [password.spec.ts](../jobfit-frontend/tests/unit/password.spec.ts) | 本人修改密码只发送一次，清空账户视图后可以重新登录 |
 | [components/RankComparison.vue](../jobfit-frontend/src/components/RankComparison.vue) | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | 按需对照排名，复用筛选条件并定位到另一排序的相应页 |
 | [components/ResumeComparison.vue](../jobfit-frontend/src/components/ResumeComparison.vue) | [resume-comparison.spec.ts](../jobfit-frontend/tests/unit/resume-comparison.spec.ts) | 同一岗位对比两版，只读接口区分原始分差、匹配度百分点和不计分项 |
 | [components/ResumeFile.vue](../jobfit-frontend/src/components/ResumeFile.vue) | [resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | 段落按原顺序追加，关闭预览不会删除已确认的表单内容 |

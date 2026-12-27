@@ -51,7 +51,7 @@ node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
 
 [3 个本机浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)使用固定虚构样本，包含「云帆 Java」查询、未收录词、空结果恢复和进入本机检索后返回原列表。可对照[固定样本下的逐词得分](discovery-bm25f.png)。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
 
-[本次验收版 61fe9fb](https://github.com/BuiltByChance/jobfit/tree/61fe9fb9e76ae6208cc156624de37304d2f88d5b)从干净的 Git 导出构建，通过 132 项 Python 测试、124 项 H2 后端测试、184 项前端测试、31 项浏览器测试。同一份后端代码在独立 MySQL 8.4 测试库通过 124 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
+[本次验收版 53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、196 项前端测试、34 项浏览器测试。同一份后端代码在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
 
 另用 [整份简历对照](ai-review.md) 的虚构输入验证真实千问。打包后的隔离站中，[访客流程](../jobfit-frontend/scripts/check-evidence.mjs)检查 7 种宽度且不发送写请求，[登录流程](../jobfit-frontend/scripts/check-review-service.mjs)核对发送范围、跨段引用、团队分工、缺少依据、改写与再次查看。登录流程只接受明确启用的本机临时站点，每次运行会产生一次计费请求，不连接公众测试站。
 
@@ -121,7 +121,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-本轮 [61fe9fb](https://github.com/BuiltByChance/jobfit/tree/61fe9fb9e76ae6208cc156624de37304d2f88d5b) 的 184 项 Vitest 用例全部通过。组件目录为 28/29，加上 App 和 5 个页面后为 34/35，V8 行覆盖率为 2,325/2,617。只有装饰插图 HeroArt 没有单独的行为断言。
+本轮 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21) 的 196 项 Vitest 用例全部通过。组件目录为 29/30，加上 App 和 5 个页面后为 35/36，V8 行覆盖率为 2,396/2,691。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 
@@ -140,7 +140,11 @@ Remove-Item Env:JOBFIT_E2E_WEB
 
 macOS 或 Linux 可使用 `JOBFIT_E2E_WEB=1 pnpm test:e2e`。两种模式均使用独立的 H2 内存库、随机生成的测试密码和本机 18081 端口。分开运行时还需要 14173 端口。测试拒绝复用已运行的服务，避免改动已有数据。
 
-[浏览器用例](../jobfit-frontend/tests/e2e/workspace.spec.ts) 覆盖以下场景。
+[账号用例](../jobfit-frontend/tests/e2e/account.spec.ts)保留打开的表单，清除隔离浏览器的会话 Cookie，模拟用户停留过久或应用重启。核对首次提交即可注册、登录，凭据有误时只有一次失败响应，显示中的密码恢复遮盖。改密用例同时登录两个独立上下文，确认修改后两边都需要重新登录，原来的收藏仍在。
+
+[后端改密测试](../jobfit-backend/src/test/java/com/jobfit/PasswordChangeTest.java)检查当前密码、会话、CSRF 校验、输入边界、账号隔离和旧登录失效。旧设备再次访问私人记录会收到 401，重新访问会话接口则以访客身份开始。
+
+[工作区用例](../jobfit-frontend/tests/e2e/workspace.spec.ts)覆盖以下场景。
 
 1. 复制示例简历，只修改一个技能标签，验证同一岗位的匹配度依次为 90%、100%、90%。
 2. 组合关键词、城市、招聘类型、薪资与方向，验证翻页、评分详情与空结果恢复。
