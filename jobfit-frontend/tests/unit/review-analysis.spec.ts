@@ -250,6 +250,61 @@ it('缺证时只在主动展开后显示可供选择的其他经历', async () =
   w.unmount()
 })
 
+it('已有引用时可以手动另选，修改与还原只作用于所选经历并保留原引用', async () => {
+  const w = await completed()
+  const pick = '.other-lines button[aria-expanded]'
+  const search = '.line-search input'
+  await w.findAll('.result-card')[0].get(pick).trigger('click')
+  expect(w.findAll('.other-lines .result-lines button')).toHaveLength(1)
+  await w.get(search).setValue('#1')
+  expect(w.find('.other-lines .result-lines').exists()).toBe(false)
+  await w.get(search).setValue('导航')
+  await w.get('.other-lines .result-lines button').trigger('click')
+  expect(w.text()).toContain('这是你另选的经历')
+  expect(w.text()).not.toContain('先确认属于同一项目')
+  expect(w.get<HTMLTextAreaElement>('#edit-evidence').element.value).toBe(cv.split('\n')[1])
+  const update = '我在另一个项目维护了导航栏样式。'
+  await w.get('#edit-evidence').setValue(update)
+  await w.get('.analysis-buttons .primary').trigger('click')
+  expect(w.get<HTMLInputElement>(search).element.value).toBe('导航')
+  expect(w.get('.other-lines .result-lines').text()).toContain('草稿中已修改')
+  expect(
+    w
+      .findAll('.result-card')[0]
+      .findAll(':scope > .result-lines button')
+      .map((b) => b.attributes('aria-label')),
+  ).toEqual(['修改简历第 1 句', '修改简历第 3 句'])
+  await w.get('.other-lines .result-lines button').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#edit-evidence').element.value).toBe(update)
+  await w.get('.analysis-buttons .link').trigger('click')
+  expect(w.text()).not.toContain('草稿中已修改')
+  await w.findAll('.result-card')[1].get(pick).trigger('click')
+  expect(w.findAll(search)).toHaveLength(1)
+  expect(w.get<HTMLInputElement>(search).element.value).toBe('')
+  expect(w.findAll('.other-lines .result-lines button')).toHaveLength(3)
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
+it('在另一个要求中选中已合并的原句时编辑原组，不覆盖中间经历', async () => {
+  const w = await completed()
+  await w.get('.result-join').trigger('click')
+  const value = '用 Java 实现预约并验证并发行为。'
+  await w.get('#edit-evidence').setValue(value)
+  await w.get('.analysis-buttons .primary').trigger('click')
+  await w.findAll('.result-card')[1].get('.other-lines button').trigger('click')
+  await w.get('.line-search input').setValue('#3')
+  await w.get('.other-lines .result-lines button').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#edit-evidence').element.value).toBe(value)
+  expect(w.get('.edit-original').text()).toContain('并发测试')
+  expect(w.get('.edit-original').text()).not.toContain('导航栏')
+  await w.get('.analysis-buttons .link').trigger('click')
+  await w.get('.analysis-results .outline').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('.analysis-draft').element.value).toBe(cv)
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
 it('未登录只做本机预览，没有任何请求', async () => {
   user.value = null
   const w = setup()

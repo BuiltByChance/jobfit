@@ -1,16 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  FilePenLine,
-  Lightbulb,
-  PencilLine,
-  RotateCcw,
-} from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronLeft, FilePenLine, Lightbulb, RotateCcw } from 'lucide-vue-next'
 import ReviewDraft from './ReviewDraft.vue'
 import ReviewComparison from './ReviewComparison.vue'
+import ReviewLines from './ReviewLines.vue'
 import { restoreChange, saveChange } from '../review/draft'
 import { reviewGuard } from '../review/leave'
 import { unlistedSkills } from '../review/unlisted'
@@ -40,15 +33,28 @@ const replacement = ref('')
 const changed = computed(() => Object.keys(props.session.edits).length)
 const report = computed(() => props.session.report)
 const parts = computed(() => sections(props.session.sent.resume))
+const otherParts = computed(() => {
+  const row = report.value.advice.items.find((item) => item.point === alternative.value)
+  if (!row) return []
+  const cited = new Set(row.evidence.map((part) => part.number))
+  return parts.value.filter((part) => !cited.has(part.number))
+})
 const unlisted = computed(() =>
   unlistedSkills(props.session.sent, report.value.advice.items, options.value?.skillDictionary),
 )
 const localLabel = ref('')
 const localSkill = computed(() => unlisted.value.find((s) => s.label === localLabel.value))
 const allLines = ref(false)
+const query = ref('')
+const picked = ref<number>()
 const localPanel = ref<HTMLElement>()
+function toggleLines(point?: string) {
+  query.value = ''
+  allLines.value = !point && !allLines.value
+  alternative.value = point === alternative.value ? undefined : point
+}
 function chooseLocal(label: string) {
-  allLines.value = false
+  if (allLines.value) toggleLines()
   localLabel.value = label
 }
 const origin = ref<'results' | 'draft'>('results')
@@ -86,7 +92,8 @@ const dirty = (part: Reference) => props.session.edits[part.number] !== undefine
 const mayJoin = (row: AnalysisItem) =>
   row.action === 'join' && row.evidence.length >= 2 && row.evidence.every((part) => !dirty(part))
 
-function edit(row: AnalysisItem | undefined, lines: Reference[]) {
+function edit(row: AnalysisItem | undefined, lines: Reference[], manual = false) {
+  picked.value = manual ? lines[0].number : undefined
   origin.value = mode.value === 'draft' ? 'draft' : 'results'
   selected.value = row
   const group = props.session.merged?.find((ids) => ids.includes(lines[0].number))
@@ -106,14 +113,18 @@ function undo() {
 watch(mode, async (current, previous) => {
   await nextTick()
   if (current === 'results' && previous === 'edit') {
+    const button = picked.value
+      ? root.value?.querySelector<HTMLElement>('[data-picked-line="' + picked.value + '"]')
+      : undefined
     const focus = selected.value
       ? card.value.find((c) => c.dataset.target === selected.value?.point)
       : origin.value === 'results' && localSkill.value
         ? localPanel.value
         : undefined
-    if (focus) {
-      focus.focus({ preventScroll: true })
-      focus.scrollIntoView?.({ block: 'nearest' })
+    const destination = button ?? focus
+    if (destination) {
+      destination.focus({ preventScroll: true })
+      destination.scrollIntoView?.({ block: 'nearest' })
       return
     }
   }
@@ -188,28 +199,19 @@ watch(mode, async (current, previous) => {
           <p v-if="!localSkill.mentions.length">
             词表没在简历中找到这个名称或已收录的别名。你可以查看其他说法。
           </p>
-          <div class="result-lines" v-if="localSkill.mentions.length || allLines">
-            <button
-              v-for="part in allLines ? parts : localSkill.mentions"
-              :key="part.number"
-              @click="edit(undefined, [part])"
-              :aria-label="localSkill.label + ' · 修改简历第 ' + part.number + ' 句'"
-            >
-              <span>第 {{ part.number }} 句</span>
-              <span
-                >{{ source(part)
-                }}<small v-if="dirty(part)">{{
-                  latest(part) ? '草稿中已修改' : '草稿中已合并'
-                }}</small></span
-              >
-              <PencilLine :size="15" />
-            </button>
-          </div>
+          <ReviewLines
+            :session="session"
+            :lines="allLines ? parts : localSkill.mentions"
+            :label="localSkill.label"
+            :query="allLines ? query : undefined"
+            @update:query="query = $event"
+            @edit="edit(undefined, [$event], allLines)"
+          />
           <button
             v-if="localSkill.mentions.length < parts.length"
             class="link"
             :aria-expanded="allLines"
-            @click="allLines = !allLines"
+            @click="toggleLines()"
           >
             {{ allLines ? '收起全部原句' : '查看全部简历原句' }}
           </button>
@@ -235,44 +237,40 @@ watch(mode, async (current, previous) => {
             岗位第 {{ row.target.number }} 句 · {{ extract(session.sent.posting, row.target) }}
           </p>
           <p class="result-source" v-if="row.localEvidence">以下原句由技能词表补充定位。</p>
-          <div class="result-lines" v-if="row.evidence.length">
-            <button
-              v-for="part in row.evidence"
-              :key="part.number"
-              @click="edit(row, [part])"
-              :aria-label="'修改简历第 ' + part.number + ' 句'"
-            >
-              <span>第 {{ part.number }} 句</span>
-              <span
-                >{{ source(part)
-                }}<small v-if="dirty(part)">{{
-                  latest(part) ? '草稿中已修改' : '草稿中已合并'
-                }}</small></span
-              >
-              <PencilLine :size="15" />
-            </button>
-          </div>
+          <ReviewLines :session="session" :lines="row.evidence" @edit="edit(row, [$event])" />
           <div class="result-tip">
             <Lightbulb :size="16" />
             <p>{{ row.tip }}</p>
           </div>
-          <button v-if="mayJoin(row)" class="link result-join" @click="edit(row, row.evidence)">
-            合在一起修改
-          </button>
-          <div v-if="!row.evidence.length" class="other-lines">
+          <div v-if="mayJoin(row) || parts.length > row.evidence.length" class="other-lines">
+            <button v-if="mayJoin(row)" class="link result-join" @click="edit(row, row.evidence)">
+              合在一起修改
+            </button>
             <button
+              v-if="parts.length > row.evidence.length"
               class="link"
               :aria-expanded="alternative === row.point"
-              @click="alternative = alternative === row.point ? undefined : row.point"
+              @click="toggleLines(row.point)"
             >
-              {{ alternative === row.point ? '收起简历原句' : '从简历里另选一句修改' }}
+              {{
+                alternative === row.point
+                  ? '收起简历原句'
+                  : row.evidence.length
+                    ? '另选经历修改'
+                    : '从简历里另选一句修改'
+              }}
             </button>
-            <div v-if="alternative === row.point" class="result-lines">
-              <button v-for="part in parts" :key="part.number" @click="edit(row, [part])">
-                <span>第 {{ part.number }} 句</span><span>{{ source(part) }}</span
-                ><PencilLine :size="15" />
-              </button>
-            </div>
+            <template v-if="alternative === row.point">
+              <p class="analysis-foot">
+                {{ row.evidence.length ? '本机查找其他原句' : '本机查找简历原句' }}，多词用空格分隔。
+              </p>
+              <ReviewLines
+                v-model:query="query"
+                :session="session"
+                :lines="otherParts"
+                @edit="edit(row, [$event], true)"
+              />
+            </template>
           </div>
         </section>
       </div>
@@ -307,7 +305,10 @@ watch(mode, async (current, previous) => {
           >{{ source(part) }}
         </p>
       </div>
-      <div v-if="selected" class="result-tip">
+      <p v-if="picked && selected?.evidence.length" class="analysis-notice">
+        这是你另选的经历。请按实际分工改写，原分析的引用保持不变。
+      </p>
+      <div v-else-if="selected" class="result-tip">
         <Lightbulb :size="16" />
         <p>{{ selected.tip }}</p>
       </div>

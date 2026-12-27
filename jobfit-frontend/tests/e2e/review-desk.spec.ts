@@ -10,7 +10,7 @@ const cv = '我用 Java 开发预约接口。'
 const jd = '使用 Java 开发预约接口。'
 const revised = '我用 Java 开发预约接口，并用 JUnit 检查重复预约。'
 
-async function simulateAnalysis(page: Page, fromDetail = false) {
+async function openResults(page: Page, fromDetail: boolean, resume: string) {
   const requests: Materials[] = []
   const access = { model: 'fixture', version: 'analysis4', available: true, remaining: 12 }
   await page.route('**/api/review/options', (r) =>
@@ -64,10 +64,16 @@ async function simulateAnalysis(page: Page, fromDetail = false) {
     await page.locator('.analysis-notice button').click()
     await register(page)
   }
-  await page.locator('#analysis-cv').fill(cv)
+  await page.locator('#analysis-cv').fill(resume)
   await page.locator('#analysis-job').fill(jd)
   await page.locator('.analysis-confirm input').check()
   await button(page, '确认发送并分析').click()
+  await expect(page.locator('.result-card')).toHaveCount(1)
+  return requests
+}
+
+async function simulateAnalysis(page: Page, fromDetail = false) {
+  const requests = await openResults(page, fromDetail, cv)
   await button(page, '修改简历第 1 句').click()
   await page.locator('#edit-evidence').fill(revised)
   await button(page, '保存到草稿').click()
@@ -85,6 +91,56 @@ async function register(page: Page) {
   await button(page, '注册并登录').click()
   await expect(page.locator('.nickname')).toHaveText('对照测试')
 }
+
+test('手机端另选同文经历只改选中句，返回时保留搜索和焦点，不发第二次请求', async ({ page }) => {
+  const other = '我用 Java 和 JUnit 核对订单状态。'
+  const lines = [cv, other, '完成了界面样式调整。', other]
+  const original = lines.join('\n')
+  const requests = await openResults(page, false, original)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await button(page, '另选经历修改').click()
+  const search = page.getByRole('searchbox', { name: '查找简历原句' })
+  await search.fill('junit 状态')
+  await expect(page.locator('.other-lines .result-lines button')).toHaveCount(2)
+  await search.fill('#4')
+  await expect(page.locator('.other-lines .result-lines button')).toHaveCount(1)
+  await expect(search).toBeFocused()
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320)
+  const fourth = button(page, '修改简历第 4 句')
+  await fourth.click()
+  await expect(page.getByLabel('我的改写')).toHaveValue(other)
+  const changed = '用 JUnit 验证取消订单后库存是否恢复。'
+  await page.getByLabel('我的改写').fill(changed)
+  await button(page, '保存到草稿').click()
+  await expect(search).toHaveValue('#4')
+  await expect(fourth).toBeFocused()
+  await expect(fourth).toContainText('草稿中已修改')
+  await expect(button(page, '修改简历第 1 句')).toContainText(cv)
+  await button(page, '清空查找内容').click()
+  await expect(search).toBeFocused()
+  await expect(page.locator('.other-lines .result-lines button')).toHaveCount(3)
+  await button(page, '查看草稿（已修改）').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue([...lines.slice(0, 3), changed].join('\n'))
+  expect(requests).toEqual([{ resume: original, posting: jd, source: 'description', confirmed: true }])
+})
+
+test('岗位弹窗内按 Esc 只清空正在查找的词，回车定位后再选择经历', async ({ page }) => {
+  const original = cv + '\n维护预约列表。'
+  const requests = await openResults(page, true, original)
+  await button(page, '另选经历修改').click()
+  const dialog = page.getByRole('dialog')
+  const search = dialog.getByRole('searchbox', { name: '查找简历原句' })
+  await search.fill('仅本机查找')
+  await search.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect(search).toHaveValue('')
+  await search.fill('预约 列表')
+  await search.press('Enter')
+  await expect(button(page, '修改简历第 2 句')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('我的改写')).toHaveValue('维护预约列表。')
+  expect(requests).toHaveLength(1)
+})
 
 test('只有职位信息时等待原文，补入非技术岗位职责可发送，改回空摘要则取消确认', async ({ page }) => {
   const sourceUrl = 'https://example.invalid/posting/42'

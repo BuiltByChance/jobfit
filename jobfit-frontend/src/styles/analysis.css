@@ -346,8 +346,10 @@
 .result-card .result-tip {
   margin-top: 12px;
 }
-.result-card .result-join,
 .other-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
   margin-top: 8px;
 }
 .other-lines > button {
@@ -358,6 +360,55 @@
 .other-lines .result-lines {
   max-height: 32dvh;
   overflow: auto;
+  margin: 0;
+}
+.other-lines > :not(button) {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.line-search,
+.line-search > div,
+.line-search button {
+  display: flex;
+  align-items: center;
+}
+.line-search {
+  gap: 10px;
+  width: 100%;
+  color: #506583;
+  font-size: 13px;
+}
+.line-search > div {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #c9d6e9;
+  border-radius: 8px;
+  background: white;
+  padding: 0 0 0 10px;
+}
+.line-search > div:focus-within {
+  border-color: #3561cd;
+  box-shadow: 0 0 0 2px #e4ebff;
+}
+.line-search input {
+  padding: 7px;
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.line-search button {
+  justify-content: center;
+  height: 36px;
+  width: 36px;
+  color: #506583;
+}
+.line-search span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 700px) {
   .analysis-preview {
@@ -367,6 +418,9 @@
   .cv-analysis textarea {
     height: 135px;
     font-size: 15px;
+  }
+  .line-search input {
+    font-size: 16px;
   }
   .cv-analysis,
   .analysis-results {
