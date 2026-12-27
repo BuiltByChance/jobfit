@@ -24,6 +24,8 @@ final class ReviewLibrary {
     private static final Map<String, String> LABELS = SkillDictionary.TERMS.stream().collect(Collectors
             .toUnmodifiableMap(t -> SkillDictionary.key(t.label()), SkillDictionary.Entry::label));
     private static final Pattern VOCABULARY = vocabulary();
+    private static final Pattern INVENTORY = Pattern.compile(
+            "(?iu)^(?:技能(?:清单)?|专业技能|技术栈|skills?)(?:\\h*:\\h*|\\h+)(.+?)[。.;!]?$");
     private static final Pattern AMBIGUOUS = Pattern.compile(
             "(?i)\\bgo\\s*-\\s*(?:to-market|live)|\\b(?:type|usb|objective)[ -]c\\b|"
             + "(?<![a-z0-9_])c(?=端|照|类驾照|证|级)");
@@ -44,6 +46,18 @@ final class ReviewLibrary {
                 + "|c\\+\\+(?:98|03|11|14|17|20|23|26)";
         return Pattern.compile("(?i)(?<![a-z0-9_.])(?:" + versioned + "|" + words
                 + ")(?![a-z0-9_#]|\\.[a-z]|\\+\\+)");
+    }
+
+    // Require an explicit heading and complete, known names. Never strip free text,
+    // qualifiers or ownership from a mixed sentence to manufacture a skill list.
+    static boolean onlySkillNames(String text) {
+        var match = INVENTORY.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC));
+        if (!match.matches()) return false;
+        for (String raw : match.group(1).split("[、,;/|]", -1)) {
+            var term = raw.strip();
+            if (!VOCABULARY.matcher(term).matches() || !LABELS.containsKey(SkillDictionary.key(term))) return false;
+        }
+        return true;
     }
 
     static Set<String> skills(String text) {

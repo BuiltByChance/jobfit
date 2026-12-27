@@ -79,6 +79,12 @@ final class ReviewChecks {
             }
         }
         if (limited && !practice) status = "boundary";
+        // A bare inventory gives no basis for a warning about ownership, plans or denial.
+        // Preserve that warning if another sentence mentions the same skill in context.
+        if (status.equals("boundary") && !limited && !practice && !Collections.disjoint(skills, all)
+                && refs.stream().allMatch(p -> ReviewLibrary.onlySkillNames(p.text()))
+                && input.resume.stream().allMatch(p -> Collections.disjoint(skills, ReviewLibrary.skills(p.text()))
+                        || ReviewLibrary.onlySkillNames(p.text()))) status = "related";
         if (status.equals("direct") && (!practice || limited
                 || (!skills.isEmpty() && Collections.disjoint(skills, all)))) status = "related";
         action = switch (status) {

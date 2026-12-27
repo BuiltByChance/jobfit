@@ -279,6 +279,28 @@ class ReviewContractTest {
         assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(input, wrap(eight + "," + ROW)));
     }
 
+    @Test void aPlainSkillsInventoryIsNotEvidenceOfAMissingRoleOrPersonalPractice() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        String row = ROW.replace("\"job\":2", "\"job\":1").replace("Java 或 Go", "有 MySQL 开发经验")
+                .replace("1,3", "1").replace("direct", "boundary").replace("join", "scope");
+        String posting = "有 MySQL 开发经验。";
+        for (String inventory : List.of("技能：MySQL。", "专业技能　Java、MySQL、Vue3。",
+                "技术栈: Spring Boot, MySQL", "Skills: MySQL / Java.")) {
+            var doc = new ReviewInput(inventory + "\n个人负责接口文档。", posting, "description");
+            for (String status : List.of("boundary", "direct", "related")) {
+                var item = live.verify(doc, wrap(row.replace("boundary", status))).items().getFirst();
+                assertEquals("related", item.status(), inventory);
+                assertEquals("task", item.action());
+                assertEquals(List.of(doc.resume.getFirst().span()), item.evidence());
+            }
+        }
+        for (String note : List.of("技能：MySQL（自学中）。", "项目由队友负责 MySQL。", "没有使用过 MySQL。",
+                "技能：MySQL。\n队友负责 MySQL 运维。", "技能：MySQL，计划用于下个项目。")) {
+            var doc = new ReviewInput(note, posting, "description");
+            assertEquals("boundary", live.verify(doc, wrap(row)).items().getFirst().status(), note);
+        }
+    }
+
     @Test void cachingRequiresAPersonalOperationAndAnObjectAndNeverUpgradesAnIndirectHit() {
         var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
         String row = wrap(ROW.replace("Java 或 Go", "Redis").replace("1,3", "1"));
