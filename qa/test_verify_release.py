@@ -40,6 +40,20 @@ class ReleaseChecks(unittest.TestCase):
             self.assertFalse((stage / "notes.txt").exists())
             self.assertFalse((stage / "not-committed.txt").exists())
 
+            git("add", "--", release.INPUTS[0])
+            git("commit", "-qm", "second fixture")
+            pinned = folder / "指定版本"
+            pinned.mkdir()
+            self.assertEqual(revision, release.export_commit(source, pinned, revision))
+            self.assertEqual((pinned / release.INPUTS[0]).read_text(encoding="utf8"), "committed")
+
+    def test_export_rejects_options_and_ambiguous_references_before_invoking_git(self):
+        with patch.object(release.subprocess, "check_output") as git:
+            for ref in ("--help", "HEAD~1", "a" * 7, "main", "f" * 39, "g" * 40):
+                with self.subTest(ref=ref), self.assertRaises(ValueError):
+                    release.export_commit(Path("."), Path("."), ref)
+            git.assert_not_called()
+
     def test_environment_is_scoped_to_the_build(self):
         with patch.object(os, "environ", {"JOBFIT_IMPORT_FILE": "unrelated", "SPRING_PROFILES_ACTIVE": "mysql",
                                          "SERVER_PORT": "1", "VITE_JOBFIT_LAB_PORT": "8766",

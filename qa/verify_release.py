@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -37,9 +38,11 @@ def build_env() -> dict[str, str]:
     return env
 
 
-def export_commit(root: Path, folder: Path) -> str:
+def export_commit(root: Path, folder: Path, ref: str = "HEAD") -> str:
+    if ref != "HEAD" and not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", ref):
+        raise ValueError("请指定 HEAD 或完整的 Git 提交编号")
     revision = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=root, text=True
+        ["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=root, text=True
     ).strip()
     print(f"验证 Git 提交 {revision}。未提交的修改不会进入本轮验证。", flush=True)
     archive = folder / "release.zip"

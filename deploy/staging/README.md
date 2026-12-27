@@ -56,6 +56,7 @@ stage() {
 }
 stage config --quiet
 stage build
+# 需要逐文件核对时，在这里按下文“核对候选镜像与在线资源”检查候选 JAR。
 stage up -d --no-build --wait --wait-timeout 200
 stage ps
 stage exec -T refresh python -B -m jobfit_ir.refresh status
@@ -192,12 +193,32 @@ nginx -t && systemctl reload nginx
 python -B -X utf8 deploy/staging/verify.py https://119.29.135.147
 ```
 
-若要确认本次发布包含新版的对照页、Word 导出模块和 PDF 字体，使用 `--dist` 检查整个前端构建。以下 PowerShell 命令从仓库根目录运行。请使用与候选镜像相同的源码、已安装的锁定依赖和全新输出目录。
+### 核对候选镜像与在线资源
+
+曾有一次本机与镜像使用了同一个提交，Windows 工作目录中练习简历的换行符却变成了 CRLF。它作为文本打进页面，导致脚本和首页摘要都发生变化。为了在切换服务前发现这类差异，先从 Git 提交导出源码，构建一份独立的核对目录。这样也能检查延迟加载的对照页、Word 导出模块和 PDF 字体。
+
+在仓库根目录使用 Python 3.11+、Git、Node.js 和项目指定的 pnpm。若候选镜像使用其他版本，请将 `HEAD` 换成候选的完整 Git 提交号。脚本在临时目录按锁文件安装依赖、检查类型并构建 `/staging/`，只将前端文件复制到新的输出目录。
 
 ```powershell
 $out = Join-Path (Get-Location) ("work/staging-dist-" + (New-Guid))
-pnpm --dir jobfit-frontend exec vite build --base=/staging/ --outDir $out
+python -B -X utf8 -m deploy.staging.artifacts build HEAD $out
 if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
+```
+
+在 `stage build` 后、`stage up` 前核对候选镜像内的 `/app/jobfit.jar`。可从候选镜像用 `docker create` 创建未启动的临时容器，用 `docker cp` 取出文件，再用 `docker rm` 移除该临时容器。核对时输入上一步的**清单 SHA-256**，首页摘要只覆盖一个文件。可以在有候选 JAR 和本仓库检查脚本的机器上直接执行，无需运行 JAR 或安装前端依赖。
+
+```powershell
+$jar = Read-Host '候选镜像中取出的 jobfit.jar 路径'
+$manifest = Read-Host '构建命令输出的清单 SHA-256'
+python -B -X utf8 -m deploy.staging.artifacts check-jar $jar $manifest
+if ($LASTEXITCODE -ne 0) { throw '校验未通过，请保留原服务' }
+```
+
+[核对脚本](artifacts.py)按相对路径排序，将各文件的路径、空格、十六进制 SHA-256 和换行符逐条写入摘要。增删文件、路径重复、内容变化都会使检查失败。可以用 `python -B -X utf8 -m unittest discover -s deploy/staging` 离线复测。
+
+切换完成后，在保存了 `$out` 的终端运行下面的命令，检查持久化、自动更新和线上实际返回的文件。
+
+```powershell
 python -B -X utf8 deploy/staging/verify.py https://119.29.135.147 --persistent --auto --dist $out
 ```
 
