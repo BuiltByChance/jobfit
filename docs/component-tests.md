@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-frontend)的 22 个测试文件共 196 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
+2026 年 12 月 27 日复验，[前端版本 5b7b92a](https://github.com/BuiltByChance/jobfit/tree/5b7b92ab6b28fb26a363cc508a2d7dc4caa3c124/jobfit-frontend)的 25 个测试文件共 213 项测试，全部通过。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 29 | 30 | 96.67% |
-| 再计入 App 和 5 个页面 | 35 | 36 | 97.22% |
+| 组件目录内的 Vue 和 React 组件 | 31 | 32 | 96.88% |
+| 再计入 App 和 6 个页面 | 38 | 39 | 97.44% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,396 / 2,691，即 89.03%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,596 / 2,883，即 90.04%。
 
 ## 组件目录
 
@@ -37,6 +37,8 @@
 | [components/ResumeComparison.vue](../jobfit-frontend/src/components/ResumeComparison.vue) | [resume-comparison.spec.ts](../jobfit-frontend/tests/unit/resume-comparison.spec.ts) | 同一岗位对比两版，只读接口区分原始分差、匹配度百分点和不计分项 |
 | [components/ResumeFile.vue](../jobfit-frontend/src/components/ResumeFile.vue) | [resume-file-panel.spec.ts](../jobfit-frontend/tests/unit/resume-file-panel.spec.ts) | 段落按原顺序追加，关闭预览不会删除已确认的表单内容 |
 | [components/ReviewAnalysis.vue](../jobfit-frontend/src/components/ReviewAnalysis.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 确认后仅发送两份编辑后的副本，编辑会重置确认，重复点击只请求一次 |
+| [components/ReviewComparison.vue](../jobfit-frontend/src/components/ReviewComparison.vue) | [review-comparison.spec.ts](../jobfit-frontend/tests/unit/review-comparison.spec.ts) | 两次对照只按相同岗位要点配对，句号位置和列表顺序变化不会伪造提升 |
+| [components/ReviewDraft.vue](../jobfit-frontend/src/components/ReviewDraft.vue) | [review-draft.spec.ts](../jobfit-frontend/tests/unit/review-draft.spec.ts) | 合并句子按一组对比，允许从草稿进入编辑、还原和返回 |
 | [components/ReviewMaterials.vue](../jobfit-frontend/src/components/ReviewMaterials.vue) | [evidence-panel.spec.ts](../jobfit-frontend/tests/unit/evidence-panel.spec.ts) | 异步读取取消后迟到的内容不能覆盖用户编辑 |
 | [components/ReviewResults.vue](../jobfit-frontend/src/components/ReviewResults.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 引用相隔的两句并合并到草稿，保留无关段落，能从任意原句撤销整组合并 |
 | [components/SkillField.vue](../jobfit-frontend/src/components/SkillField.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 粘贴多行标签，单项输入在失去焦点时保存，中文选字不触发提交 |
@@ -55,6 +57,7 @@ MatchBridge 和 MatchPanel 由同一条跨框架用例验证。该用例同时�
 | [views/ApplicationDesk.vue](../jobfit-frontend/src/views/ApplicationDesk.vue) | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | 访客看不到列表，登录后按到期日排序，支持搜索、进度筛选和更新 |
 | [views/Explore.vue](../jobfit-frontend/src/views/Explore.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | Explore 默认显示真实来源，筛选变化会废弃旧响应，允许主动切换示例 |
 | [views/ResumeDesk.vue](../jobfit-frontend/src/views/ResumeDesk.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | ResumeDesk 从示例创建时只提交可编辑字段，不改动原技能 |
+| [views/ReviewDesk.vue](../jobfit-frontend/src/views/ReviewDesk.vue) | [review-desk.spec.ts](../jobfit-frontend/tests/unit/review-desk.spec.ts) | 自带岗位从空白开始，访客无需注册即可本地核对，关闭后保留输入 |
 | [views/SearchLab.vue](../jobfit-frontend/src/views/SearchLab.vue) | [lab.spec.ts](../jobfit-frontend/tests/unit/lab.spec.ts) | 切换账号清空旧的私人查询 |
 
 ## 如何复核

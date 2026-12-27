@@ -51,7 +51,9 @@ node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
 
 [3 个本机浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)使用固定虚构样本，包含「云帆 Java」查询、未收录词、空结果恢复和进入本机检索后返回原列表。可对照[固定样本下的逐词得分](discovery-bm25f.png)。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
 
-[本次验收版 53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、196 项前端测试、34 项浏览器测试。同一份后端代码在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
+[本次验收版 5b7b92a](https://github.com/BuiltByChance/jobfit/tree/5b7b92ab6b28fb26a363cc508a2d7dc4caa3c124)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、213 项前端测试、37 项浏览器测试。后端与 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-backend) 相同。该后端此前已在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
+
+[独立对照页的三条浏览器测试](../jobfit-frontend/tests/e2e/review-desk.spec.ts)包含在上述 37 项中。第一条核对访客读文件、本地对照和登录。另两条只模拟模型相关的两个接口，实际在浏览器编辑、下载、重新导入，并检查第二次分析需独立确认、请求不含上次的回复。模拟结果用于验证界面和请求范围，不能衡量千问的判断质量。
 
 另用 [整份简历对照](ai-review.md) 的虚构输入验证真实千问。打包后的隔离站中，[访客流程](../jobfit-frontend/scripts/check-evidence.mjs)检查 7 种宽度且不发送写请求，[登录流程](../jobfit-frontend/scripts/check-review-service.mjs)核对发送范围、跨段引用、团队分工、缺少依据、改写与再次查看。登录流程只接受明确启用的本机临时站点，每次运行会产生一次计费请求，不连接公众测试站。
 
@@ -121,7 +123,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-本轮 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21) 的 196 项 Vitest 用例全部通过。组件目录为 29/30，加上 App 和 5 个页面后为 35/36，V8 行覆盖率为 2,396/2,691。只有装饰插图 HeroArt 没有单独的行为断言。
+本轮 [5b7b92a](https://github.com/BuiltByChance/jobfit/tree/5b7b92ab6b28fb26a363cc508a2d7dc4caa3c124) 的 213 项 Vitest 用例全部通过。组件目录为 31/32，加上 App 和 6 个页面后为 38/39，V8 行覆盖率为 2,596/2,883（90.04%）。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 
