@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import Modal from './Modal.vue'
-import { api, ApiError, messageOf } from '../api'
+import { api, ApiError, messageOf, prepareSignIn } from '../api'
 import { user, dialog, guidedDemo, staging, persistent, syncSession, notify } from '../state'
 import type { User } from '../types'
 
@@ -13,6 +13,25 @@ const error = ref('')
 const busy = ref(false)
 const visible = ref(false)
 const practiceFilled = ref(false)
+let hideTimer: ReturnType<typeof setTimeout>
+function hidePassword() {
+  visible.value = false
+  clearTimeout(hideTimer)
+}
+function togglePassword() {
+  if (visible.value) return hidePassword()
+  visible.value = true
+  hideTimer = setTimeout(hidePassword, 10000)
+}
+onMounted(() => {
+  window.addEventListener('blur', hidePassword)
+  document.addEventListener('visibilitychange', hidePassword)
+})
+onBeforeUnmount(() => {
+  hidePassword()
+  window.removeEventListener('blur', hidePassword)
+  document.removeEventListener('visibilitychange', hidePassword)
+})
 const canFillPractice = computed(
   () =>
     guidedDemo.value &&
@@ -28,10 +47,15 @@ const editing = computed(() => dialog.value === 'profile')
 const title = computed(() =>
   editing.value ? '个人资料' : registering.value ? '创建账号' : '登录 JobFit',
 )
-watch(dialog, () => {
-  error.value = ''
-  visible.value = false
-})
+watch(
+  dialog,
+  () => {
+    error.value = ''
+    hidePassword()
+    password.value = ''
+  },
+  { flush: 'sync' },
+)
 
 function fillPractice() {
   if (!canFillPractice.value) return
@@ -46,6 +70,7 @@ function fillPractice() {
 
 async function submit() {
   if (busy.value) return
+  hidePassword()
   busy.value = true
   error.value = ''
   let created = false
@@ -54,29 +79,33 @@ async function submit() {
       user.value = await api<User>('/account', 'PUT', { displayName: nick.value.trim() })
       notify('昵称已更新')
     } else {
-      if (registering.value) {
-        if (new TextEncoder().encode(password.value).length > 72)
-          throw new ApiError('密码过长，请控制在 72 字节内', 400)
+      if (new TextEncoder().encode(password.value).length > 72)
+        throw new ApiError('密码过长，请控制在 72 字节内', 400)
+      const create = registering.value
+      const credentials = { username: username.value, password: password.value }
+      const displayName = nick.value.trim()
+      await prepareSignIn()
+      if (create) {
         await api('/auth/register', 'POST', {
-          username: username.value,
-          displayName: nick.value.trim(),
-          password: password.value,
+          ...credentials,
+          displayName,
         })
         created = true
       }
-      await api(
-        '/auth/login',
-        'POST',
-        new URLSearchParams({ username: username.value, password: password.value }),
-      )
+      await api('/auth/login', 'POST', new URLSearchParams(credentials))
+      password.value = ''
       await syncSession()
       notify(created ? '账号已创建，欢迎使用 JobFit' : '已登录')
     }
     dialog.value = null
   } catch (e) {
-    if (e instanceof ApiError && e.status === 403) await syncSession().catch(() => {})
+    if (e instanceof ApiError && e.status === 403 && editing.value) await syncSession().catch(() => {})
     if (created) dialog.value = 'login'
-    error.value = created ? '账号已创建，请重新登录' : messageOf(e)
+    error.value = created
+      ? '账号已创建，请重新登录'
+      : e instanceof ApiError && e.status === 403 && !editing.value
+        ? '登录会话已改变，请再试一次。若仍然失败，请检查浏览器是否允许本站使用 Cookie。'
+        : messageOf(e)
   } finally {
     busy.value = false
   }
@@ -102,6 +131,7 @@ async function submit() {
       <label v-if="!editing"
         >账号<input
           v-model.trim="username"
+          :readonly="busy"
           data-autofocus
           required
           minlength="3"
@@ -113,6 +143,7 @@ async function submit() {
       <label v-if="editing || registering"
         >昵称<input
           v-model="nick"
+          :readonly="busy"
           required
           maxlength="40"
           placeholder="希望怎样称呼你"
@@ -123,6 +154,7 @@ async function submit() {
         <span class="pass-input"
           ><input
             v-model="password"
+            :readonly="busy"
             required
             minlength="8"
             maxlength="72"
@@ -134,7 +166,8 @@ async function submit() {
             class="icon-btn"
             type="button"
             :aria-label="visible ? '隐藏密码' : '显示密码'"
-            @click="visible = !visible"
+            :disabled="busy"
+            @click="togglePassword"
           >
             <EyeOff v-if="visible" :size="18" /><Eye v-else :size="18" />
           </button>
@@ -146,7 +179,12 @@ async function submit() {
       </button>
       <p v-if="!editing" class="hint center">
         {{ registering ? '已有账号？' : '还没有账号？' }}
-        <button type="button" class="link" @click="dialog = registering ? 'login' : 'register'">
+        <button
+          type="button"
+          class="link"
+          :disabled="busy"
+          @click="dialog = registering ? 'login' : 'register'"
+        >
           {{ registering ? '直接登录' : '立即注册' }}
         </button>
       </p>

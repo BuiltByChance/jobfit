@@ -72,7 +72,10 @@ it('演示环境在切换登录与注册时继续提示数据会被清空', asyn
   expect(w.get('.account-form').text()).toContain('清空')
 })
 it('AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误', async () => {
-  const fetch = vi.fn().mockResolvedValue(response({ message: '账号已被占用' }, 409))
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({ user: null, csrfToken: 'fresh' }))
+    .mockResolvedValueOnce(response({ message: '账号已被占用' }, 409))
   vi.stubGlobal('fetch', fetch)
   dialog.value = 'login'
   const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
@@ -91,6 +94,86 @@ it('AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误', asyn
   await w.get('form').trigger('submit')
   await flushPromises()
   expect(w.get('[role=alert]').text()).toBe('账号已被占用')
+  expect(w.get('.pass-input input').attributes('type')).toBe('password')
+  expect(fetch.mock.calls[1][1].headers['X-CSRF-TOKEN']).toBe('fresh')
+})
+it('登录前只读取最新会话，双击或会话又变化都不重试写入', async () => {
+  let ready!: (r: Response) => void
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((done) => {
+          ready = done
+        }),
+    )
+    .mockResolvedValueOnce(response({ message: 'expired' }, 403))
+  vi.stubGlobal('fetch', fetch)
+  dialog.value = 'login'
+  const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
+  await w.get('[autocomplete=username]').setValue('member')
+  await w.get('[autocomplete=current-password]').setValue('test-data')
+  await w.get('form').trigger('submit')
+  await w.get('form').trigger('submit')
+  expect(fetch.mock.calls).toHaveLength(1)
+  expect(fetch.mock.calls[0][0]).toMatch(/\/api\/session$/)
+  expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'GET', cache: 'no-store', body: undefined })
+  expect(w.get('.link').attributes('disabled')).toBeDefined()
+  ready(response({ user: null, csrfToken: 'renewed' }))
+  await flushPromises()
+  expect(fetch.mock.calls).toHaveLength(2)
+  expect(fetch.mock.calls[1][0]).toMatch(/\/api\/auth\/login$/)
+  expect(fetch.mock.calls[1][1].headers['X-CSRF-TOKEN']).toBe('renewed')
+  expect(w.get('[role=alert]').text()).toContain('登录会话已改变')
+})
+it.each([
+  [{ user: profile, csrfToken: 'someone' }, '其他页面已登录'],
+  [{ user: null, csrfToken: '' }, '无法获取登录会话'],
+  [{}, '无法获取登录会话'],
+] as const)('若其他页面已登录或未能恢复访客会话，阻止注册提交 %s', async (payload, message) => {
+  const fetch = vi.fn().mockResolvedValueOnce(response(payload))
+  vi.stubGlobal('fetch', fetch)
+  dialog.value = 'register'
+  const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain(message)
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(fetch.mock.calls[0][1].method).toBe('GET')
+})
+it('注册已完成但登录受阻时，保留账号和提示，不自动再注册', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({ user: null, csrfToken: 'fresh' }))
+    .mockResolvedValueOnce(response(undefined, 201))
+    .mockResolvedValueOnce(response({}, 403))
+  vi.stubGlobal('fetch', fetch)
+  dialog.value = 'register'
+  const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
+  await w.get('[autocomplete=username]').setValue('new_member')
+  await w.get('[autocomplete=new-password]').setValue('test-data')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('账号已创建')
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(w.get<HTMLInputElement>('[autocomplete=username]').element.value).toBe('new_member')
+  expect(w.get<HTMLInputElement>('[autocomplete=current-password]').element.value).toBe('')
+})
+it('切换窗口和超时都能自动收起明文密码', async () => {
+  vi.useFakeTimers()
+  dialog.value = 'login'
+  const w = mount(AccountDialog, { global: { stubs: { teleport: true } } })
+  const fieldType = () => w.get<HTMLInputElement>('[autocomplete=current-password]').element.type
+  await nextTick()
+  await w.get('[aria-label=显示密码]').trigger('click')
+  expect(fieldType()).toBe('text')
+  window.dispatchEvent(new Event('blur'))
+  await nextTick()
+  expect(fieldType()).toBe('password')
+  await w.get('[aria-label=显示密码]').trigger('click')
+  expect(fieldType()).toBe('text')
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(fieldType()).toBe('password')
 })
 it('Explore 默认显示真实来源，筛选变化会废弃旧响应，允许主动切换示例', async () => {
   let resolveOld!: (value: Response) => void

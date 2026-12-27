@@ -45,6 +45,16 @@ export async function session() {
   return { user: data.user, guidedDemo: data.guidedDemo === true, persistent: data.persistent === true }
 }
 
+// A sign-in form can outlive its anonymous session. Refresh before sending credentials.
+// Never retry a write or use the token of an account signed in from another tab.
+export async function prepareSignIn() {
+  const data = await api<Session>('/session')
+  if (data?.user) throw new ApiError('其他页面已登录，请刷新本页后确认当前账号。', 409)
+  if (data?.user !== null || !data.csrfToken?.trim())
+    throw new ApiError('无法获取登录会话，请稍后重试。', 503)
+  csrf = data.csrfToken
+}
+
 export function query(filters: Filters, resumeId: number, saved: boolean, page: number, size = 6) {
   const [unit, minSalary, maxSalary] = filters.pay.split(':')
   const { q, city, type, category, sort, source } = filters
