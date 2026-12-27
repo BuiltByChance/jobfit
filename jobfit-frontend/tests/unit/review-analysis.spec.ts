@@ -424,6 +424,20 @@ it('再次核对中途取消或模型失败时保留原结果和合并草稿，�
   w.unmount()
 })
 
+it('第六版连同省略项最多八条，旧版本保留五条上限', () => {
+  const result = report()
+  const current = { ...access, version: 'analysis6' }
+  result.advice.omitted = 3
+  expect(matchesPreview(result, sent, access)).toBe(true)
+  result.advice.omitted = 4
+  expect(matchesPreview(result, sent, access)).toBe(false)
+  result.version = current.version
+  result.advice.omitted = 6
+  expect(matchesPreview(result, sent, current)).toBe(true)
+  result.advice.omitted = 7
+  expect(matchesPreview(result, sent, current)).toBe(false)
+})
+
 it('拒绝错引、逆序、其他版本或无来源的回复，失败不自动重发', async () => {
   expect(matchesPreview(report(), sent, access)).toBe(true)
   const wrong = report()

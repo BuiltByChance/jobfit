@@ -137,6 +137,62 @@ test('只有职位信息时等待原文，补入非技术岗位职责可发送�
   expect(apiCalls).toEqual([])
 })
 
+test('混合要求共用岗位原句，八项结果能在手机上分别修改简历证据', async ({ page }) => {
+  const access = { model: 'fixture', version: 'analysis6', available: true, remaining: 12 }
+  const lines = ['我用 MySQL 设计预约表。', '我没有做过慢查询调优。']
+  const updated = '我用 MySQL 设计预约表，设置了时段唯一约束。'
+  const points = ['掌握 MySQL 表设计', '有慢查询调优经验优先。']
+  const original = points.join('，')
+  const other = ['Redis', 'Spring Boot', 'Java', 'Vue', 'TypeScript', 'CSS']
+  const requests: Materials[] = []
+  await page.route('**/api/review/options', (r) => r.fulfill({ json: access }))
+  await page.route('**/api/review/analysis', (r) => {
+    const sent: Materials = r.request().postDataJSON()
+    requests.push(sent)
+    const targets = sections(sent.posting)
+    const evidence = sections(sent.resume)
+    const items = [...points, ...other].map((point, i) => ({
+      target: targets[Math.max(i - 1, 0)],
+      point,
+      evidence: i < 2 ? [evidence[i]] : [],
+      status: ['direct', 'boundary'][i] ?? 'missing',
+      action: ['keep', 'scope'][i] ?? 'skip',
+      tip: '请核对实际分工。',
+    }))
+    return r.fulfill({ json: { ...access, remaining: 11, advice: { items, omitted: 0 } } })
+  })
+  await page.goto('/#/review')
+  await page.locator('.analysis-notice button').click()
+  await register(page)
+  await page.locator('#analysis-cv').fill(lines.join('\n'))
+  await page.locator('#analysis-job').fill([original, ...other].join('\n'))
+  await page.locator('.analysis-confirm input').check()
+  await button(page, '确认发送并分析').click()
+  const cards = page.locator('.result-card')
+  await expect(cards).toHaveCount(8)
+  await expect(page.locator('.analysis-results .analysis-foot')).toContainText('最多列 8 项')
+  await page.setViewportSize({ width: 320, height: 720 })
+  for (const i of [1, 0]) {
+    const card = cards.nth(i)
+    await expect(card.locator('h4')).toHaveText(points[i])
+    await expect(card.locator('.result-source')).toContainText('岗位第 1 句 · ' + original)
+    await expect(card.locator('.result-label')).toHaveText(['有实践描述', '需核对表述'][i])
+    await expect(card.locator('.result-lines button')).toHaveCount(1)
+    await card.getByRole('button', { name: '修改简历第 ' + (i + 1) + ' 句' }).click()
+    const editor = page.getByLabel('我的改写')
+    await expect(editor).toHaveValue(lines[i])
+    if (i === 1) await button(page, '返回分析结果').click()
+    else {
+      await editor.fill(updated)
+      await button(page, '保存到草稿').click()
+    }
+  }
+  await button(page, '查看草稿（已修改）').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(updated + '\n' + lines[1])
+  expect(requests).toHaveLength(1)
+  expect(requests[0].posting).toBe([original, ...other].join('\n'))
+})
+
 test('摘要的第六项可在本机定位并修改，手机上操作不会再发请求', async ({ page }) => {
   const access = { model: 'fixture', version: 'analysis5', available: true, remaining: 12 }
   const line = '下一步计划用 Playwright 测试表单。'

@@ -21,6 +21,7 @@ import {
   draftText,
   extract,
   findingLabels,
+  reviewLimit,
   sections,
   type AnalysisItem,
   type Reference,
@@ -167,7 +168,9 @@ watch(mode, async (current, previous) => {
         </button>
         <div v-if="localSkill" class="unlisted-content">
           <p>
-            千问每次最多列 5 项。这里用本机词表查找已发送副本中的原句，不判断熟练程度，也不再次发送。
+            千问每次最多列
+            {{ reviewLimit(report.version) }}
+            项。这里用本机词表查找已发送副本中的原句，不判断熟练程度，也不再次发送。
           </p>
           <div v-if="unlisted.length > 1" class="unlisted-labels" role="group" aria-label="选择技能">
             <button
@@ -274,7 +277,7 @@ watch(mode, async (current, previous) => {
         </section>
       </div>
       <p class="analysis-foot">
-        千问按发送时的副本分析，最多列 5
+        千问按发送时的副本分析，最多列 {{ reviewLimit(report.version) }}
         项。没有列出的要求仍需核对。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制或下载草稿。
       </p>
       <div class="analysis-buttons">

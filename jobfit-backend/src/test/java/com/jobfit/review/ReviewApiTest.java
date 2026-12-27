@@ -80,7 +80,7 @@ class ReviewApiTest extends ApiTest {
                     org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("example.invalid"))));
         }
         mvc.perform(get(OPTIONS).session(session)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("analysis5"))
+                .andExpect(jsonPath("$.version").value("analysis6"))
                 .andExpect(jsonPath("$.remaining").value(12));
         verifyNoInteractions(client);
     }
@@ -112,7 +112,7 @@ class ReviewApiTest extends ApiTest {
             return new ReviewModel.Result(ReviewModel.State.OK, 42, 24, prompt.verify(input, ANSWER));
         });
         submit(first, VALID).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("analysis5"))
+                .andExpect(jsonPath("$.version").value("analysis6"))
                 .andExpect(jsonPath("$.advice.items[0].status").value("boundary"))
                 .andExpect(jsonPath("$.advice.items[0].evidence[0].number").value(1))
                 .andExpect(jsonPath("$.advice.items[0].evidence[0].start").value(0))

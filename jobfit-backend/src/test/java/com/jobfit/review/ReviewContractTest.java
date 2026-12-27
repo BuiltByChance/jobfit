@@ -127,8 +127,8 @@ class ReviewContractTest {
     }
 
     @Test void distinctBoardSkillsRequireTheirOwnLabelAndSourceEvenOnTheSameLine() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
-        var previous = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        var previous = new ReviewPrompt(ReviewPrompt.Version.analysis5);
         assertNotEquals(previous.digest, live.digest);
         var compact = new ReviewInput(CV, "职位　后端开发。任职要求提到　Java、Redis。岗位职责提到　Vue", "summary");
         var lines = new ReviewInput(CV, "职位　后端开发\n任职要求提到　Java、Redis\n岗位职责提到　Vue", "summary");
@@ -145,7 +145,7 @@ class ReviewContractTest {
     }
 
     @Test void separateSkillsOnTheSameBoardLineCanHaveDifferentResponsibilities() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
         var sample = new ReviewInput("独立实现编辑器，使用 Vue 3 和 TypeScript 管理字段。没有用过 React。",
                 "任职要求提到　Vue、React、TypeScript", "summary");
         var vue = ROW.replace("1,3","1").replace("Java 或 Go","Vue").replace("\"job\":2","\"job\":1");
@@ -158,7 +158,7 @@ class ReviewContractTest {
     }
 
     @Test void restoreOnlyTheExistingLastStopOfACompleteRequirementForRechecks() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
         String full = "Java 或 Go 开发预约接口。";
         String withoutStop = ROW.replace("Java 或 Go", full.substring(0, full.length() - 1));
         String withStop = ROW.replace("Java 或 Go", full);
@@ -180,8 +180,84 @@ class ReviewContractTest {
         assertEquals(longPoint, live.verify(longDoc, wrap(ROW.replace("Java 或 Go", longPoint))).items().getFirst().point());
     }
 
+    @Test void independentClausesShareTheJobSentenceButKeepTheirOwnEvidence() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        var example = new ReviewInput("我用 MySQL 设计了活动记录表。\n未做过慢查询调优。",
+                "掌握 MySQL 表设计，有慢查询调优经验优先。", "description");
+        var checked = live.verify(example, """
+                {"items":[
+                  {"job":1,"point":"掌握 MySQL 表设计","status":"direct","refs":[1],
+                   "action":"verify","anchor":"活动记录表"},
+                  {"job":2,"point":"有慢查询调优经验优先","status":"direct","refs":[2],
+                   "action":"method","anchor":""}
+                ]}
+                """);
+        assertEquals(0, checked.omitted());
+        assertEquals(2, checked.items().size());
+        var core = checked.items().getFirst();
+        var bonus = checked.items().getLast();
+        assertEquals(example.posting.getFirst().span(), core.target());
+        assertEquals(core.target(), bonus.target());
+        assertEquals("掌握 MySQL 表设计", core.point());
+        assertEquals("direct", core.status());
+        assertEquals(List.of(example.resume.getFirst().span()), core.evidence());
+        assertTrue(bonus.point().contains("经验优先"));
+        assertEquals("boundary", bonus.status());
+        assertEquals("scope", bonus.action());
+        assertEquals(List.of(example.resume.getLast().span()), bonus.evidence());
+    }
+
+    @Test void modelNumbersCannotMoveCitationsInTheConfirmedSource() throws Exception {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        var doc = new ReviewInput(CV, "📌 实现接口,  熟悉分布式部署优先。\n熟悉 Redis。", "description");
+        var context = JSON.readTree(live.request(doc, "fixture").at("/messages/1/content").textValue());
+        assertEquals(3, context.path("岗位").size());
+        assertEquals("📌 实现接口", context.at("/岗位/0/原句").textValue());
+        assertEquals("熟悉分布式部署优先。", context.at("/岗位/1/原句").textValue());
+        assertEquals(3, context.at("/岗位/2/编号").intValue());
+        var row = ROW.replace("Java 或 Go", "熟悉分布式部署优先")
+                .replace("1,3", "").replace("direct", "missing");
+        var later = row.replace("\"job\":2", "\"job\":3").replace("熟悉分布式部署优先", "熟悉 Redis");
+        var result = live.verify(doc, wrap(row + "," + later));
+        assertEquals(2, result.items().size());
+        assertEquals("熟悉分布式部署优先。", result.items().getFirst().point());
+        assertEquals(doc.posting.getFirst().span(), result.items().getFirst().target());
+        assertEquals(doc.posting.getLast().span(), result.items().getLast().target());
+        assertThrows(ReviewPrompt.Rejected.class,
+                () -> live.verify(doc, wrap(row.replace("熟悉分布式部署优先", "实现接口"))));
+        assertThrows(ReviewPrompt.Rejected.class,
+                () -> live.verify(doc, wrap(row.replace("熟悉分布式部署优先", doc.posting.getFirst().text()))));
+        assertEquals(2, ReviewRequirement.from(doc, false).size());
+        assertFalse(ReviewRequirement.from(doc, true).toString().contains("实现接口"));
+    }
+
+    @Test void leaveAmbiguousPreferencesExemptionsAndSummariesIntact() {
+        for (String text : List.of("开发 Java 或 Go 接口，掌握一门即可。",
+                "实现接口，能说明验证过程。", "实现接口，有相关项目经验优先。",
+                "开发接口，不要求部署经验。", "无需开发经验，有部署经验优先。",
+                "开发接口或，有运维经验优先。", "开发，测试，有部署经验优先。",
+                "开".repeat(49) + "，有运维经验优先。")) {
+            var doc = new ReviewInput(CV, text, "description");
+            assertEquals(List.of(new ReviewRequirement(doc.posting.getFirst(), text)),
+                    ReviewRequirement.from(doc, true));
+        }
+        var board = new ReviewInput(CV, "开发接口，有运维经验优先。", "summary");
+        assertEquals(1, ReviewRequirement.from(board, true).size());
+    }
+
+    @Test void boundResponseSizeIncludingOmittedRowsForEachPromptVersion() {
+        String five = String.join(",", java.util.Collections.nCopies(5, ROW));
+        String eight = String.join(",", java.util.Collections.nCopies(8, ROW));
+        var previous = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        assertEquals(4, previous.verify(input, wrap(five)).omitted());
+        assertThrows(ReviewPrompt.Rejected.class, () -> previous.verify(input, wrap(five + "," + ROW)));
+        assertEquals(7, live.verify(input, wrap(eight)).omitted());
+        assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(input, wrap(eight + "," + ROW)));
+    }
+
     @Test void cachingRequiresAPersonalOperationAndAnObjectAndNeverUpgradesAnIndirectHit() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
         String row = wrap(ROW.replace("Java 或 Go", "Redis").replace("1,3", "1"));
         String posting = "其他。用 Redis 做缓存。";
         for (String line : List.of("我用 Redis 缓存热门课程列表。", "本人使用Redis缓存了查询结果", "我通过 redis 缓存商品库存。")) {

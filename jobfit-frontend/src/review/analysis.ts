@@ -148,6 +148,10 @@ function correct(ref: Reference, parts: Reference[]) {
   return !!part && part.number === ref.number && ref.start === part.start && ref.end === part.end
 }
 
+export function reviewLimit(version: string) {
+  return version === 'analysis6' ? 8 : 5
+}
+
 export function matchesPreview(result: Analysis, sent: Materials, access: Access) {
   const report = result?.advice
   if (
@@ -156,7 +160,7 @@ export function matchesPreview(result: Analysis, sent: Materials, access: Access
     !report.items.length ||
     !Number.isInteger(report.omitted) ||
     report.omitted < 0 ||
-    report.omitted + report.items.length > 5 ||
+    report.omitted + report.items.length > reviewLimit(access.version) ||
     result.model !== access.model ||
     result.version !== access.version
   )

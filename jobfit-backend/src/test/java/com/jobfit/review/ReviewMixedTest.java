@@ -103,11 +103,12 @@ class ReviewMixedTest {
             int passed = label.matched(items);
             matched += passed;
             total += label.checks().size();
-            boolean ok = label.complete(items);
+            int omitted = result.advice() == null ? 0 : result.advice().omitted();
+            boolean ok = omitted == 0 && label.complete(items);
             if (ok) complete++;
-            System.out.printf("MIX %s %s %d/%d %s%n", example.id(), result.state(), passed,
-                    label.checks().size(), ok ? "MATCH" : "CHECK");
-            if (!ok) for (var item : items) {
+            System.out.printf("MIX %s %s %d/%d omitted=%d %s%n", example.id(), result.state(), passed,
+                    label.checks().size(), omitted, ok ? "MATCH" : "CHECK");
+            for (var item : items) {
                 int start = example.posting().indexOf(item.point());
                 System.out.printf("SPAN J%d [%d,%d) %s %s%n", item.target().number(), start,
                         start + item.point().length(), item.status(), numbers(item));

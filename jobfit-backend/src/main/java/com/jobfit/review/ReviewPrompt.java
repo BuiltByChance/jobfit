@@ -17,9 +17,10 @@ import static com.jobfit.review.ReviewInput.JSON;
 /** Compare a whole document pair. The model selects references, the server resolves them. */
 final class ReviewPrompt {
     enum Version {
-        analysis3, analysis3NoNotes, analysis4, analysis5;
+        analysis3, analysis3NoNotes, analysis4, analysis5, analysis6;
 
-        boolean usesTagChoices() { return this == analysis4 || this == analysis5; }
+        boolean usesTagChoices() { return this == analysis4 || this == analysis5 || this == analysis6; }
+        int itemLimit() { return this == analysis6 ? 8 : 5; }
     }
     enum Reject { FORMAT, CITATION, UNSAFE, EMPTY }
 
@@ -77,8 +78,12 @@ final class ReviewPrompt {
     ObjectNode request(ReviewInput input, String model) {
         var context = JSON.createObjectNode();
         context.put("岗位来源", input.summary ? "岗位摘要，只有提及信息" : "用户提供的岗位描述");
-        addParts(context, "岗位", input.posting);
-        addParts(context, "简历", input.resume);
+        var requirements = ReviewRequirement.from(input, version == Version.analysis6);
+        var jobs = context.putArray("岗位");
+        for (int i = 0; i < requirements.size(); i++)
+            jobs.addObject().put("编号", i + 1).put("原句", requirements.get(i).text());
+        var cv = context.putArray("简历");
+        input.resume.forEach(p -> cv.addObject().put("编号", p.span().number()).put("原句", p.text()));
         if (version != Version.analysis3NoNotes) {
             var notes = context.putArray("参考提示");
             ReviewLibrary.retrieve(input).forEach(guide -> notes.add(guide.note()));
@@ -100,11 +105,6 @@ final class ReviewPrompt {
         return req;
     }
 
-    private static void addParts(ObjectNode context, String key, List<ReviewInput.Part> parts) {
-        var array = context.putArray(key);
-        parts.forEach(p -> array.addObject().put("编号", p.span().number()).put("原句", p.text()));
-    }
-
     Advice verify(ReviewInput input, String response) {
         JsonNode data;
         try {
@@ -114,13 +114,14 @@ final class ReviewPrompt {
             throw new Rejected(Reject.FORMAT);
         }
         if (!data.isObject() || data.size() != 1 || !data.path("items").isArray()
-                || data.path("items").size() > 5) throw new Rejected(Reject.FORMAT);
+                || data.path("items").size() > version.itemLimit()) throw new Rejected(Reject.FORMAT);
         var items = new ArrayList<Item>();
+        var requirements = ReviewRequirement.from(input, version == Version.analysis6);
         var seen = new HashSet<String>();
         var reason = Reject.EMPTY;
         for (var row : data.get("items")) {
             try {
-                var item = resolve(input, row);
+                var item = resolve(input, requirements, row);
                 if (seen.add(item.point())) items.add(item);
             } catch (Rejected ex) {
                 reason = ex.reason;
@@ -131,11 +132,13 @@ final class ReviewPrompt {
         return new Advice(List.copyOf(items), data.get("items").size() - items.size());
     }
 
-    private Item resolve(ReviewInput input, JsonNode row) {
+    private Item resolve(ReviewInput input, List<ReviewRequirement> requirements, JsonNode row) {
         if (!row.isObject() || row.size() != 6 || !row.path("point").isTextual()
                 || !row.path("anchor").isTextual() || !row.path("action").isTextual() || !row.path("status").isTextual()
                 || !row.path("refs").isArray()) throw new Rejected(Reject.FORMAT);
-        var target = at(input.posting, row.path("job"));
+        var requirement = at(requirements, row.path("job"));
+        var target = requirement.source();
+        String excerpt = requirement.text();
         String point = row.get("point").textValue().strip();
         String status = row.get("status").textValue();
         if (point.isBlank() || point.length() > 48) throw new Rejected(Reject.CITATION);
@@ -143,19 +146,19 @@ final class ReviewPrompt {
                 && (!input.tags.contains(point) || !ReviewInput.tagsIn(target).contains(point))) {
             throw new Rejected(Reject.CITATION);
         }
-        if (!target.text().contains(point)) {
+        if (!excerpt.contains(point)) {
             // Restore ONLY width variants of the same space. Indexes are unchanged. Never use fuzzy
             // matching for a different digit, qualifier, technology, or choice of alternatives.
-            String line = target.text().replace('　', ' ');
+            String line = excerpt.replace('　', ' ');
             String requested = point.replace('　', ' ');
             int start = line.indexOf(requested);
             if (start < 0 || start != line.lastIndexOf(requested)) throw new Rejected(Reject.CITATION);
-            point = target.text().substring(start, start + point.length());
+            point = excerpt.substring(start, start + point.length());
         }
         // A complete requirement may be quoted with or without its final stop. Only
         // restore it from that exact sentence, never expand a fragment or a board tag.
-        if (!input.summary && target.text().length() <= 48 && target.text().equals(point + "。"))
-            point = target.text();
+        if (!input.summary && excerpt.length() <= 48 && excerpt.equals(point + "。"))
+            point = excerpt;
         if (!STATUS.contains(status) || row.get("refs").size() > 4
                 || row.get("refs").isEmpty() != status.equals("missing")) throw new Rejected(Reject.FORMAT);
 
@@ -170,7 +173,7 @@ final class ReviewPrompt {
                 row.get("anchor").textValue().strip());
     }
 
-    private static ReviewInput.Part at(List<ReviewInput.Part> parts, JsonNode id) {
+    private static <T> T at(List<T> parts, JsonNode id) {
         if (!id.isIntegralNumber() || !id.canConvertToInt() || id.intValue() < 1 || id.intValue() > parts.size())
             throw new Rejected(Reject.CITATION);
         return parts.get(id.intValue() - 1);
