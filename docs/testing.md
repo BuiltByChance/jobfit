@@ -43,6 +43,8 @@ node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
 
 [浏览器检查](../jobfit-frontend/scripts/check-staging.mjs)只允许同源 `/staging/` 下的 GET 请求，不访问外部招聘页。在 320、390、740、768、1024 和 1366 像素宽度检查布局及链接。翻页用例需要广州的 Java 搜索结果超过一页。检查在浏览器绘制前读取所选岗位和详情，避免只验证最后画面而漏掉切换时的旧分数。[评分回归测试](../jobfit-frontend/tests/unit/matching.spec.ts)还会在 Vue 更新完成时直接断言 React 评分卡已经同步。
 
+同一脚本从当前岗位打开对照弹窗，检查示例简历没有被带入，再从「AI 对照」进入空白页。用虚构 TXT 验证邮箱遮盖、两项技能的本地对照、返回材料、取消清空和确认清空。选文件后只放行延迟加载的脚本、样式和字体，若有数据请求则测试失败。运行时请和全量静态资源校验错开，避免两批请求同时触发测试站限流。
+
 在本机隔离环境中，逐页核对了首次上线快照的 342 页结果的来源链接、字段及技能出处，并用临时账号复验收藏、简历对比、投递阶段和取消收藏后保留笔记。来源链接与快照一致只能证明转交地址正确，实际招聘状态仍应以原文为准。
 
 [容器重建与换批测试](../deploy/staging/check_storage.py)在本机由 `python -B -X utf8 deploy/staging/check_storage.py` 启动，要求本机 Docker 与 Compose。脚本创建独立临时项目和虚构岗位，在回环接口注册虚构账号，保存昵称、两份简历、收藏和面试记录。重建数据库及应用后，旧会话失效，原账号重新登录取回相同记录，另一账号看不到这些记录。随后切换精简快照，连续检查普通岗位与 BM25F 总量、下架岗位历史收藏和面试笔记，重建后再核对批次。测试结束只清理本次临时项目和有对应标签的临时卷。
@@ -51,9 +53,9 @@ node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
 
 [3 个本机浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)使用固定虚构样本，包含「云帆 Java」查询、未收录词、空结果恢复和进入本机检索后返回原列表。可对照[固定样本下的逐词得分](discovery-bm25f.png)。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
 
-[本次验收版 5b7b92a](https://github.com/BuiltByChance/jobfit/tree/5b7b92ab6b28fb26a363cc508a2d7dc4caa3c124)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、213 项前端测试、37 项浏览器测试。后端与 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-backend) 相同。该后端此前已在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
+[本次验收版 5d7dbcf](https://github.com/BuiltByChance/jobfit/tree/5d7dbcf9c8091e440bd4c2fefae8f72535e5f74a)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、216 项前端测试、39 项浏览器测试。后端与 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-backend) 相同。该后端此前已在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
 
-[独立对照页的三条浏览器测试](../jobfit-frontend/tests/e2e/review-desk.spec.ts)包含在上述 37 项中。第一条核对访客读文件、本地对照和登录。另两条只模拟模型相关的两个接口，实际在浏览器编辑、下载、重新导入，并检查第二次分析需独立确认、请求不含上次的回复。模拟结果用于验证界面和请求范围，不能衡量千问的判断质量。
+[简历对照的五条浏览器测试](../jobfit-frontend/tests/e2e/review-desk.spec.ts)包含在上述 39 项中。第一条核对访客读文件、本地对照和登录。其余四条模拟分析权限和模型响应，实际操作编辑、下载、重新导入、逐次确认、离开提醒和主动清空。最后一条还在浏览器中将虚构岗位标为岗位摘要，验证在详情弹窗按 Esc 能取消关闭、换岗位原文核对后仍会保护修改稿。模拟结果用于验证界面和请求范围，不能衡量千问的判断质量。
 
 另用 [整份简历对照](ai-review.md) 的虚构输入验证真实千问。打包后的隔离站中，[访客流程](../jobfit-frontend/scripts/check-evidence.mjs)检查 7 种宽度且不发送写请求，[登录流程](../jobfit-frontend/scripts/check-review-service.mjs)核对发送范围、跨段引用、团队分工、缺少依据、改写与再次查看。登录流程只接受明确启用的本机临时站点，每次运行会产生一次计费请求，不连接公众测试站。
 
@@ -123,7 +125,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-本轮 [5b7b92a](https://github.com/BuiltByChance/jobfit/tree/5b7b92ab6b28fb26a363cc508a2d7dc4caa3c124) 的 213 项 Vitest 用例全部通过。组件目录为 31/32，加上 App 和 6 个页面后为 38/39，V8 行覆盖率为 2,596/2,883（90.04%）。只有装饰插图 HeroArt 没有单独的行为断言。
+本轮 [5d7dbcf](https://github.com/BuiltByChance/jobfit/tree/5d7dbcf9c8091e440bd4c2fefae8f72535e5f74a) 的 216 项 Vitest 用例全部通过。组件目录为 31/32，加上 App 和 6 个页面后为 38/39，V8 行覆盖率为 2,654/2,943（90.18%）。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 

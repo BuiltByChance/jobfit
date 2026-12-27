@@ -20,24 +20,30 @@ try {
     serviceWorkers: 'block',
   })
   const errors = []
+  const widths = [320, 390, 740, 768, 1024, 1366]
+  let reviewOnly = false
   await context.route('**/*', (route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (
       request.method() === 'GET' &&
       url.origin === target.origin &&
-      url.pathname.startsWith(target.pathname)
+      url.pathname.startsWith(target.pathname) &&
+      (!reviewOnly ||
+        (!url.search && /^\/staging\/assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)$/.test(url.pathname)))
     ) {
       return route.continue()
     }
-    errors.push('拦截了写请求或测试路径以外的请求')
+    errors.push('拦截了写请求、非预期路径或填写临时材料后的数据请求')
     return route.abort()
   })
   const page = await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => errors.push(e.name))
   page.on('response', (res) => {
-    if (res.status() >= 400) errors.push(res.status())
+    if (res.status() < 400) return
+    errors.push(res.status())
+    console.error('测试站响应异常', res.status(), res.request().resourceType())
   })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -138,7 +144,7 @@ try {
 
   await detail.locator('details.score-details summary').click()
   await check(detail.locator('details.score-details[open]')).toContainText('IDF')
-  for (const width of [320, 390, 740, 768, 1024, 1366]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 860 })
     await fits(width)
     if (width <= 920) await cards.first().click()
@@ -147,6 +153,55 @@ try {
     await fits(width)
     if (width <= 920) await button('返回岗位列表').click()
   }
+  // Exercise both review entry points in this fresh guest context. Do not
+  // hard-code a posting ID, since a later catalog can retire any given job.
+  await detail.locator('.review-entry-ai').click()
+  const overlay = page.getByRole('dialog')
+  await check(overlay.locator('#analysis-cv')).toHaveValue('')
+  await check(overlay.locator('#analysis-job')).not.toHaveValue('')
+  await page.keyboard.press('Escape')
+  await check(overlay).toHaveCount(0)
+  await page.getByRole('link', { name: 'AI 对照', exact: true }).click()
+  const resume = page.locator('#analysis-cv')
+  const posting = page.locator('#analysis-job')
+  await check(resume).toHaveValue('')
+  await check(posting).toHaveValue('')
+  await check(page.locator('.analysis-send')).toHaveCount(0)
+
+  // Once material is present, allow only lazy-loaded static resources.
+  reviewOnly = true
+  await field('读取整份简历').setInputFiles({
+    name: 'qa-review.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('我用 Java 开发预约接口。\nqa-review@example.invalid'),
+  })
+  await check(resume).toHaveValue(/邮箱已隐藏/)
+  await check(resume).not.toHaveValue(/qa-review|example\.invalid/)
+  await posting.fill('使用 Java 开发预约接口。\n有 Redis 经验优先。')
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 860 })
+    await fits(width)
+  }
+  await button('本地对照').click()
+  await check(overlay.locator('.review-summary')).toContainText('共 2 项')
+  await check(overlay.locator('.review-item')).toContainText('我用 Java 开发预约接口')
+  await button('返回材料').click()
+  await check(resume).toHaveValue(/预约接口/)
+  for (const clear of [false, true]) {
+    page.once('dialog', (prompt) => (clear ? prompt.accept() : prompt.dismiss()))
+    await button('清空本次').click()
+    await check(resume).toHaveValue(clear ? '' : /预约接口/)
+  }
+  await check(posting).toHaveValue('')
+  await check(resume).toBeFocused()
+  await check(button('清空本次')).toHaveCount(0)
+  expect(
+    await page.evaluate(() =>
+      [localStorage, sessionStorage].some((s) =>
+        Object.values(s).some((value) => /qa-review|预约接口|Redis 经验优先/.test(value)),
+      ),
+    ),
+  ).toBe(false)
   expect(errors).toEqual([])
   console.log('岗位', total, '未识别技能', untagged, 'Java', java, '广州 Java', city)
   console.log(
@@ -156,6 +211,7 @@ try {
     sample.stale,
     '帧。',
   )
+  console.log('岗位详情与独立对照页通过。访客材料自动遮盖、本地核对、取消和确认清空均未发送数据请求。')
 } finally {
   await browser.close()
 }
