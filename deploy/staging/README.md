@@ -192,6 +192,17 @@ nginx -t && systemctl reload nginx
 python -B -X utf8 deploy/staging/verify.py https://119.29.135.147
 ```
 
+若要确认本次发布包含新版的对照页、Word 导出模块和 PDF 字体，使用 `--dist` 检查整个前端构建。以下 PowerShell 命令从仓库根目录运行。请使用与候选镜像相同的源码、已安装的锁定依赖和全新输出目录。
+
+```powershell
+$out = Join-Path (Get-Location) ("work/staging-dist-" + (New-Guid))
+pnpm --dir jobfit-frontend exec vite build --base=/staging/ --outDir $out
+if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
+python -B -X utf8 deploy/staging/verify.py https://119.29.135.147 --persistent --auto --dist $out
+```
+
+脚本只接受预期的 JobFit 构建文件，并在联网前拒绝无关目录、链接、空文件或错误的入口路径。它先核对首页，再用同源 GET 依次取回本地构建列出的公开资源，在本机比较 SHA-256，最后再次检查首页。不会上传本地文件。资源请求间隔至少 0.2 秒，建议等它结束再跑浏览器检查。此项验证覆盖本地清单所列的前端文件，无法证明后端镜像版本或远端是否有额外文件。
+
 可追加 `--expect-board 17073` 和 `--expect-batch <批次号>` 核对指定批次。脚本检查静态资源、会话隔离、示例岗位清零、标签数量、搜索分页、广州筛选、按匹配度重排、逐词得分、链接编号和技能出处。仅请求测试站，不访问招聘方网站。另按[根站访客检查](../../docs/testing.md#以访客身份检查线上演示站)复核原站点。
 
 更新时保留上一个可用版本，核对两个 `include` 都指向预期版本。若需回到上一版，在它的源码目录用当时的文件路径、Compose 配置和镜像启动同名测试项目并恢复对应的代理配置。若需撤下测试站，只移除这两条测试 `include`，验证 Nginx 配置、平滑重载并复核根站，再在测试版源码目录运行下面的命令。停止临时 H2 版会清空练习记录，持久版仍保留 MySQL 卷。

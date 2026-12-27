@@ -9,6 +9,8 @@ from http.cookies import SimpleCookie
 from html.parser import HTMLParser
 import json
 import math
+from pathlib import Path
+import re
 import ssl
 import sys
 import time
@@ -54,12 +56,65 @@ def read_https(client, url):
             time.sleep(attempt + 1)
 
 
+def build_inventory(folder):
+    """Only request paths from a clean JobFit Vite build, never arbitrary local filenames."""
+    base = Path(folder)
+    check(base.is_dir() and not base.is_symlink(), "请提供独立的前端构建目录")
+    base = base.resolve()
+    paths = {}
+    remaining = list(base.iterdir())
+    while remaining:
+        path = remaining.pop()
+        name = path.relative_to(base).as_posix()
+        check(not path.is_symlink() and path.resolve() == path, "构建目录中不能包含链接")
+        if path.is_dir():
+            check(name in ("assets", "assets/pdfdata", "assets/pdfdata/cmaps",
+                           "assets/pdfdata/standard_fonts"), "发现非构建目录，请使用全新输出路径")
+            remaining.extend(path.iterdir())
+            continue
+        allowed = re.fullmatch(
+            r"index\.html|jobfit\.svg|assets/[\w.-]+-[\w-]{8}\.(?:m?js|css)|"
+            r"assets/pdfdata/(?:fflate|pdfjs-dist)-LICENSE\.txt|"
+            r"assets/pdfdata/cmaps/(?:LICENSE|[\w-]+\.bcmap)|"
+            r"assets/pdfdata/standard_fonts/(?:LICENSE_[A-Z]+|[\w-]+\.(?:ttf|pfb))",
+            name, re.ASCII)
+        check(allowed and ".." not in name and path.is_file() and path.stat().st_size,
+              "发现非公开构建文件或空文件，请使用全新的 JobFit 前端输出目录")
+        paths[name] = hashlib.sha256(path.read_bytes()).digest()
+    check("index.html" in paths and "jobfit.svg" in paths, "前端入口或站点图标缺失")
+    assets = Assets()
+    assets.feed((base / "index.html").read_text(encoding="utf-8"))
+    prefix = "/staging/"
+    check(any(u.endswith(".js") for u in assets.urls) and
+          all(u.startswith(prefix) and u[len(prefix):] in paths for u in assets.urls),
+          "请用 --base=/staging/ 构建并确认入口引用的文件齐全")
+    return dict(sorted(paths.items()))
+
+
+def verify_build(read, html, paths):
+    """Compare the entry first, then lazy chunks and PDF data at a bounded rate."""
+    check(hashlib.sha256(html).digest() == paths["index.html"], "首页与指定构建不符，已停止检查")
+    checked = 1
+    for name, digest in paths.items():
+        if name == "index.html":
+            continue
+        time.sleep(0.2)
+        check(hashlib.sha256(read(name)[1]).digest() == digest, f"资源 {name} 与本地构建不符")
+        checked += 1
+        if checked % 50 == 0:
+            print(f"进度  已核对 {checked}/{len(paths)} 个前端文件", flush=True)
+    time.sleep(0.2)
+    check(read("")[1] == html, "核对期间首页发生变化，请重新验证")
+    print(f"通过  {len(paths)} 个前端文件与指定构建逐字节一致")
+
+
 def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None,
-           persistent: bool = False, auto: bool = False):
+           persistent: bool = False, auto: bool = False, dist: str | None = None):
     parsed = urlsplit(origin)
     check(parsed.scheme == "https" and parsed.hostname and not parsed.username
           and not parsed.password and not parsed.query and not parsed.fragment
           and parsed.path in ("", "/"), "请使用不含路径和账号的 HTTPS 站点地址")
+    inventory = build_inventory(dist) if dist is not None else None
     client = build_opener(NoRedirects(), HTTPSHandler(context=ssl.create_default_context(cafile=ca)))
     root = origin.rstrip("/") + "/staging/"
 
@@ -76,9 +131,12 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
     assets = Assets()
     assets.feed(html.decode("utf-8"))
     check(assets.urls and any(u.endswith(".js") for u in assets.urls), "找不到前端入口")
-    for url in assets.urls:
-        check(url.startswith("/staging/") and ".." not in url and "\\" not in url, "静态资源越出测试路径")
-        check(read(url[len("/staging/"):])[1], "静态资源为空")
+    if inventory:
+        verify_build(read, html, inventory)
+    else:
+        for url in assets.urls:
+            check(url.startswith("/staging/") and ".." not in url and "\\" not in url, "静态资源越出测试路径")
+            check(read(url[len("/staging/"):])[1], "静态资源为空")
     print("通过  HTTPS、页面和静态资源路径")
     headers, body = read("api/session")
     cookies = SimpleCookie()
@@ -179,5 +237,6 @@ if __name__ == "__main__":
     parser.add_argument("--expect-batch", help="预期的岗位批次编号")
     parser.add_argument("--persistent", action="store_true", help="确认后端报告持久化存储")
     parser.add_argument("--auto", action="store_true", help="核对上次成功检查、下次时间和检索批次")
+    parser.add_argument("--dist", help="逐个比对本机 --base=/staging/ 构建目录中的前端文件")
     args = parser.parse_args()
-    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent, args.auto)
+    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent, args.auto, args.dist)
