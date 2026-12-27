@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Check, ChevronLeft, FilePenLine, Lightbulb, PencilLine, RotateCcw } from 'lucide-vue-next'
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  FilePenLine,
+  Lightbulb,
+  PencilLine,
+  RotateCcw,
+} from 'lucide-vue-next'
 import ReviewDraft from './ReviewDraft.vue'
 import ReviewComparison from './ReviewComparison.vue'
 import { restoreChange, saveChange } from '../review/draft'
 import { reviewGuard } from '../review/leave'
+import { unlistedSkills } from '../review/unlisted'
+import { options } from '../state'
 import { needsMasking, maskForAnalysis } from '../review/privacy'
 import {
   MAX_CV,
@@ -29,6 +39,17 @@ const replacement = ref('')
 const changed = computed(() => Object.keys(props.session.edits).length)
 const report = computed(() => props.session.report)
 const parts = computed(() => sections(props.session.sent.resume))
+const unlisted = computed(() =>
+  unlistedSkills(props.session.sent, report.value.advice.items, options.value?.skillDictionary),
+)
+const localLabel = ref('')
+const localSkill = computed(() => unlisted.value.find((s) => s.label === localLabel.value))
+const allLines = ref(false)
+const localPanel = ref<HTMLElement>()
+function chooseLocal(label: string) {
+  allLines.value = false
+  localLabel.value = label
+}
 const origin = ref<'results' | 'draft'>('results')
 const sensitive = computed(() => needsMasking(replacement.value))
 const tooLong = computed(
@@ -84,7 +105,11 @@ function undo() {
 watch(mode, async (current, previous) => {
   await nextTick()
   if (current === 'results' && previous === 'edit') {
-    const focus = card.value.find((c) => c.dataset.target === selected.value?.point)
+    const focus = selected.value
+      ? card.value.find((c) => c.dataset.target === selected.value?.point)
+      : origin.value === 'results' && localSkill.value
+        ? localPanel.value
+        : undefined
     if (focus) {
       focus.focus({ preventScroll: true })
       focus.scrollIntoView?.({ block: 'nearest' })
@@ -117,6 +142,76 @@ watch(mode, async (current, previous) => {
         </button>
       </div>
       <ReviewComparison v-if="session.comparison" :comparison="session.comparison" />
+      <section
+        v-if="unlisted.length"
+        class="unlisted"
+        aria-label="摘要中未单列的技能"
+        ref="localPanel"
+        tabindex="-1"
+      >
+        <button
+          class="unlisted-toggle"
+          :aria-expanded="!!localSkill"
+          @click="chooseLocal(localSkill ? '' : unlisted[0].label)"
+        >
+          <span>
+            <strong>AI 未单列的技能（{{ unlisted.length }}）</strong>
+            {{
+              unlisted
+                .slice(0, 3)
+                .map((s) => s.label)
+                .join('、')
+            }}{{ unlisted.length > 3 ? '…' : '' }}
+          </span>
+          <span>{{ localSkill ? '收起' : '本机核对' }}<ChevronDown :size="16" /></span>
+        </button>
+        <div v-if="localSkill" class="unlisted-content">
+          <p>
+            千问每次最多列 5 项。这里用本机词表查找已发送副本中的原句，不判断熟练程度，也不再次发送。
+          </p>
+          <div v-if="unlisted.length > 1" class="unlisted-labels" role="group" aria-label="选择技能">
+            <button
+              v-for="skill in unlisted"
+              :key="skill.label"
+              :aria-pressed="skill.label === localLabel"
+              @click="chooseLocal(skill.label)"
+            >
+              {{ skill.label }}
+            </button>
+          </div>
+          <p>
+            <b>{{ localSkill.label }}</b> · 岗位摘要第 {{ localSkill.sources.join('、') }} 句
+          </p>
+          <p v-if="!localSkill.mentions.length">
+            词表没在简历中找到这个名称或已收录的别名。你可以查看其他说法。
+          </p>
+          <div class="result-lines" v-if="localSkill.mentions.length || allLines">
+            <button
+              v-for="part in allLines ? parts : localSkill.mentions"
+              :key="part.number"
+              @click="edit(undefined, [part])"
+              :aria-label="localSkill.label + ' · 修改简历第 ' + part.number + ' 句'"
+            >
+              <span>第 {{ part.number }} 句</span>
+              <span
+                >{{ source(part)
+                }}<small v-if="dirty(part)">{{
+                  latest(part) ? '草稿中已修改' : '草稿中已合并'
+                }}</small></span
+              >
+              <PencilLine :size="15" />
+            </button>
+          </div>
+          <button
+            v-if="localSkill.mentions.length < parts.length"
+            class="link"
+            :aria-expanded="allLines"
+            @click="allLines = !allLines"
+          >
+            {{ allLines ? '收起全部原句' : '查看全部简历原句' }}
+          </button>
+        </div>
+      </section>
       <p v-if="report.advice.omitted" class="analysis-notice">
         另有 {{ report.advice.omitted }} 项未能核对或重复，已略去。
       </p>
@@ -179,7 +274,8 @@ watch(mode, async (current, previous) => {
         </section>
       </div>
       <p class="analysis-foot">
-        千问按发送时的副本分析。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制或下载草稿。
+        千问按发送时的副本分析，最多列 5
+        项。没有列出的要求仍需核对。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制或下载草稿。
       </p>
       <div class="analysis-buttons">
         <button v-if="!standalone" class="link" @click="emit('back')">
@@ -196,6 +292,7 @@ watch(mode, async (current, previous) => {
         <div>
           <h3>{{ merging ? '合并修改经历' : '修改这段经历' }}</h3>
           <p v-if="selected">{{ selected.point }}</p>
+          <p v-else-if="origin === 'results' && localSkill">本机核对 · {{ localSkill.label }}</p>
         </div>
         <button class="link" @click="cancelEdit">
           <ChevronLeft :size="15" />{{ origin === 'draft' ? '返回草稿' : '返回分析结果' }}

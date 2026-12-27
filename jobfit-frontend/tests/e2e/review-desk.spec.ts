@@ -86,6 +86,73 @@ async function register(page: Page) {
   await expect(page.locator('.nickname')).toHaveText('对照测试')
 }
 
+test('摘要的第六项可在本机定位并修改，手机上操作不会再发请求', async ({ page }) => {
+  const access = { model: 'fixture', version: 'analysis5', available: true, remaining: 12 }
+  const line = '下一步计划用 Playwright 测试表单。'
+  const updated = '计划学习 Playwright，练习验证表单提交。'
+  const resume = '我用 Vue 开发问卷页面。\n' + line
+  const tags = ['Vue', 'React', 'TypeScript', 'CSS', 'Vitest', 'Playwright']
+  const requests: Materials[] = []
+  await page.route('**/api/jobs?*', async (route) => {
+    const response = await route.fetch()
+    const json: Results = await response.json()
+    for (const { job } of json.items) {
+      job.sample = false
+      job.board = true
+      job.skills = tags
+      job.description =
+        '任职要求提到　' + tags.slice(0, 3).join('、') + '\n岗位职责提到　' + tags.slice(3).join('、')
+    }
+    await route.fulfill({ response, json })
+  })
+  await page.route('**/api/review/options', (r) => r.fulfill({ json: access }))
+  await page.route('**/api/review/analysis', (r) => {
+    const sent: Materials = r.request().postDataJSON()
+    requests.push(sent)
+    const [top, bottom] = sections(sent.posting).slice(-2)
+    const items = tags.slice(0, 5).map((point, i) => ({
+      target: i < 3 ? top : bottom,
+      point,
+      evidence: !i ? [sections(sent.resume)[0]] : [],
+      status: !i ? 'direct' : 'missing',
+      action: !i ? 'keep' : 'skip',
+      tip: !i ? '保留具体开发经历。' : '请核对实际经历。',
+    }))
+    return r.fulfill({ json: { ...access, remaining: 11, advice: { items, omitted: 0 } } })
+  })
+  await page.goto('/#/')
+  await page.locator('.signin').click()
+  await register(page)
+  await page.locator('.review-entry-ai').click()
+  await page.locator('#analysis-cv').fill(resume)
+  await page.locator('.analysis-confirm input').check()
+  await button(page, '确认发送并分析').click()
+  await expect(page.locator('.result-card')).toHaveCount(5)
+  const panel = page.getByRole('region', { name: '摘要中未单列的技能' })
+  await expect(panel).toContainText('Playwright')
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({ resume, source: 'summary', confirmed: true })
+  const extra: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' || request.url().includes('/api/review/'))
+      extra.push(request.method())
+  })
+  await page.setViewportSize({ width: 375, height: 780 })
+  await panel.locator('.unlisted-toggle').click()
+  await expect(panel).toContainText(line)
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await button(page, 'Playwright · 修改简历第 2 句').click()
+  await expect(page.locator('#edit-evidence')).toHaveValue(line)
+  await page.locator('#edit-evidence').fill(updated)
+  await button(page, '保存到草稿').click()
+  await expect(panel).toBeFocused()
+  await expect(panel).toContainText('草稿中已修改')
+  await button(page, '查看草稿（已修改）').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(resume.replace(line, updated))
+  expect(extra).toEqual([])
+  expect(requests).toHaveLength(1)
+})
+
 test('不选站内岗位也能从文件核对，登录前后都不自动发送材料', async ({ page }) => {
   const writes: string[] = []
   page.on('request', (req) => {
