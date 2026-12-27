@@ -29,6 +29,7 @@ const evidence = {
   'components/RankComparison.vue': ['lab', '按需对照排名'],
   'components/ResumeFile.vue': ['resume-file-panel', '段落按原顺序追加'],
   'components/ReviewAnalysis.vue': ['review-analysis', '确认后仅发送两份编辑后的副本'],
+  'components/ReviewDraft.vue': ['review-draft', '合并句子按一组对比'],
   'components/ReviewResults.vue': ['review-analysis', '引用相隔的两句并合并到草稿'],
   'components/ReviewMaterials.vue': ['evidence-panel', '异步读取取消后迟到的内容'],
   'components/SkillField.vue': ['controls', '粘贴多行标签'],

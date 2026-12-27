@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Check, ChevronLeft, Copy, FilePenLine, Lightbulb, PencilLine, RotateCcw } from 'lucide-vue-next'
+import { Check, ChevronLeft, FilePenLine, Lightbulb, PencilLine, RotateCcw } from 'lucide-vue-next'
+import ReviewDraft from './ReviewDraft.vue'
+import { restoreChange, saveChange } from '../review/draft'
+import { needsMasking, maskForAnalysis } from '../review/privacy'
 import {
+  MAX_CV,
   draftText,
   extract,
   findingLabels,
@@ -23,10 +27,14 @@ const replacement = ref('')
 const changed = computed(() => Object.keys(props.session.edits).length)
 const report = computed(() => props.session.report)
 const parts = computed(() => sections(props.session.sent.resume))
-const draft = computed(() => draftText(props.session))
-const info = ref('')
+const origin = ref<'results' | 'draft'>('results')
+const sensitive = computed(() => needsMasking(replacement.value))
+const tooLong = computed(
+  () =>
+    replacement.value.length > MAX_CV ||
+    draftText(saveChange(props.session, refs.value, replacement.value)).length > MAX_CV,
+)
 const editBox = ref<HTMLTextAreaElement>()
-const clipboard = ref<HTMLTextAreaElement>()
 const card = ref<HTMLElement[]>([])
 const root = ref<HTMLDivElement>()
 
@@ -36,7 +44,8 @@ const dirty = (part: Reference) => props.session.edits[part.number] !== undefine
 const mayJoin = (row: AnalysisItem) =>
   row.action === 'join' && row.evidence.length >= 2 && row.evidence.every((part) => !dirty(part))
 
-function edit(row: AnalysisItem, lines: Reference[]) {
+function edit(row: AnalysisItem | undefined, lines: Reference[]) {
+  origin.value = mode.value === 'draft' ? 'draft' : 'results'
   selected.value = row
   const group = props.session.merged?.find((ids) => ids.includes(lines[0].number))
   refs.value = group ? group.map((n) => parts.value[n - 1]) : lines
@@ -44,36 +53,15 @@ function edit(row: AnalysisItem, lines: Reference[]) {
   mode.value = 'edit'
 }
 function save() {
-  if (!first.value || !replacement.value.trim()) return
-  const edits = { ...props.session.edits }
-  for (const line of refs.value) {
-    const value = line === first.value ? replacement.value.trim() : ''
-    if (value === source(line)) delete edits[line.number]
-    else edits[line.number] = value
-  }
-  const merged = [...(props.session.merged ?? [])]
-  if (merging.value && !dirty(first.value)) merged.push(refs.value.map((part) => part.number))
-  emit('save', { ...props.session, edits, merged })
-  mode.value = 'results'
+  if (!first.value || !replacement.value.trim() || sensitive.value || tooLong.value) return
+  emit('save', saveChange(props.session, refs.value, replacement.value))
+  mode.value = origin.value
 }
 function undo() {
-  const edits = { ...props.session.edits }
-  for (const line of refs.value) delete edits[line.number]
-  const merged = props.session.merged?.filter((ids) => !ids.includes(refs.value[0].number))
-  emit('save', { ...props.session, edits, merged })
-  mode.value = 'results'
-}
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(draft.value)
-    info.value = '已复制脱敏草稿'
-  } catch {
-    clipboard.value?.select()
-    info.value = '已选中草稿，请手动复制'
-  }
+  emit('save', restoreChange(props.session, refs.value[0].number))
+  mode.value = origin.value
 }
 watch(mode, async (current, previous) => {
-  info.value = ''
   await nextTick()
   if (current === 'results' && previous === 'edit') {
     const focus = card.value.find((c) => c.dataset.target === selected.value?.point)
@@ -84,6 +72,7 @@ watch(mode, async (current, previous) => {
     }
   }
   root.value?.closest('dialog')?.scrollTo?.({ top: 0 })
+  if (props.standalone) root.value?.scrollIntoView?.({ block: 'start' })
   if (current === 'edit') editBox.value?.focus({ preventScroll: true })
   else root.value?.focus({ preventScroll: true })
 })
@@ -169,7 +158,7 @@ watch(mode, async (current, previous) => {
         </section>
       </div>
       <p class="analysis-foot">
-        千问按发送时的副本分析。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制留存。
+        千问按发送时的副本分析。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制或下载草稿。
       </p>
       <div class="analysis-buttons">
         <button v-if="!standalone" class="link" @click="emit('back')">
@@ -179,13 +168,15 @@ watch(mode, async (current, previous) => {
       </div>
     </template>
 
-    <template v-else-if="mode === 'edit' && selected && first">
+    <template v-else-if="mode === 'edit' && first">
       <div class="analysis-head">
         <div>
           <h3>{{ merging ? '合并修改经历' : '修改这段经历' }}</h3>
-          <p>{{ selected.point }}</p>
+          <p v-if="selected">{{ selected.point }}</p>
         </div>
-        <button class="link" @click="mode = 'results'"><ChevronLeft :size="15" />返回分析结果</button>
+        <button class="link" @click="mode = origin">
+          <ChevronLeft :size="15" />{{ origin === 'draft' ? '返回草稿' : '返回分析结果' }}
+        </button>
       </div>
       <div class="edit-original">
         <p v-for="part in refs" :key="part.number">
@@ -193,7 +184,7 @@ watch(mode, async (current, previous) => {
           >{{ source(part) }}
         </p>
       </div>
-      <div class="result-tip">
+      <div v-if="selected" class="result-tip">
         <Lightbulb :size="16" />
         <p>{{ selected.tip }}</p>
       </div>
@@ -211,41 +202,43 @@ watch(mode, async (current, previous) => {
         请先核对是否属于同一个项目。保存后，所选原句将合并到草稿第
         {{ first.number }} 句的位置，其他内容保留。
       </p>
-      <p class="analysis-foot">这里只改本地草稿。你的改写不会发给 AI，也不会覆盖已保存的简历。</p>
+      <p v-if="sensitive" class="invalid" role="alert">
+        请先去掉联系方式等敏感内容。<button
+          class="link"
+          @click="replacement = maskForAnalysis(replacement)"
+        >
+          遮盖敏感信息
+        </button>
+      </p>
+      <p v-if="tooLong" class="invalid" role="alert">
+        修改后的简历超过 {{ MAX_CV }} 字，请精简后再保存。
+      </p>
+      <p class="analysis-foot">这里只改本地草稿，不自动发送，也不会覆盖已保存的简历。</p>
       <div class="analysis-buttons">
         <button v-if="dirty(first)" class="link" @click="undo">
           <RotateCcw :size="15" />{{ merging ? '撤销合并' : '恢复这一句' }}
         </button>
-        <button v-else class="link" @click="mode = 'results'">取消</button>
+        <button v-else class="link" @click="mode = origin">取消</button>
         <button
           class="primary"
           @click="save"
-          :disabled="!replacement.trim() || (!merging && replacement.trim() === latest(first))"
+          :disabled="
+            sensitive ||
+            tooLong ||
+            !replacement.trim() ||
+            (!merging && replacement.trim() === latest(first))
+          "
         >
           <Check :size="16" />{{ merging ? '确认合并到草稿' : '保存到草稿' }}
         </button>
       </div>
     </template>
-    <template v-else>
-      <div class="analysis-head">
-        <div>
-          <h3>我的脱敏草稿</h3>
-          <p>关闭对照窗口前请复制留存。正式使用时，请自行恢复必要信息。</p>
-        </div>
-        <button class="link" @click="mode = 'results'"><ChevronLeft :size="15" />返回分析结果</button>
-      </div>
-      <textarea
-        class="analysis-draft"
-        readonly
-        aria-label="脱敏简历草稿"
-        :value="draft"
-        ref="clipboard"
-      />
-      <div class="analysis-buttons">
-        <button class="link" @click="mode = 'results'">继续修改</button>
-        <button class="primary" @click="copy"><Copy :size="16" />复制草稿</button>
-      </div>
-      <p role="status">{{ info }}</p>
-    </template>
+    <ReviewDraft
+      v-else
+      :session="session"
+      @back="mode = 'results'"
+      @save="emit('save', $event)"
+      @edit="edit(undefined, [parts[$event - 1]])"
+    />
   </div>
 </template>

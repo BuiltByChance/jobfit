@@ -155,12 +155,26 @@ export function matchesPreview(result: Analysis, sent: Materials, access: Access
 }
 
 export function draftText(session: ReviewSession) {
-  let result = session.sent.resume
-  for (const ref of sections(session.sent.resume).reverse()) {
-    const replacement = session.edits[ref.number]
-    if (replacement !== undefined) {
-      result = result.slice(0, ref.start) + replacement + result.slice(ref.end)
+  const original = session.sent.resume
+  const refs = sections(original)
+  const lines: string[] = []
+  let i = 0,
+    offset = 0
+  for (const line of original.split('\n')) {
+    const end = offset + line.length
+    let rendered = '',
+      removed = false
+    while (i < refs.length && refs[i].start < end) {
+      const part = refs[i++]
+      const value = session.edits[part.number]
+      if (value === '') removed = true
+      rendered += original.slice(offset, part.start) + (value ?? extract(original, part))
+      offset = part.end
     }
+    rendered += original.slice(offset, end)
+    // Remove lines emptied by a merge. Keep the user's own indentation and blank lines.
+    if (!removed || rendered.trim()) lines.push(rendered)
+    offset = end + 1
   }
-  return result
+  return lines.join('\n')
 }

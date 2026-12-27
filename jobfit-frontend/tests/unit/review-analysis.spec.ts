@@ -37,7 +37,8 @@ const sent: Materials = { resume: cv, posting: jd, source: 'description' }
 function setup() {
   return mount(EvidenceReview, {
     props: { job: board, resume: saved },
-    global: { stubs: { teleport: true } },
+    // A stable slot preserves child components on prop updates, like a real Teleport.
+    global: { stubs: { teleport: { template: '<div><slot /></div>' } } },
   })
 }
 function report(): Analysis {
@@ -238,6 +239,35 @@ it('引用相隔的两句并合并到草稿，保留无关段落，能从任意�
   await w.get('.analysis-results .outline').trigger('click')
   expect(current()).toBe(cv)
   expect(saved.projectText).toContain('QA-LOCAL')
+  expect(mock).toHaveBeenCalledTimes(2)
+  w.unmount()
+})
+
+it('草稿重新输入联系方式时需先遮盖，改写后可在草稿内二次编辑并还原', async () => {
+  const w = await completed()
+  await w.get('[aria-label="修改简历第 1 句"]').trigger('click')
+  const field = () => w.get<HTMLTextAreaElement>('#edit-evidence')
+  const save = () => w.get('.analysis-buttons .primary')
+  await field().setValue('预约系统。联系我 qa-edit@example.invalid')
+  expect(save().attributes('disabled')).toBeDefined()
+  await w.get('.invalid .link').trigger('click')
+  expect(field().element.value).not.toContain('qa-edit')
+  expect(save().attributes('disabled')).toBeUndefined()
+  await field().setValue('改'.repeat(16000))
+  expect(save().attributes('disabled')).toBeDefined()
+  await field().setValue('使用 Java 编写预约接口。')
+  await save().trigger('click')
+  await w.get('.analysis-results .outline').trigger('click')
+  await w.get('.draft-row button').trigger('click')
+  expect(w.get('.analysis-results .analysis-head button').text()).toContain('返回草稿')
+  expect(field().element.value).toBe('使用 Java 编写预约接口。')
+  await field().setValue('用 Java 编写预约接口并检查日期。')
+  await save().trigger('click')
+  await flushPromises()
+  expect(w.get('.draft-pair').text()).toContain('检查日期')
+  await w.findAll('.draft-row button')[1].trigger('click')
+  expect(w.find('.draft-history').exists()).toBe(false)
+  expect(w.get<HTMLTextAreaElement>('.analysis-draft').element.value).toBe(cv)
   expect(mock).toHaveBeenCalledTimes(2)
   w.unmount()
 })

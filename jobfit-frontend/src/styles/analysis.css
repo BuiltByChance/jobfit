@@ -118,7 +118,15 @@
   background: #fff;
 }
 .cv-analysis .analysis-draft {
-  min-height: 39dvh;
+  height: clamp(160px, 32dvh, 370px);
+}
+@supports (field-sizing: content) {
+  .cv-analysis .analysis-draft {
+    field-sizing: content;
+    min-height: 135px;
+    height: auto;
+    max-height: max(200px, 50dvh);
+  }
 }
 .analysis-privacy,
 .result-tip,

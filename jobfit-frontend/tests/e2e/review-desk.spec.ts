@@ -1,9 +1,62 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { strFromU8, unzipSync } from 'fflate'
+import { sections, type Materials } from '../../src/review/analysis'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const cv = '我用 Java 开发预约接口。'
 const jd = '使用 Java 开发预约接口。'
+const revised = '我用 Java 开发预约接口，并用 JUnit 检查重复预约。'
+
+async function simulateAnalysis(page: Page) {
+  const requests: Materials[] = []
+  const access = { model: 'fixture', version: 'analysis4', available: true, remaining: 12 }
+  await page.route('**/api/review/options', (r) =>
+    r.fulfill({ json: { ...access, remaining: 12 - requests.length } }),
+  )
+  await page.route('**/api/review/analysis', (r) => {
+    const sent: Materials = r.request().postDataJSON()
+    requests.push(sent)
+    const [target] = sections(sent.posting)
+    const [evidence] = sections(sent.resume)
+    const status = sent.resume.includes('JUnit') ? 'direct' : 'related'
+    return r.fulfill({
+      json: {
+        model: access.model,
+        version: access.version,
+        remaining: 12 - requests.length,
+        advice: {
+          omitted: 0,
+          items: [
+            {
+              target,
+              point: 'Java',
+              evidence: [evidence],
+              status,
+              action: 'method',
+              tip: '补充独立完成的验证步骤。',
+            },
+          ],
+        },
+      },
+    })
+  })
+  await page.goto('/#/review')
+  await page.locator('.analysis-notice button').click()
+  await register(page)
+  await page.locator('#analysis-cv').fill(cv)
+  await page.locator('#analysis-job').fill(jd)
+  await page.locator('.analysis-confirm input').check()
+  await button(page, '确认发送并分析').click()
+  await button(page, '修改简历第 1 句').click()
+  await page.locator('#edit-evidence').fill(revised)
+  await button(page, '保存到草稿').click()
+  await button(page, '查看草稿（已修改）').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(revised)
+  expect(requests).toEqual([{ resume: cv, posting: jd, source: 'description', confirmed: true }])
+  return requests
+}
 
 async function register(page: Page) {
   await button(page, '立即注册').click()
@@ -59,4 +112,46 @@ test('不选站内岗位也能从文件核对，登录前后都不自动发送�
       [localStorage, sessionStorage].some((s) => Object.values(s).some((v) => v.includes('预约接口'))),
     ),
   ).toBe(false)
+})
+
+test('修改对比、二次编辑和两种下载都留在本地，Word 文件可作为新简历重新导入', async ({ page }) => {
+  const requests = await simulateAnalysis(page)
+  const after = revised + '\n\n项目经历\n输入校验 & 边界 <T>。'
+  await expect(page.locator('.draft-pair del')).toHaveCount(0)
+  await expect(page.locator('.draft-pair ins')).toContainText('JUnit')
+  await button(page, '编辑').click()
+  await expect(page.locator('#edit-evidence')).toHaveValue(revised)
+  await page.locator('#edit-evidence').fill(after)
+  await button(page, '保存到草稿').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(after)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 790 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(1)
+  }
+  const download = async (kind: 'Word' | 'TXT') => {
+    const pending = page.waitForEvent('download')
+    await button(page, '下载 ' + kind).click()
+    const output = await pending
+    expect(output.suggestedFilename()).toBe('JobFit-简历草稿.' + (kind === 'Word' ? 'docx' : 'txt'))
+    return readFile(await output.path())
+  }
+  expect((await download('TXT')).toString('utf8')).toBe('\ufeff' + after)
+  const file = await download('Word')
+  const xml = strFromU8(unzipSync(file)['word/document.xml'])
+  expect(xml).toContain('输入校验 &amp; 边界 &lt;T&gt;')
+  expect(xml).not.toContain(jd)
+  expect(xml).not.toContain('补充独立完成')
+  await button(page, '还原').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(cv)
+  await page.reload()
+  await page.getByLabel('读取整份简历').setInputFiles({
+    name: 'return.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: file,
+  })
+  await expect(page.locator('#analysis-cv')).toHaveValue(after)
+  await expect(page.locator('#analysis-job')).toHaveValue('')
+  expect(requests).toHaveLength(1)
 })
