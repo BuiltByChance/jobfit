@@ -31,8 +31,8 @@ class ReviewModelTest {
         }
     }
 
-    private <T> T fixture(String name, Class<T> type) throws Exception {
-        try (var stream = getClass().getResourceAsStream("/review/" + name + ".json")) {
+    static <T> T fixture(String name, Class<T> type) throws Exception {
+        try (var stream = ReviewModelTest.class.getResourceAsStream("/review/" + name + ".json")) {
             assertNotNull(stream);
             return JSON.readValue(stream, type);
         }
@@ -111,18 +111,22 @@ class ReviewModelTest {
 
     // Paid calls are explicit, restricted to the fixed synthetic fixtures and never part of normal CI.
     @Test
-    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents")
+    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents|revisions")
     void compareModelAgainstSyntheticExpectations() throws Exception {
         String mode = System.getenv("JOBFIT_RUN_MODEL_EVAL");
-        boolean manual = "documents".equals(mode);
-        var scenarios = fixture(manual ? "documents" : "inputs", Scenario[].class);
-        var labels = fixture("labels", Label[].class);
         var version = ReviewPrompt.Version.valueOf(System.getenv("JOBFIT_EVAL_PROMPT"));
         var model = ReviewModel.Model.valueOf(System.getenv("JOBFIT_EVAL_MODEL"));
         var prompt = new ReviewPrompt(version);
         var client = new QwenClient(() -> System.getenv("DASHSCOPE_API_KEY"));
         int cases = 0, matched = 0, accepted = 0, input = 0, output = 0;
         System.out.printf("PROMPT %s %s %s%n", version, model, prompt.digest);
+        if ("revisions".equals(mode)) {
+            ReviewRevisionTest.evaluate(client, prompt, model);
+            return;
+        }
+        boolean manual = "documents".equals(mode);
+        var scenarios = fixture(manual ? "documents" : "inputs", Scenario[].class);
+        var labels = fixture("labels", Label[].class);
         for (int i = 0; i < scenarios.length; i++) {
             var scenario = scenarios[i];
             if (mode.equals("held") != scenario.id().startsWith("h")) continue;

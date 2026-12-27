@@ -1,0 +1,23 @@
+[
+  {"id":"implementation", "checks":[
+    {"job":1,"skill":"Java","before":"related","oldRefs":[1],"after":"direct","newRefs":[1]},
+    {"job":2,"skill":"JUnit","before":"direct","oldRefs":[2],"after":"direct","newRefs":[2]},
+    {"job":3,"skill":"Redis","before":"boundary","oldRefs":[3],"after":"boundary","newRefs":[3]},
+    {"job":4,"skill":"Docker","before":"missing","oldRefs":[],"after":"missing","newRefs":[]}
+  ]},
+  {"id":"ownership", "checks":[
+    {"job":1,"skill":"Redis","before":"direct","oldRefs":[1],"after":"boundary","newRefs":[1]},
+    {"job":2,"skill":"MySQL","before":"direct","oldRefs":[2],"after":"direct","newRefs":[2]},
+    {"job":3,"skill":"Kubernetes","before":"missing","oldRefs":[],"after":"missing","newRefs":[]}
+  ]},
+  {"id":"reorder", "checks":[
+    {"job":1,"skill":"Vue","before":"direct","oldRefs":[1],"after":"direct","newRefs":[2]},
+    {"job":2,"skill":"Playwright","before":"direct","oldRefs":[2],"after":"direct","newRefs":[3]},
+    {"job":3,"skill":"Docker","before":"boundary","oldRefs":[3],"after":"boundary","newRefs":[1]}
+  ]},
+  {"id":"plan", "checks":[
+    {"job":1,"skill":"Java","before":"direct","oldRefs":[1],"after":"direct","newRefs":[1]},
+    {"job":1,"skill":"Redis","before":"boundary","oldRefs":[2],"after":"boundary","newRefs":[2]},
+    {"job":1,"skill":"Docker","before":"missing","oldRefs":[],"after":"boundary","newRefs":[3]}
+  ]}
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "implementation",
+    "source": "description",
+    "posting": "负责使用 Java 和 Spring Boot 开发后台接口。\n能使用 JUnit 编写单元测试。\n熟悉 Redis 缓存。\n有 Docker 部署经验优先。",
+    "before": "项目技术栈包括 Java 和 Spring Boot。\n我编写了 JUnit 测试验证重复预约会被拒绝。\nRedis 缓存由队友负责。",
+    "after": "我用 Java 和 Spring Boot 开发了会议室预约接口，并验证输入时段。\n我编写了 JUnit 测试验证重复预约会被拒绝。\nRedis 缓存由队友负责。"
+  },
+  {
+    "id": "ownership",
+    "source": "description",
+    "posting": "用 Redis 给课程查询结果做缓存。\n使用 MySQL 设计课程数据表。\n有 Kubernetes 部署经验优先。",
+    "before": "我用 Redis 缓存热门课程列表。\n我使用 MySQL 设计了课程表和选课记录表。",
+    "after": "缓存热门课程列表的 Redis 功能由队友独立开发，我只参与了接口联调。\n我使用 MySQL 设计了课程表和选课记录表。"
+  },
+  {
+    "id": "reorder",
+    "source": "description",
+    "posting": "使用 Vue 开发页面。\n使用 Playwright 编写端到端测试。\n使用 Docker 部署应用。",
+    "before": "我使用 Vue 开发图书检索页面。\n我用 Playwright 为借阅流程编写了端到端测试。\n我计划下学期学习 Docker。",
+    "after": "我计划下学期学习 Docker。\n我使用 Vue 开发图书检索页面。\n我用 Playwright 为借阅流程编写了端到端测试。"
+  },
+  {
+    "id": "plan",
+    "source": "summary",
+    "posting": "任职要求提到　Java、Redis、Docker",
+    "before": "我用 Java 实现了预约接口。\nRedis 缓存由同学负责。",
+    "after": "我用 Java 实现了预约接口。\nRedis 缓存由同学负责。\n我计划学习使用 Docker 部署这个项目。"
+  }
+]
