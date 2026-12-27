@@ -66,6 +66,69 @@ if (process.env.JOBFIT_E2E_PROXY) {
   })
 }
 
+test('岗位查询短暂受限时等待一次，换词后取消旧查询，只展示新结果', async ({ page }) => {
+  const searches: string[] = []
+  await page.route('**/api/jobs?*', async (route) => {
+    const term = new URL(route.request().url()).searchParams.get('q')
+    if (!term) return route.continue()
+    searches.push(term)
+    if (term === '旧查询' || searches.filter((q) => q === term).length === 1)
+      return route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': term === '旧查询' ? '1' : '2' },
+        body: '<p>Slow down</p>',
+      })
+    return route.continue()
+  })
+  const waiting = page.getByRole('status').filter({ hasText: '自动重试这次岗位查询' })
+  await page.getByRole('searchbox').fill('旧查询')
+  await expect(waiting).toBeVisible()
+  await button(page, '搜索').click()
+  await expect(waiting).toBeVisible()
+  await findCloudJava(page)
+  await expect(waiting).toHaveCount(0)
+  expect(searches).toEqual(['旧查询', '云帆 Java', '云帆 Java'])
+})
+
+test('连续两次受限后停止并提示，点击重新加载仍使用原条件', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/jobs?*', async (route) => {
+    const term = new URL(route.request().url()).searchParams.get('q')
+    if (term === '云帆 Java' && ++attempts <= 2)
+      return route.fulfill({ status: 429, body: '<p>Slow down</p>' })
+    return route.continue()
+  })
+  await page.getByRole('searchbox').fill('云帆 Java')
+  await button(page, '搜索').click()
+  await expect(page.getByRole('alert')).toContainText('当前请求较多，请稍后再试')
+  await expect(page.getByText('Slow down')).toHaveCount(0)
+  expect(attempts).toBe(2)
+  await button(page, '重新加载').click()
+  await expect(details(page).locator('h2')).toHaveText('Java 后端开发工程师')
+  expect(attempts).toBe(3)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('筛选出错后重置只查询一次，保留默认条件下的手动恢复入口', async ({ page }) => {
+  const terms: (string | null)[] = []
+  await page.route('**/api/jobs?*', async (route) => {
+    terms.push(new URL(route.request().url()).searchParams.get('q'))
+    if (terms.length < 3)
+      return route.fulfill({ status: 429, headers: { 'Retry-After': '45' }, body: '' })
+    return route.continue()
+  })
+  await page.getByRole('searchbox').fill('筛选失败')
+  await button(page, '搜索').click()
+  await expect(page.getByRole('alert')).toContainText('当前请求较多')
+  await button(page, '重置').click()
+  await expect(page.getByRole('searchbox')).toHaveValue('')
+  await expect(page.getByRole('alert')).toContainText('当前请求较多')
+  expect(terms).toEqual(['筛选失败', null])
+  await button(page, '重置').click()
+  await expect(list(page)).toHaveCount(6)
+  expect(terms).toEqual(['筛选失败', null, null])
+})
+
 test('示例简历的副本只增加 Docker 标签，匹配度从 90% 变为 100%，原件保持不变', async ({ page }) => {
   const findExample = () => findCloudJava(page)
   await findExample()

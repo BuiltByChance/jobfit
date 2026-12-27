@@ -16,7 +16,7 @@ import type { Filters, Options, Result, Results } from '../types'
 import { salaryRanges } from '../types'
 import { useRoute, useRouter } from 'vue-router'
 import { refreshStages } from '../tracking'
-import { api, ApiError, query, messageOf } from '../api'
+import { api, ApiError, loadJobs, query, messageOf } from '../api'
 import {
   authRevision,
   options,
@@ -123,6 +123,7 @@ const mobileDetail = ref(false),
   browse = ref<HTMLElement>(),
   saving = ref(false),
   pending = ref(false),
+  retrying = ref(false),
   error = ref('')
 const loginNeeded = computed(() => saved && !user.value)
 let pendingBookmark: Result | undefined
@@ -153,6 +154,7 @@ const updateTimer = update.value && !saved ? setInterval(checkUpdate, 60000) : u
 
 async function fetchItems() {
   controller?.abort()
+  retrying.value = false
   if (local.value) return
   if (loginNeeded.value) {
     focused.value = undefined
@@ -168,12 +170,9 @@ async function fetchItems() {
   focusError.value = ''
   pending.value = true
   try {
-    const data = await api<Results>(
-      query(filters, resumeId, saved, page.value, size),
-      'GET',
-      undefined,
-      req.signal,
-    )
+    const data = await loadJobs(query(filters, resumeId, saved, page.value, size), req.signal, () => {
+      retrying.value = true
+    })
     if (req.signal.aborted) return
     if (data.boardBatch && data.boardBatch !== board.value?.batch) {
       const fresh = await api<Options>('/jobs/options', 'GET', undefined, req.signal)
@@ -336,7 +335,9 @@ function showCatalog() {
 }
 function search() {
   clearTimeout(timer)
-  if (filters.q === input.value.trim() && page.value === 1) fetchItems()
+  // The debounce may already have submitted this exact search. Do not
+  // interrupt an active request or its backoff when the form also submits.
+  if (!pending.value && filters.q === input.value.trim() && page.value === 1) void fetchItems()
   page.value = 1
   filters.q = input.value.trim()
 }
@@ -345,7 +346,12 @@ function reset() {
   clearTimeout(timer)
   input.value = ''
   Object.assign(filters, initial)
-  if (error.value) fetchItems()
+  // A changed filter already triggers a post-flush lookup. Only retry
+  // explicitly when resetting the same filters left the error untouched.
+  if (error.value)
+    void nextTick(() => {
+      if (!stopped && error.value && !pending.value) void fetchItems()
+    })
 }
 function scrollToList() {
   const top = browse.value?.getBoundingClientRect().top
@@ -531,6 +537,9 @@ async function save(item: Result) {
       <span>最近观察 {{ board.latest }}，在招状态请以招聘原文为准。</span>
     </div>
     <p v-if="focusError" role="status" class="source-notice">{{ focusError }}</p>
+    <p v-if="pending && retrying" role="status" class="source-notice">
+      当前请求较多，稍后将自动重试这次岗位查询。
+    </p>
     <section
       ref="browse"
       class="browse"

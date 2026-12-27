@@ -1,10 +1,11 @@
-import type { Filters, Session, Job } from './types'
+import type { Filters, Session, Job, Results } from './types'
 
 let csrf = ''
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public retryAfter?: string | null,
   ) {
     super(message)
   }
@@ -35,7 +36,11 @@ export async function api<T>(
   const raw = await response.text()
   const json =
     raw && response.headers.get('content-type')?.includes('json') ? JSON.parse(raw) : undefined
-  if (!response.ok) throw new ApiError(json?.message || '暂时无法连接服务，请稍后重试', response.status)
+  if (!response.ok) {
+    const fallback =
+      response.status === 429 ? '当前请求较多，请稍后再试。' : '暂时无法连接服务，请稍后重试'
+    throw new ApiError(json?.message || fallback, response.status, response.headers.get('Retry-After'))
+  }
   return json as T
 }
 
@@ -78,7 +83,44 @@ export function query(filters: Filters, resumeId: number, saved: boolean, page: 
   })) {
     if (value !== undefined && value !== '') params.set(name, String(value))
   }
-  return '/jobs?' + params
+  return `/jobs?${params}` as const
+}
+
+function retryDelay(value?: string | null) {
+  if (!value) return 1000
+  const seconds = /^\d+$/.test(value)
+  if (!seconds && !value.endsWith(' GMT')) return
+  const ms = seconds ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  // Leave long or malformed instructions to the user's explicit reload.
+  return Number.isFinite(ms) && ms <= 3000 ? Math.max(1000, ms) : undefined
+}
+
+// Only an active list search may retry, once. Keep session requests, AI and
+// all mutations on the single-request api() path, even when they receive 429.
+export async function loadJobs(path: ReturnType<typeof query>, signal: AbortSignal, onWait: () => void) {
+  const load = () => api<Results>(path, 'GET', undefined, signal)
+  try {
+    return await load()
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 429) throw error
+    const ms = retryDelay(error.retryAfter)
+    if (ms === undefined) throw error
+    signal.throwIfAborted()
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal.removeEventListener('abort', cancel)
+        resolve()
+      }, ms)
+      function cancel() {
+        clearTimeout(timer)
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      onWait()
+    })
+    signal.throwIfAborted()
+    return load()
+  }
 }
 
 export const messageOf = (error: unknown) =>
