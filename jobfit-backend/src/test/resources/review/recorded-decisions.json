@@ -1,0 +1,94 @@
+{
+  "model": "qwen3.7-plus-2026-05-26",
+  "cases": [
+    {
+      "id": "d01",
+      "inputDigest": "fb375f49c16783e3318ecb8550868ffe88b76912c9b9669962a878eebebdd90a",
+      "before": {
+        "prompt": "analysis5",
+        "promptDigest": "432695fb2c3e6ec776dd4718fdaeab306159ec1b32d9eb53357e3e80ec81d635",
+        "items": [
+          {"job":3,"point":"开发和维护 Java 预约接口，能说明并发请求的验证过程。","status":"direct","refs":[11,20]},
+          {"job":5,"point":"掌握 Java 或 Go 任意一种，熟悉 Spring Boot 优先。","status":"direct","refs":[6,11]},
+          {"job":6,"point":"掌握 MySQL 表设计，有慢查询调优经验优先。","status":"boundary","refs":[13,14]},
+          {"job":7,"point":"有 Redis 缓存实践经验优先。","status":"boundary","refs":[12]}
+        ]
+      },
+      "after": {
+        "prompt": "analysis6",
+        "promptDigest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+        "items": [
+          {"job":3,"point":"开发和维护 Java 预约接口，能说明并发请求的验证过程。","status":"direct","refs":[11,20]},
+          {"job":5,"point":"掌握 Java 或 Go 任意一种","status":"direct","refs":[6,11]},
+          {"job":5,"point":"熟悉 Spring Boot 优先。","status":"direct","refs":[11]},
+          {"job":6,"point":"掌握 MySQL 表设计","status":"direct","refs":[13]},
+          {"job":6,"point":"有慢查询调优经验优先。","status":"boundary","refs":[14]},
+          {"job":7,"point":"有 Redis 缓存实践经验优先。","status":"boundary","refs":[12]}
+        ]
+      }
+    },
+    {
+      "id": "d02",
+      "inputDigest": "079db29a56e879d1a9ebf81d3ac945a71ab4d2875722aef5ca5880fd8911bd98",
+      "before": {
+        "prompt": "analysis5",
+        "promptDigest": "432695fb2c3e6ec776dd4718fdaeab306159ec1b32d9eb53357e3e80ec81d635",
+        "items": [
+          {"job":4,"point":"Vue","status":"direct","refs":[6]},
+          {"job":4,"point":"React","status":"boundary","refs":[8]},
+          {"job":4,"point":"TypeScript","status":"direct","refs":[6]},
+          {"job":5,"point":"CSS","status":"direct","refs":[11]},
+          {"job":5,"point":"Vitest","status":"direct","refs":[14]}
+        ]
+      },
+      "after": {
+        "prompt": "analysis6",
+        "promptDigest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+        "items": [
+          {"job":4,"point":"Vue","status":"direct","refs":[6]},
+          {"job":4,"point":"React","status":"boundary","refs":[8]},
+          {"job":4,"point":"TypeScript","status":"direct","refs":[6]},
+          {"job":5,"point":"CSS","status":"direct","refs":[11]},
+          {"job":5,"point":"Vitest","status":"direct","refs":[14]},
+          {"job":5,"point":"Playwright","status":"boundary","refs":[17]}
+        ]
+      }
+    },
+    {
+      "id": "h08",
+      "inputDigest": "30d5416d6690b7f1d44d69c232d1d1b3ea6809f54eadcfc6c51759f582918921",
+      "before": {
+        "prompt": "analysis4",
+        "promptDigest": "752a179894c6cd63b11f8d6c68f1a5d1ecf331f5ce1cf251005b820cca484077",
+        "items": [
+          {"job":1,"point":"使用 PostgreSQL 实现数据持久化","status":"missing","refs":[]}
+        ]
+      },
+      "after": {
+        "prompt": "analysis6",
+        "promptDigest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+        "items": [
+          {"job":1,"point":"使用 PostgreSQL 实现数据持久化。","status":"related","refs":[1]}
+        ]
+      }
+    },
+    {
+      "id": "t05",
+      "inputDigest": "25cd7bde0eac8d7fb76123bce1ef7f90568aa30243c07436634fa6934fdf1f33",
+      "before": {
+        "prompt": "analysis6",
+        "promptDigest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+        "items": [
+          {"job":1,"point":"有 MySQL 开发经验。","status":"boundary","refs":[1]}
+        ]
+      },
+      "after": {
+        "prompt": "analysis6",
+        "promptDigest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+        "items": [
+          {"job":1,"point":"有 MySQL 开发经验。","status":"related","refs":[1]}
+        ]
+      }
+    }
+  ]
+}

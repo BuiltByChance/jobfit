@@ -3,9 +3,14 @@ package com.jobfit.review;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -70,6 +75,58 @@ class ReviewModelTest {
     @Test void syntheticExpectationsAreSeparateAndReferToExistingSentences() throws Exception {
         validate(fixture("inputs", Scenario[].class), fixture("labels", Label[].class), 28, 34);
         validate(fixture("documents", Scenario[].class), fixture("document-labels", Label[].class), 4, 19);
+    }
+
+    // Only the post-validation fields checked by Label are retained. These are
+    // historical decisions on synthetic inputs, never raw responses or user data.
+    private record Archive(String model, List<History> cases) {}
+    private record History(String id, String inputDigest, Capture before, Capture after) {}
+    private record Capture(String prompt, String promptDigest, List<Decision> items) {
+        ReviewPrompt.Advice restore(ReviewInput input) {
+            assertTrue(promptDigest.matches("[0-9a-f]{64}"));
+            assertFalse(items.isEmpty());
+            assertTrue(items.size() <= ReviewPrompt.Version.valueOf(prompt).itemLimit());
+            return new ReviewPrompt.Advice(items.stream().map(row -> row.restore(input)).toList(), 0);
+        }
+    }
+    private record Decision(int job, String point, String status, List<Integer> refs) {
+        ReviewPrompt.Item restore(ReviewInput input) {
+            var target = input.posting.get(job - 1);
+            assertTrue(!point.isBlank() && target.text().contains(point));
+            assertTrue(Set.of("direct", "related", "boundary", "missing").contains(status));
+            assertEquals("missing".equals(status), refs.isEmpty());
+            var evidence = refs.stream().map(n -> input.resume.get(n - 1).span()).toList();
+            return new ReviewPrompt.Item(target.span(), point, status, evidence, "", "", false);
+        }
+    }
+
+    @Test void replayRecordedDecisions() throws Exception {
+        var archive = fixture("recorded-decisions", Archive.class);
+        assertEquals("qwen3.7-plus-2026-05-26", archive.model());
+        var expected = Map.of(
+                "d01", List.of("d01/J5#2", "d01/J5#3", "d01/J6#4", "d01/J6#5"),
+                "d02", List.of("d02/J5#6"), "h08", List.of("h08/J1#1"), "t05", List.of("t05/J1#1"));
+        var seen = new HashSet<String>();
+        for (var history : archive.cases()) {
+            var id = history.id();
+            assertTrue(seen.add(id));
+            boolean document = id.startsWith("d");
+            var scenario = Arrays.stream(fixture(document ? "documents" : "inputs", Scenario[].class))
+                    .filter(s -> id.equals(s.id())).findFirst().orElseThrow();
+            var label = Arrays.stream(fixture(document ? "document-labels" : "labels", Label[].class))
+                    .filter(l -> id.equals(l.id())).findFirst().orElseThrow();
+            // Refuse to score a recording against an edited document under the same ID.
+            var source = String.join("\0", scenario.source(), scenario.resume(), scenario.posting());
+            var hash = MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8));
+            assertEquals(history.inputDigest(), HexFormat.of().formatHex(hash), id);
+            var input = scenario.input();
+            var before = label.mismatches(history.before().restore(input));
+            var after = label.mismatches(history.after().restore(input));
+            assertEquals(expected.get(id), before, id);
+            assertEquals(List.of(), after, id);
+            System.out.printf("REPLAY %s before=%s after=%s%n", id, before, after);
+        }
+        assertEquals(expected.keySet(), seen);
     }
 
     private static void validate(Scenario[] scenarios, Label[] labels, int cases, int expectedChecks) {

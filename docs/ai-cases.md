@@ -35,7 +35,28 @@
 | [ownership](../jobfit-backend/src/test/resources/review/revisions.json#L10) | “我用 Redis 缓存热门课程列表”被本地规则降为间接线索。 | [改写前后分开核对](../jobfit-backend/src/test/resources/review/revision-labels.json#L8)。原句是本人实践，改成缓存由队友完成、自己只做联调后，应提示核对分工。 |
 | [改写对比](../jobfit-backend/src/test/resources/review/revisions.json) | 第四版一轮只对上 3/13 项，另 10 项的岗位摘句少了末尾句号，配对失败。 | [只补回能从原句确认的末尾句号](../jobfit-backend/src/test/java/com/jobfit/review/ReviewContractTest.java#L194)。保留“或”“优先”等限定条件。第六版两轮各通过 13/13 项。 |
 
-## 怎样复查
+## 不调用模型，重放四组历史结果
+
+在 `jobfit-backend` 目录运行下面的命令。它只执行[历史记录测试](../jobfit-backend/src/test/java/com/jobfit/review/ReviewModelTest.java#L103)，无需 API Key。首次使用 Maven 时可能要下载项目依赖。
+
+~~~sh
+mvn "-Dtest=ReviewModelTest#replayRecordedDecisions" test
+~~~
+
+这四组保留了当时服务返回的全部判断、岗位摘句和简历引用编号。`before` 和 `after` 表示修复前后的两次记录。测试用同一份预期检查两边。旧结果必须在已知位置报错，修复后的结果必须全部符合预期。若只检查后一项，就发现不了评测规则变宽，连旧错误也能通过的问题。
+
+| 记录 | 修复前哪些检查没通过 | 修复后的记录 |
+| --- | --- | --- |
+| [d01](../jobfit-backend/src/test/resources/review/recorded-decisions.json#L5-L28) | 岗位第 5、6 句都把主要要求和优先条件放在一起，各影响两项检查 | 语言可二选一，Spring Boot 单列。表设计引第 13 句，查询调优引第 14 句 |
+| [d02](../jobfit-backend/src/test/resources/review/recorded-decisions.json#L31-L55) | 岗位第 5 句漏了 Playwright | 指向第 17 句的学习计划 |
+| [h08](../jobfit-backend/src/test/resources/review/recorded-decisions.json#L58-L73) | 漏掉技能清单里的 PostgreSQL | 引用第 1 句，标为相关线索 |
+| [t05](../jobfit-backend/src/test/resources/review/recorded-decisions.json#L76-L91) | 把单列的 MySQL 标成需核对 | 引用第 1 句，标为相关线索 |
+
+例如 `REPLAY d02 before=[d02/J5#6] after=[]` 表示第 5 句对应的第 6 项检查曾失败，修复后没有失败项。这里四份样本合计有七个未通过项。上文七个开发案例按问题归类，另三例涉及豁免、分工和改写配对，不能由这四份记录覆盖。
+
+这些记录来自用虚构材料进行的千问实测。公开文件保留应用校验后的判断和引用，省略了完整响应和建议文案。`inputDigest` 用 UTF-8 编码的来源类型、简历、岗位三段原文计算 SHA-256，段间各用一个零字节分隔。若输入变过，测试会停止。`promptDigest` 取自当次评测输出。t05 两次的提示词摘要相同，修复涉及[技能清单的本地判断](../jobfit-backend/src/test/java/com/jobfit/review/ReviewContractTest.java#L316)。重放可以核对评测规则，不能预测下次模型的回答。
+
+## 怎样复查其他环节
 
 在 `jobfit-backend` 目录打开未设置 `JOBFIT_RUN_MODEL_EVAL` 的终端，运行以下命令，检查资料检索、引用、原句映射和评测规则。程序使用固定样本，不调用千问。
 
