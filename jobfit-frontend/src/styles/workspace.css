@@ -691,41 +691,40 @@ select option {
 .resume-toggle .row {
   gap: 5px;
 }
-.review-entry {
+.detail-review-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 202px), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.review-entry,
+.review-entry-ai {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   width: 100%;
   text-align: left;
   padding: 12px 14px;
-  margin: 10px 0 0;
   color: #2756d8;
   border-radius: 10px;
   border: 1px solid #d8e4fd;
   background: #f8fbff;
 }
-.review-entry span {
-  color: var(--muted);
-  font-size: 12px;
+.detail-review-actions svg:last-child {
   margin-left: auto;
-}
-.review-entry svg:last-child {
-  margin-left: auto;
-}
-.review-entry span + svg {
-  margin-left: 0;
 }
 .review-entry:hover {
   background: #edf4ff;
   border-color: #b5cbff;
 }
-@media (max-width: 460px) {
-  .review-entry span {
-    display: none;
-  }
-  .review-entry span + svg {
-    margin-left: auto;
-  }
+.review-entry-ai {
+  color: #fff;
+  background: #315fea;
+  border-color: #315fea;
+}
+.review-entry-ai:hover {
+  background: #254ec8;
+  border-color: #254ec8;
 }
 .analysis {
   background: linear-gradient(115deg, #f0f5ff, #f7faff);

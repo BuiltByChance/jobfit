@@ -11,6 +11,12 @@ const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'explore', component: Explore, meta: { title: '岗位发现' } },
+    {
+      path: '/review',
+      name: 'review',
+      component: () => import('./views/ReviewDesk.vue'),
+      meta: { title: 'AI 简历对照' },
+    },
     { path: '/saved', name: 'saved', component: Explore, meta: { title: '我的收藏' } },
     {
       path: '/applications',

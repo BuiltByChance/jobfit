@@ -1,0 +1,111 @@
+.review-desk {
+  width: min(100%, 1110px);
+  margin: 0 auto;
+}
+.desk-title,
+.desk-title > span,
+.review-desk .analysis-field > div:first-child label,
+.local-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desk-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 6px 0 22px;
+}
+.desk-title p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.desk-title > span {
+  font-size: 13px;
+  color: #17745f;
+}
+.desk-sheet {
+  padding: clamp(16px, 2.4vw, 30px);
+}
+.desk-sheet .cv-analysis {
+  margin: 0;
+  scroll-margin-top: calc(var(--compare-offset, 0px) + 16px);
+}
+.desk-sheet .analysis-preview {
+  gap: 24px;
+}
+.desk-sheet .analysis-field label {
+  font-size: 16px;
+}
+.desk-sheet .analysis-field label svg {
+  color: #315fea;
+}
+.desk-sheet .analysis-preview textarea {
+  min-height: 260px;
+  height: clamp(260px, 36dvh, 430px);
+  background: #fcfdff;
+  padding: 15px;
+}
+.desk-sheet .analysis-preview textarea:focus {
+  background: white;
+}
+.desk-sheet .analysis-field > div:last-child {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.desk-sheet .analysis-notice {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.desk-sheet .analysis-buttons {
+  justify-content: flex-end;
+}
+.local-check {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.local-check .outline {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.desk-sheet .analysis-send,
+.desk-sheet .analysis-notice {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.desk-sheet .analysis-send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 22px;
+  flex-wrap: wrap;
+}
+.desk-sheet .analysis-send .analysis-confirm {
+  flex: 1 1 340px;
+}
+.desk-sheet .analysis-send > div {
+  gap: 8px 14px;
+}
+.desk-sheet .analysis-send p {
+  flex-basis: 100%;
+}
+@media (max-width: 760px) {
+  .desk-title {
+    margin: 2px 0 16px;
+  }
+  .desk-sheet .analysis-preview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .desk-sheet .analysis-preview textarea {
+    min-height: 140px;
+    height: clamp(158px, 25dvh, 240px);
+    padding: 10px 12px;
+  }
+  .desk-sheet .analysis-send > div {
+    width: 100%;
+  }
+}

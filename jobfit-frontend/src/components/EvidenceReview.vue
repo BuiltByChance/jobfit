@@ -23,29 +23,38 @@ import { advice, checklist, describeNeed, needLabel } from '../review/advice'
 import Modal from './Modal.vue'
 import ReviewMaterials from './ReviewMaterials.vue'
 import ReviewAnalysis from './ReviewAnalysis.vue'
-import type { ReviewSession } from '../review/analysis'
+import type { Materials, ReviewSession } from '../review/analysis'
 import { originalLink } from '../lab'
 import '../styles/review.css'
 
-const props = defineProps<{ job: Job; resume: Resume }>()
+const props = defineProps<{
+  job?: Job
+  resume?: Resume
+  startAnalysis?: boolean
+  manual?: Materials
+}>()
 const emit = defineEmits<{ close: [] }>()
-const view = ref<'findings' | 'materials' | 'list' | 'analysis'>('findings')
-const localText = ref('')
-const pasting = ref('')
+const view = ref<'findings' | 'materials' | 'list' | 'analysis'>(
+  props.startAnalysis ? 'analysis' : 'findings',
+)
+const localText = ref(props.manual?.resume ?? '')
+const pasting = ref(props.manual?.posting ?? '')
 const active = ref(0)
 const retained = ref<number[]>([])
 const analysis = ref<ReviewSession>()
 const copyStatus = ref('')
-const source = computed(() => (props.job.sourceUrl ? originalLink(props.job.sourceUrl) : undefined))
-const savedName = computed(() => (props.resume.id === 0 ? '示例 · ' : '') + props.resume.title)
+const source = computed(() => (props.job?.sourceUrl ? originalLink(props.job.sourceUrl) : undefined))
+const savedName = computed(() =>
+  props.resume ? (props.resume.id === 0 ? '示例 · ' : '') + props.resume.title : '',
+)
 const terms = computed(() => options.value?.skillDictionary ?? [])
 const needs = computed(() =>
-  pasting.value ? fromDescription(pasting.value, terms.value) : fromJob(props.job),
+  pasting.value ? fromDescription(pasting.value, terms.value) : props.job ? fromJob(props.job) : [],
 )
 const findings = computed(() =>
   compareEvidence(
     needs.value,
-    localText.value ? { skills: [], projectText: localText.value } : props.resume,
+    localText.value || !props.resume ? { skills: [], projectText: localText.value } : props.resume,
     terms.value,
   ),
 )
@@ -129,10 +138,13 @@ watch(view, async () => {
     <div class="review">
       <div class="review-target" ref="header" tabindex="-1">
         <div v-if="view !== 'analysis'">
-          <strong>{{ pasting && view !== 'materials' ? '已粘贴的岗位原文' : job.title }}</strong>
-          <span v-if="!pasting || view === 'materials'">{{ job.company }}</span>
+          <strong>{{ pasting && view !== 'materials' ? '已粘贴的岗位原文' : job?.title }}</strong>
+          <span v-if="!pasting || view === 'materials'">{{ job?.company }}</span>
         </div>
-        <button v-if="view === 'findings'" class="outline" @click="view = 'materials'">
+        <button v-if="manual && view === 'findings'" class="outline" @click="emit('close')">
+          返回材料
+        </button>
+        <button v-else-if="view === 'findings'" class="outline" @click="view = 'materials'">
           <PencilLine :size="15" />更换材料
         </button>
       </div>
@@ -172,7 +184,7 @@ watch(view, async () => {
           <ArrowRight :size="15" aria-hidden="true" />
           <span><Layers3 :size="15" />{{ pasting ? '粘贴的岗位原文' : '岗位技能标签' }}</span>
         </div>
-        <button class="analysis-entry" @click="view = 'analysis'">
+        <button v-if="!manual" class="analysis-entry" @click="view = 'analysis'">
           <Sparkles :size="19" />
           <span
             ><strong>{{ analysis ? '查看 AI 对照结果' : 'AI 对照整份简历' }}</strong>
@@ -295,7 +307,8 @@ watch(view, async () => {
           <FileText :size="30" />
           <h3>{{ pasting ? '原文中未识别到技能' : '这个岗位暂时没有技能标签' }}</h3>
           <p>可以粘贴更完整的岗位职责或任职要求，再核对简历中的相关经历。</p>
-          <button class="primary" @click="view = 'materials'">粘贴岗位原文</button>
+          <button v-if="manual" class="primary" @click="emit('close')">返回材料</button>
+          <button v-else class="primary" @click="view = 'materials'">粘贴岗位原文</button>
         </div>
         <p class="review-note">
           <ShieldCheck :size="15" />逐项对照在本机完成。AI 分析需另行确认，原简历和匹配分数保持不变。

@@ -598,6 +598,37 @@ html:has(.compare-bar) {
     font-size: 13px;
   }
 }
+@media (min-width: 741px) and (max-width: 1250px) {
+  .topbar-inner:has(nav a:nth-child(6)) {
+    gap: 18px;
+  }
+  .topbar nav:has(a:nth-child(6)) {
+    gap: 13px;
+  }
+  .topbar nav:has(a:nth-child(6)) svg {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .topbar nav:has(a:nth-child(6)) .count {
+    display: none;
+  }
+  .topbar nav:has(a:nth-child(6)) {
+    gap: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .topbar nav:has(a:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+  .topbar nav:has(a:nth-child(6)) a {
+    justify-content: center;
+    padding-block: 8px;
+    font-size: 13px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ChevronLeft, FileInput, ShieldCheck, Sparkles } from 'lucide-vue-next'
+import {
+  BriefcaseBusiness,
+  ChevronLeft,
+  FileInput,
+  FileText,
+  ListChecks,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-vue-next'
 import { api, messageOf } from '../api'
-import { user } from '../state'
+import { dialog, resumes, user } from '../state'
 import type { Job, Resume } from '../types'
 import { FileProblem, readResume } from '../imports/readResume'
 import {
@@ -13,6 +21,7 @@ import {
   problem,
   requestFor,
   sanitize,
+  storedResume,
   type Access,
   type Analysis,
   type Materials,
@@ -23,14 +32,18 @@ import ReviewResults from './ReviewResults.vue'
 import '../styles/analysis.css'
 
 const props = defineProps<{
-  job: Job
-  resume: Resume
-  localText: string
-  posting: string
+  job?: Job
+  resume?: Resume
+  localText?: string
+  posting?: string
   existing?: ReviewSession
 }>()
-const emit = defineEmits<{ save: [ReviewSession]; back: [] }>()
-const initial = makePreview(props.job, props.resume, props.localText, props.posting)
+const emit = defineEmits<{ save: [ReviewSession]; back: []; local: [Materials] }>()
+const standalone = !props.job
+const initial: Materials =
+  props.job && props.resume
+    ? makePreview(props.job, props.resume, props.localText ?? '', props.posting ?? '')
+    : { resume: '', posting: '', source: 'description' }
 const preview = ref<Materials>({ ...(props.existing?.sent ?? initial) })
 const access = ref<Access>()
 const checking = ref(false)
@@ -65,6 +78,7 @@ function pasted(e: ClipboardEvent, field: 'resume' | 'posting') {
   const suffix = area.value.slice(area.selectionEnd)
   const value = maskForAnalysis(prefix + text + suffix)
   preview.value[field] = value
+  if (field === 'resume') sourceName.value = '本机输入'
   confirmed.value = false
   void nextTick(() => {
     const offset = Math.max(0, value.length - suffix.length)
@@ -81,12 +95,30 @@ const sourceName = ref(
     ? '上次确认的副本'
     : props.localText
       ? '临时简历'
-      : props.resume.id
+      : props.resume?.id
         ? '已保存的简历'
-        : '示例简历',
+        : '本机输入',
 )
+function chooseResume(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const saved = resumes.value.find((r) => r.id && r.id === Number(select.value))
+  select.value = ''
+  if (busy.value || !saved || preview.value.resume.trim()) return
+  confirmed.value = false
+  preview.value.resume = maskForAnalysis(storedResume(saved))
+  sourceName.value = '已保存的简历'
+}
 const controller = new AbortController()
 const invalid = computed(() => problem(preview.value))
+const hasPair = computed(() => !!(preview.value.resume.trim() && preview.value.posting.trim()))
+const readyForLocal = computed(
+  () =>
+    hasPair.value &&
+    !reading.value &&
+    !sending.value &&
+    preview.value.resume.length <= MAX_CV &&
+    preview.value.posting.length <= MAX_JD,
+)
 const available = computed(() => !!user.value && !!access.value?.available && access.value.remaining > 0)
 const busy = computed(() => reading.value || sending.value || checking.value)
 const canSend = computed(() => !busy.value && available.value && !invalid.value && confirmed.value)
@@ -102,6 +134,7 @@ const summaryBefore = ref(initial.source === 'summary' ? initial.posting : '')
 async function focusTop() {
   await nextTick()
   start.value?.closest('dialog')?.scrollTo?.({ top: 0 })
+  if (standalone) start.value?.scrollIntoView?.({ block: 'start' })
   start.value?.focus({ preventScroll: true })
 }
 watch(
@@ -122,7 +155,7 @@ async function options() {
   } catch {
     access.value = undefined
     if (!controller.signal.aborted && !error.value)
-      error.value = '暂时无法核对分析权限，请返回使用本地对照。'
+      error.value = '暂时无法核对分析权限，仍可使用本地对照。'
   } finally {
     checking.value = false
   }
@@ -130,6 +163,14 @@ async function options() {
 onMounted(() => {
   if (editing.value) void options()
 })
+watch(
+  () => user.value?.id,
+  (id, previous) => {
+    confirmed.value = false
+    access.value = undefined
+    if (standalone && id && !previous) void options()
+  },
+)
 onBeforeUnmount(() => controller.abort())
 
 async function selectFile(event: Event) {
@@ -204,13 +245,14 @@ async function analyze() {
   <section class="cv-analysis" aria-label="整份简历与岗位对照" ref="start" tabindex="-1">
     <ReviewResults
       v-if="existing && !editing"
+      :standalone="standalone"
       :session="existing"
       @save="emit('save', $event)"
       @back="emit('back')"
       @again="revisePreview"
     />
     <template v-else>
-      <div class="analysis-head">
+      <div v-if="!standalone || existing" class="analysis-head">
         <div>
           <h3>检查发送内容</h3>
           <p>文件留在本机。请检查并编辑两份文本，再决定是否发送。</p>
@@ -222,7 +264,17 @@ async function analyze() {
       <div class="analysis-preview">
         <div class="analysis-field">
           <div>
-            <label for="analysis-cv">简历全文</label>
+            <label for="analysis-cv"><FileText v-if="standalone" :size="18" />简历全文</label>
+            <select
+              v-if="resumes.length && !preview.resume.trim()"
+              class="saved-source"
+              :disabled="busy"
+              aria-label="从我的简历选择"
+              @change="chooseResume"
+            >
+              <option value="">从我的简历选择</option>
+              <option v-for="cv in resumes" :key="cv.id" :value="cv.id">{{ cv.title }}</option>
+            </select>
             <input
               hidden
               type="file"
@@ -237,6 +289,7 @@ async function analyze() {
           </div>
           <textarea
             id="analysis-cv"
+            @input="sourceName = '本机输入'"
             @select="rememberSelection"
             @click="rememberSelection"
             @paste="pasted($event, 'resume')"
@@ -254,9 +307,11 @@ async function analyze() {
         </div>
         <div class="analysis-field">
           <div>
-            <label for="analysis-job">{{
-              preview.source === 'summary' ? '岗位摘要' : '岗位原文'
-            }}</label>
+            <label for="analysis-job"
+              ><BriefcaseBusiness v-if="standalone" :size="18" />{{
+                preview.source === 'summary' ? '岗位摘要' : '岗位原文'
+              }}</label
+            >
             <button
               v-if="initial.source === 'summary'"
               class="link"
@@ -276,7 +331,7 @@ async function analyze() {
             :disabled="sending"
             autocomplete="off"
             spellcheck="false"
-            placeholder="粘贴这份岗位的职责和任职要求。"
+            placeholder="粘贴目标岗位的职责和任职要求。可以来自公司官网或招聘平台。"
           />
           <div>
             <span>{{
@@ -303,11 +358,22 @@ async function analyze() {
           </button>
         </p>
       </div>
-      <p v-if="invalid" role="alert" class="invalid">{{ invalid }}</p>
+      <p v-if="invalid && hasPair" role="alert" class="invalid">{{ invalid }}</p>
       <p v-if="error" role="alert" class="invalid">{{ error }}</p>
       <p v-if="existing" class="analysis-notice">
         重新分析成功后会替换上次结果和本地草稿。请先复制要保留的内容。
       </p>
+      <div v-if="standalone" class="local-check">
+        <button
+          type="button"
+          class="outline"
+          :disabled="!readyForLocal"
+          @click="emit('local', { ...preview })"
+        >
+          <ListChecks :size="16" />本地对照
+        </button>
+        <span>按技能逐项核对，不调用模型，不消耗次数。</span>
+      </div>
       <div v-if="available" class="analysis-send">
         <label class="analysis-confirm">
           <input type="checkbox" v-model="confirmed" :disabled="busy || !!invalid" />
@@ -327,13 +393,16 @@ async function analyze() {
       <p v-else class="analysis-notice" role="status">
         {{
           !user
-            ? '当前为本机预览。登录已开通 AI 的账号后才能发送，返回可继续本地对照。'
+            ? standalone
+              ? '登录已开通 AI 的账号后可发送给千问。'
+              : '当前为本机预览。登录已开通 AI 的账号后才能发送，返回可继续本地对照。'
             : checking
               ? '正在核对分析权限…'
               : access?.available
                 ? '今日分析额度已用完，仍可返回使用本地对照。'
                 : '当前账号未开通 AI 分析，预览内容不会发送，仍可使用本地对照。'
         }}
+        <button v-if="standalone && !user" class="link" @click="dialog = 'login'">登录 / 注册</button>
       </p>
     </template>
   </section>

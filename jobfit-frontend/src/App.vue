@@ -11,6 +11,7 @@ import {
   FolderOpen,
   ClipboardList,
   Compass,
+  Sparkles,
   Settings2,
   RefreshCw,
 } from 'lucide-vue-next'
@@ -95,6 +96,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
       </RouterLink>
       <nav aria-label="主导航">
         <RouterLink to="/"><Compass />岗位发现</RouterLink>
+        <RouterLink v-if="!guidedDemo" to="/review"><Sparkles />AI 对照</RouterLink>
         <RouterLink to="/resumes"><FolderOpen />我的简历</RouterLink>
         <RouterLink to="/saved"
           ><Bookmark />我的收藏<span v-if="savedCount" class="count">{{ savedCount }}</span></RouterLink

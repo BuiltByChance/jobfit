@@ -36,7 +36,9 @@ export type ReviewSession = {
 export const MAX_CV = 16000
 export const MAX_JD = 12000
 
-function storedResume(cv: Resume) {
+export function storedResume(cv: Resume) {
+  // The scoring example never belongs in a request made on behalf of a real applicant.
+  if (!cv.id) return ''
   return [
     cv.targetRole && '求职方向　' + cv.targetRole,
     cv.education && '学历　' + cv.education,

@@ -11,7 +11,7 @@ import {
   type ReviewSession,
 } from '../review/analysis'
 
-const props = defineProps<{ session: ReviewSession }>()
+const props = defineProps<{ session: ReviewSession; standalone?: boolean }>()
 const emit = defineEmits<{ back: []; again: []; save: [ReviewSession] }>()
 const alternative = ref<string>()
 const mode = ref<'results' | 'edit' | 'draft'>('results')
@@ -172,7 +172,9 @@ watch(mode, async (current, previous) => {
         千问按发送时的副本分析。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制留存。
       </p>
       <div class="analysis-buttons">
-        <button class="link" @click="emit('back')"><ChevronLeft :size="15" />返回对照</button>
+        <button v-if="!standalone" class="link" @click="emit('back')">
+          <ChevronLeft :size="15" />返回对照
+        </button>
         <button class="link" @click="emit('again')">调整发送材料</button>
       </div>
     </template>

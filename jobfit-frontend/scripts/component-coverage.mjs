@@ -38,6 +38,7 @@ const evidence = {
   'views/AdminDesk.vue': ['pages', 'AdminDesk 限制管理入口'],
   'views/ApplicationDesk.vue': ['tracking', '访客看不到列表'],
   'views/Explore.vue': ['pages', 'Explore 默认显示真实来源'],
+  'views/ReviewDesk.vue': ['review-desk', '自带岗位从空白开始'],
   'views/ResumeDesk.vue': ['pages', 'ResumeDesk 从示例创建'],
   'views/SearchLab.vue': ['lab', '切换账号清空旧的私人查询'],
 }

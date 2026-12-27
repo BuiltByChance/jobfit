@@ -13,6 +13,7 @@ import {
   Clock3,
   Search,
   ListChecks,
+  Sparkles,
   ChevronRight,
 } from 'lucide-vue-next'
 import type { Result, Resume } from '../types'
@@ -32,10 +33,10 @@ const emit = defineEmits<{ save: []; back: [] }>()
 const job = computed(() => props.item.job)
 const source = computed(() => (job.value.sourceUrl ? originalLink(job.value.sourceUrl) : undefined))
 const comparing = ref(false)
-const reviewing = ref(false)
+const reviewing = ref<'local' | 'analysis'>()
 const EvidenceReview = defineAsyncComponent(() => import('./EvidenceReview.vue'))
 watch([job, () => props.resume, authRevision, user, () => options.value?.board?.batch], () => {
-  reviewing.value = false
+  reviewing.value = undefined
 })
 const alternatives = computed(() => {
   if (!user.value || !options.value || !resumes.value.length) return []
@@ -162,11 +163,21 @@ const past = computed(() => {
       @rules="dialog = 'rules'"
       @compare="comparing = true"
     />
-    <button v-if="!job.sample" class="review-entry" aria-haspopup="dialog" @click="reviewing = true">
-      <ListChecks :size="19" /><strong>差距分析与修改建议</strong> <span>逐项核对简历</span
-      ><ChevronRight :size="17" />
-    </button>
-    <EvidenceReview v-if="reviewing" :job="job" :resume="resume" @close="reviewing = false" />
+    <div v-if="!job.sample" class="detail-review-actions">
+      <button class="review-entry" aria-haspopup="dialog" @click="reviewing = 'local'">
+        <ListChecks :size="18" /><strong>差距分析与修改建议</strong><ChevronRight :size="16" />
+      </button>
+      <button class="review-entry-ai" aria-haspopup="dialog" @click="reviewing = 'analysis'">
+        <Sparkles :size="18" /><strong>AI 对照整份简历</strong><ChevronRight :size="16" />
+      </button>
+    </div>
+    <EvidenceReview
+      v-if="reviewing"
+      :job="job"
+      :resume="resume"
+      :start-analysis="reviewing === 'analysis'"
+      @close="reviewing = undefined"
+    />
     <ResumeComparison
       v-if="comparing && alternatives.length"
       :job="job"

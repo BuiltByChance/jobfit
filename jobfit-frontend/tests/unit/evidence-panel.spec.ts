@@ -111,6 +111,21 @@ it('复制失败时只选中清单，不复制原文、个人信息和完整文�
   expect(clipboard.writeText.mock.calls[0][0]).not.toContain(candidate.projectText)
   expect(w.text()).toContain('请手动复制')
 })
+it('从岗位详情直接进 AI 预览，只带岗位摘要，不把示例简历当成用户材料', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(JobDetail, {
+    props: { item: { ...intern, job }, resume: candidate, saving: false },
+    global: { stubs: { RouterLink: true, teleport: true } },
+  })
+  await w.get('.review-entry-ai').trigger('click')
+  await vi.waitFor(() => expect(w.find('#analysis-job').exists()).toBe(true))
+  expect(w.get<HTMLTextAreaElement>('#analysis-job').element.value).toContain(
+    '任职要求提到　Java、Redis',
+  )
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe('')
+  expect(fetch).not.toHaveBeenCalled()
+})
 it('在岗位切换或会话更新时关闭对照，对话框不带入下一份材料', async () => {
   const w = mount(JobDetail, {
     props: { item: { ...intern, job }, resume: candidate, saving: false },
