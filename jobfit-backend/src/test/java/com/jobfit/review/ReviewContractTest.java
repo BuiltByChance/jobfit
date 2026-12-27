@@ -231,10 +231,10 @@ class ReviewContractTest {
         assertFalse(ReviewRequirement.from(doc, true).toString().contains("实现接口"));
     }
 
-    @Test void leaveAmbiguousPreferencesExemptionsAndSummariesIntact() {
+    @Test void leaveAmbiguousPreferencesConditionalWaiversAndSummariesIntact() {
         for (String text : List.of("开发 Java 或 Go 接口，掌握一门即可。",
                 "实现接口，能说明验证过程。", "实现接口，有相关项目经验优先。",
-                "开发接口，不要求部署经验。", "无需开发经验，有部署经验优先。",
+                "开发接口，不要求部署但需掌握回滚。", "无需开发经验但要掌握运维，有部署经验优先。",
                 "开发接口或，有运维经验优先。", "开发，测试，有部署经验优先。",
                 "开".repeat(49) + "，有运维经验优先。")) {
             var doc = new ReviewInput(CV, text, "description");
@@ -243,6 +243,29 @@ class ReviewContractTest {
         }
         var board = new ReviewInput(CV, "开发接口，有运维经验优先。", "summary");
         assertEquals(1, ReviewRequirement.from(board, true).size());
+    }
+
+    @Test void explicitWaiversCannotSwallowAnotherRequirementOrMoveItsSource() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        var doc = new ReviewInput("我用 Vue 开发选课页面。\n我用 Java 开发后台接口。",
+                "不要求 SQL。\n熟悉 Vue 页面开发，不要求 React 开发经验。\n无需 Docker，使用 Java 开发接口。", "description");
+        var targets = ReviewRequirement.from(doc, true);
+        assertEquals(List.of("熟悉 Vue 页面开发", "使用 Java 开发接口。"),
+                targets.stream().map(ReviewRequirement::text).toList());
+        assertEquals(3, ReviewRequirement.from(doc, false).size());
+        String first = ROW.replace("\"job\":2", "\"job\":1").replace("Java 或 Go", "熟悉 Vue 页面开发")
+                .replace("1,3", "1");
+        String next = ROW.replace("Java 或 Go", "使用 Java 开发接口").replace("1,3", "2");
+        var items = live.verify(doc, wrap(first + "," + next)).items();
+        assertEquals(2, items.size());
+        assertEquals(doc.posting.get(1).span(), items.getFirst().target());
+        assertEquals(doc.posting.get(2).span(), items.getLast().target());
+        assertTrue(items.stream().allMatch(item -> item.status().equals("direct")));
+        for (String bad : List.of("React", "SQL", doc.posting.get(1).text()))
+            assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(doc, wrap(first.replace("熟悉 Vue 页面开发", bad))));
+        var onlyWaiver = new ReviewInput(CV, "不需要 Java。", "description");
+        assertThrows(ReviewPrompt.Rejected.class, () ->
+                live.verify(onlyWaiver, wrap(first.replace("熟悉 Vue 页面开发", "Java"))));
     }
 
     @Test void boundResponseSizeIncludingOmittedRowsForEachPromptVersion() {
