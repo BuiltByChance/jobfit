@@ -16,7 +16,11 @@ import static com.jobfit.review.ReviewInput.JSON;
 
 /** Compare a whole document pair. The model selects references, the server resolves them. */
 final class ReviewPrompt {
-    enum Version { analysis3, analysis3NoNotes, analysis4 }
+    enum Version {
+        analysis3, analysis3NoNotes, analysis4, analysis5;
+
+        boolean usesTagChoices() { return this == analysis4 || this == analysis5; }
+    }
     enum Reject { FORMAT, CITATION, UNSAFE, EMPTY }
 
     record Item(ReviewInput.Span target, String point, String status,
@@ -39,7 +43,7 @@ final class ReviewPrompt {
 
     ReviewPrompt(Version version) {
         this.version = version;
-        prompt = ReviewLibrary.read(version == Version.analysis4 ? "analysis4.txt" : "analysis3.txt");
+        prompt = ReviewLibrary.read(version == Version.analysis3NoNotes ? "analysis3.txt" : version.name() + ".txt");
         try {
             String material = prompt + "\n" + FORMAT
                     + (version == Version.analysis3NoNotes ? "" : "\n" + ReviewLibrary.read("guides.json"));
@@ -87,7 +91,7 @@ final class ReviewPrompt {
         // For compact sources, constrain choices to actual labels rather than letting the model
         // treat an entire "Vue、React、TypeScript" list as one shared requirement.
         JsonNode format = FORMAT.deepCopy();
-        if (version == Version.analysis4 && !input.tags.isEmpty()) {
+        if (version.usesTagChoices() && !input.tags.isEmpty()) {
             var descriptor = (ObjectNode) format.at("/json_schema/schema/properties/items/items/properties/point");
             var choices = descriptor.putArray("enum");
             input.tags.forEach(choices::add);
@@ -135,7 +139,7 @@ final class ReviewPrompt {
         String point = row.get("point").textValue().strip();
         String status = row.get("status").textValue();
         if (point.isBlank() || point.length() > 48) throw new Rejected(Reject.CITATION);
-        if (version == Version.analysis4 && !input.tags.isEmpty()
+        if (version.usesTagChoices() && !input.tags.isEmpty()
                 && (!input.tags.contains(point) || !ReviewInput.tagsIn(target).contains(point))) {
             throw new Rejected(Reject.CITATION);
         }
@@ -148,6 +152,10 @@ final class ReviewPrompt {
             if (start < 0 || start != line.lastIndexOf(requested)) throw new Rejected(Reject.CITATION);
             point = target.text().substring(start, start + point.length());
         }
+        // A complete requirement may be quoted with or without its final stop. Only
+        // restore it from that exact sentence, never expand a fragment or a board tag.
+        if (!input.summary && target.text().length() <= 48 && target.text().equals(point + "。"))
+            point = target.text();
         if (!STATUS.contains(status) || row.get("refs").size() > 4
                 || row.get("refs").isEmpty() != status.equals("missing")) throw new Rejected(Reject.FORMAT);
 

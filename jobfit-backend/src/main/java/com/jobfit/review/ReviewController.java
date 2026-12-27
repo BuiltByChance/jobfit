@@ -26,7 +26,7 @@ class ReviewController {
     private final Accounts accounts;
     private final ReviewAllowance allowance;
     private final ReviewModel model;
-    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.analysis5);
     private final Set<Long> active = ConcurrentHashMap.newKeySet();
     private final Semaphore parallel = new Semaphore(2);
 

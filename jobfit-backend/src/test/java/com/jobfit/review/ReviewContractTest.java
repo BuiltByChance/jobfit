@@ -115,7 +115,9 @@ class ReviewContractTest {
     }
 
     @Test void distinctBoardSkillsRequireTheirOwnLabelAndSourceEvenOnTheSameLine() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        var previous = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        assertNotEquals(previous.digest, live.digest);
         var compact = new ReviewInput(CV, "职位　后端开发。任职要求提到　Java、Redis。岗位职责提到　Vue", "summary");
         var lines = new ReviewInput(CV, "职位　后端开发\n任职要求提到　Java、Redis\n岗位职责提到　Vue", "summary");
         assertTrue(compact.tags.isEmpty());
@@ -123,13 +125,15 @@ class ReviewContractTest {
         var restrictions = live.request(lines, "fixture").at(
                 "/response_format/json_schema/schema/properties/items/items/properties/point/enum");
         assertEquals(3, restrictions.size());
+        assertEquals(previous.request(lines, "fixture").get("response_format"),
+                live.request(lines, "fixture").get("response_format"));
         assertEquals("Java", live.verify(lines, wrap(ROW.replace("Java 或 Go","Java"))).items().get(0).point());
         for (var invalid : List.of("Java、Redis","任职要求提到　Java","Vue"))
             assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(lines,wrap(ROW.replace("Java 或 Go", invalid))));
     }
 
     @Test void separateSkillsOnTheSameBoardLineCanHaveDifferentResponsibilities() {
-        var live = new ReviewPrompt(ReviewPrompt.Version.analysis4);
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
         var sample = new ReviewInput("独立实现编辑器，使用 Vue 3 和 TypeScript 管理字段。没有用过 React。",
                 "任职要求提到　Vue、React、TypeScript", "summary");
         var vue = ROW.replace("1,3","1").replace("Java 或 Go","Vue").replace("\"job\":2","\"job\":1");
@@ -139,6 +143,52 @@ class ReviewContractTest {
         assertEquals("boundary", rows.get(1).status());
         assertTrue(rows.get(1).tip().contains("否定"));
         assertTrue(live.verify(sample, wrap(vue.replace("direct", "related"))).items().get(0).tip().contains("组件"));
+    }
+
+    @Test void restoreOnlyTheExistingLastStopOfACompleteRequirementForRechecks() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        String full = "Java 或 Go 开发预约接口。";
+        String withoutStop = ROW.replace("Java 或 Go", full.substring(0, full.length() - 1));
+        String withStop = ROW.replace("Java 或 Go", full);
+        var first = live.verify(input, wrap(withoutStop)).items().getFirst();
+        assertEquals(full, first.point());
+        assertEquals(first, live.verify(input, wrap(withStop)).items().getFirst());
+        var repeated = live.verify(input, wrap(withStop + "," + withoutStop));
+        assertEquals(List.of(first), repeated.items());
+        assertEquals(1, repeated.omitted());
+        assertEquals("Java 或 Go", live.verify(input, wrap(ROW)).items().getFirst().point());
+        assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(input, wrap(withStop.replace("。", "；"))));
+        assertThrows(ReviewPrompt.Rejected.class, () -> live.verify(input, wrap(withStop.replace("或", "和"))));
+        var other = new ReviewInput(CV, JD.replace("接口。", "接口优先。"), "description");
+        assertNotEquals(full, live.verify(other, wrap(withoutStop)).items().getFirst().point());
+        var summary = new ReviewInput(CV, JD, "summary");
+        assertEquals("Java 或 Go 开发预约接口", live.verify(summary, wrap(withoutStop)).items().getFirst().point());
+        var longPoint = "Java" + "示".repeat(44);
+        var longDoc = new ReviewInput(CV, "其他。\n" + longPoint + "。", "description");
+        assertEquals(longPoint, live.verify(longDoc, wrap(ROW.replace("Java 或 Go", longPoint))).items().getFirst().point());
+    }
+
+    @Test void cachingRequiresAPersonalOperationAndAnObjectAndNeverUpgradesAnIndirectHit() {
+        var live = new ReviewPrompt(ReviewPrompt.Version.analysis5);
+        String row = wrap(ROW.replace("Java 或 Go", "Redis").replace("1,3", "1"));
+        String posting = "其他。用 Redis 做缓存。";
+        for (String line : List.of("我用 Redis 缓存热门课程列表。", "本人使用Redis缓存了查询结果", "我通过 redis 缓存商品库存。")) {
+            var doc = new ReviewInput(line, posting, "description");
+            assertEquals("direct", live.verify(doc, row).items().getFirst().status(), line);
+            assertEquals("related", live.verify(doc, row.replace("direct", "related")).items().getFirst().status());
+            var local = live.verify(doc, row.replace("direct", "missing").replace("[1]", "[]")).items().getFirst();
+            assertTrue(local.localEvidence());
+            assertEquals("related", local.status());
+        }
+        for (String line : List.of("技术栈：Redis 缓存。", "我用 Redis 缓存框架。", "Redis 缓存热门列表。", "我会用 Redis 缓存数据。"))
+            assertEquals("related", live.verify(new ReviewInput(line, posting, "description"), row)
+                    .items().getFirst().status(), line);
+        for (String line : List.of("Redis 由同学负责。", "组员独立负责 Redis 缓存。", "团队使用 Redis 缓存查询结果。",
+                "我计划使用 Redis 缓存数据。", "没有用过 Redis 缓存数据。"))
+            assertEquals("boundary", live.verify(new ReviewInput(line, posting, "description"), row)
+                    .items().getFirst().status(), line);
+        var other = new ReviewInput("我用 Redis 缓存 MySQL 数据。", "其他。MySQL。", "description");
+        assertEquals("related", live.verify(other, row.replace("Redis", "MySQL")).items().getFirst().status());
     }
 
     @Test void databaseQueryPlanIsNotALearningPlan() {

@@ -23,7 +23,7 @@ final class ReviewChecks {
             "(?iu)没有(?:过|实际|接触|做|用|使用|学|掌握|参与)|从未|尚未|未(?:实际|曾|独立)?(?:做|使用|用|"
             + "学习|接触|负责|参与|实践|掌握)|没用|没学|没做|不会|不熟|不了解|不掌握|缺乏|"
             + "(?<!执行|查询|调度|测试|研发|项目)计划|待学|学习中|自学|准备学习|希望学习|打算|下一步|将来|拟用|非本人|"
-            + "队友|同事负责|另一个人|其他人|他人负责|交给同事|由同事|"
+            + "队友|另一个人|其他人|他人负责|(?:同事|同学|组员)(?:独立|单独|主要)?负责|(?:交给|由)(?:同事|同学|组员)|"
             + "\\b(?:never|not|without|teammate|colleague|learning|plan to)\\b");
     private static final Pattern TEAM = Pattern.compile(
             "(?iu)我们|团队|小组|共同|项目组|\\b(?:team|we)\\b");
@@ -32,6 +32,12 @@ final class ReviewChecks {
             "(?iu)实现|负责|编写|设计|搭建|排查|部署|验证|完成|开发|测试了|建设|集成|维护|"
             + "修复|调整|应用于|构建|改造|优化|重构|处理|接入|复现|绘制|迁移|制作|分析了|管理|统计|核对|编制|清洗|导入|适配|排错|记录了|对接|"
             + "\\b(?:built|developed|created|implemented|wrote|maintained|deployed|tested|designed)\\b");
+    // “缓存” alone can be a noun, including in a list of skills. Accept a first-person
+    // operation on a concrete object only for the tool explicitly used in that clause.
+    private static final Pattern CACHE_OPERATION = Pattern.compile(
+            "(?iu)(?:我|本人)(?:曾|还|也)?(?:使用|用|通过|借助)\\h*Redis\\h*缓存(?:了)?"
+            + "[\\p{IsHan}\\p{Alnum}]{0,18}(?:结果|列表|详情|会话|记录|页面|数据|响应|库存|排行榜|对象)"
+            + "(?=[。；;！!、\\s]|$)");
     private static final Set<String> ACTIONS =
             Set.of("join", "task", "method", "verify", "result", "keep", "scope", "skip");
     private static final Pattern QUALIFIER = Pattern.compile(
@@ -68,7 +74,8 @@ final class ReviewChecks {
                 if (!skills.isEmpty() && Collections.disjoint(skills, ReviewLibrary.skills(clause))) continue;
                 if (LIMITED.matcher(clause).find()
                         || (TEAM.matcher(clause).find() && !PERSONAL.matcher(clause).find())) limited = true;
-                else if (ACTION.matcher(clause).find()) practice = true;
+                else if (ACTION.matcher(clause).find() || (skills.size() == 1 && skills.contains("Redis")
+                        && CACHE_OPERATION.matcher(clause).find())) practice = true;
             }
         }
         if (limited && !practice) status = "boundary";
@@ -104,7 +111,7 @@ final class ReviewChecks {
             var texts = refs.stream().map(ReviewInput.Part::text).toList();
             if (texts.stream().anyMatch(s -> s.matches(".*(?:从未|未参与|未用|尚未|没有|未做|没用过|不负责).*")))
                 return "原文有否定表述。保留未参与的范围。如果不同项目或阶段的情况不同，请分开写。";
-            if (texts.stream().anyMatch(s -> s.matches(".*(?:队友|同事|团队|小组|我们|他人).*")))
+            if (texts.stream().anyMatch(s -> s.matches(".*(?:队友|同事|同学|组员|团队|小组|我们|他人).*")))
                 return "原文涉及团队分工。保留负责人的表述，把自己实际承担的部分另写一句。";
             if (texts.stream().anyMatch(s -> s.matches(".*(?:(?<!查询|执行|调度|测试|研发|项目)计划|准备学|学习中|自学|下一步|打算).*")))
                 return "把学习计划与已完成的项目分开。尚未实践的内容保留原来的时态。";
