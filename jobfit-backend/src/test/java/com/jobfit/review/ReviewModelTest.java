@@ -3,6 +3,7 @@ package com.jobfit.review;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -17,18 +18,46 @@ class ReviewModelTest {
     private record Scenario(String id, String resume, String posting, String source) {
         ReviewInput input() { return new ReviewInput(resume, posting, source); }
     }
-    private record Probe(int job, String status, List<Integer> required, List<Integer> forbidden) {
+    private record Probe(int job, String point, String status, List<Integer> required, List<Integer> forbidden) {
         boolean matches(ReviewPrompt.Item item) {
             var ids = item.evidence().stream().map(ReviewInput.Span::number).toList();
             return job == item.target().number() && status.equals(item.status())
+                    && (point == null || point.equals(item.point()))
                     && ids.containsAll(required) && java.util.Collections.disjoint(ids, forbidden);
         }
     }
     private record Label(String id, List<Probe> checks, List<Integer> skip) {
-        boolean matches(ReviewPrompt.Advice advice) {
-            return advice != null && checks.stream().allMatch(p -> advice.items().stream().anyMatch(p::matches))
-                    && advice.items().stream().noneMatch(i -> skip.contains(i.target().number()));
+        List<String> mismatches(ReviewPrompt.Advice advice) {
+            if (advice == null) return List.of(id + "/no-result");
+            var failures = new ArrayList<String>();
+            for (int i = 0; i < checks.size(); i++) {
+                var probe = checks.get(i);
+                if (advice.items().stream().noneMatch(probe::matches))
+                    failures.add(id + "/J" + probe.job() + "#" + (i + 1));
+            }
+            for (int n : skip) {
+                if (advice.items().stream().anyMatch(item -> item.target().number() == n))
+                    failures.add(id + "/unexpected-J" + n);
+            }
+            return failures;
         }
+    }
+
+    private static String evaluationMode(String value) {
+        if (!List.of("smoke", "dev", "held", "documents", "revisions", "mixed").contains(value))
+            throw new IllegalArgumentException("JOBFIT_RUN_MODEL_EVAL 请指定 smoke、dev、held、documents、revisions 或 mixed");
+        return value;
+    }
+
+    private static boolean strictSetting(String value) {
+        if (value == null || "false".equalsIgnoreCase(value)) return false;
+        if ("true".equalsIgnoreCase(value)) return true;
+        throw new IllegalArgumentException("JOBFIT_EVAL_STRICT 只接受 true 或 false");
+    }
+
+    private static void enforce(boolean strict, List<String> failures) {
+        if (strict && !failures.isEmpty())
+            fail("模型复验未通过，请对照样本编号、岗位原句与标签中的检查序号 " + String.join(", ", failures));
     }
 
     static <T> T fixture(String name, Class<T> type) throws Exception {
@@ -39,11 +68,15 @@ class ReviewModelTest {
     }
 
     @Test void syntheticExpectationsAreSeparateAndReferToExistingSentences() throws Exception {
-        var scenarios = fixture("inputs", Scenario[].class);
-        var labels = fixture("labels", Label[].class);
+        validate(fixture("inputs", Scenario[].class), fixture("labels", Label[].class), 28, 34);
+        validate(fixture("documents", Scenario[].class), fixture("document-labels", Label[].class), 4, 19);
+    }
+
+    private static void validate(Scenario[] scenarios, Label[] labels, int cases, int expectedChecks) {
         var seen = new HashSet<String>();
-        assertEquals(28, scenarios.length);
+        assertEquals(cases, scenarios.length);
         assertEquals(labels.length, scenarios.length);
+        int count = 0;
         for (int i = 0; i < scenarios.length; i++) {
             var scenario = scenarios[i];
             assertTrue(seen.add(scenario.id()));
@@ -51,16 +84,60 @@ class ReviewModelTest {
             var input = scenario.input();
             assertEquals(scenario.id(), label.id());
             assertFalse(label.checks().isEmpty());
+            var points = new HashSet<String>();
+            for (int n : label.skip()) assertTrue(n > 0 && n <= input.posting.size());
             for (var probe : label.checks()) {
+                count++;
                 assertTrue(probe.job() > 0 && probe.job() <= input.posting.size());
+                assertTrue(points.add(probe.job() + "/" + probe.point()));
+                if (probe.point() != null) {
+                    assertFalse(probe.point().isBlank());
+                    assertTrue(input.posting.get(probe.job() - 1).text().contains(probe.point()));
+                }
+                assertTrue(List.of("direct", "related", "boundary", "missing").contains(probe.status()));
                 assertFalse(label.skip().contains(probe.job()));
                 assertEquals(probe.status().equals("missing"), probe.required().isEmpty());
+                for (int n : probe.forbidden()) assertTrue(n > 0 && n <= input.resume.size());
                 for (int n : probe.required()) {
                     assertTrue(n > 0 && n <= input.resume.size());
                     assertFalse(probe.forbidden().contains(n));
                 }
             }
         }
+        assertEquals(expectedChecks, count);
+    }
+
+    @Test void strictModeRejectsRegressionsWithoutPrintingTheInputOrTip() {
+        assertEquals("documents", evaluationMode("documents"));
+        assertThrows(IllegalArgumentException.class, () -> evaluationMode("documnets"));
+        assertFalse(strictSetting(null));
+        assertFalse(strictSetting("false"));
+        assertTrue(strictSetting("TRUE"));
+        assertThrows(IllegalArgumentException.class, () -> strictSetting("treu"));
+        var query = new Label("demo", List.of(
+                new Probe(1, "表设计", "direct", List.of(1), List.of(2)),
+                new Probe(1, "调优优先", "boundary", List.of(2), List.of(1))), List.of(2));
+        var primary = example(1, "表设计", "direct", 1);
+        var bonus = example(1, "调优优先", "boundary", 2);
+        var good = new ReviewPrompt.Advice(List.of(primary, bonus), 0);
+        assertTrue(query.mismatches(good).isEmpty());
+        assertDoesNotThrow(() -> enforce(true, query.mismatches(good)));
+        var failed = query.mismatches(new ReviewPrompt.Advice(List.of(primary,
+                example(1, "调优", "boundary", 2), example(2, "无需其他技术", "direct", 1)), 0));
+        assertEquals(List.of("demo/J1#2", "demo/unexpected-J2"), failed);
+        assertDoesNotThrow(() -> enforce(false, failed));
+        var error = assertThrows(AssertionError.class, () -> enforce(true, failed));
+        assertTrue(error.getMessage().contains("demo/J1#2"));
+        assertFalse(error.getMessage().contains("调优"));
+        assertFalse(error.getMessage().contains("example-tip"));
+        assertEquals(List.of("demo/no-result"), query.mismatches(null));
+        assertEquals(List.of("demo/J1#2"), query.mismatches(new ReviewPrompt.Advice(
+                List.of(primary, example(1, "调优优先", "boundary", 1)), 0)));
+    }
+
+    private static ReviewPrompt.Item example(int job, String point, String status, int ref) {
+        return new ReviewPrompt.Item(new ReviewInput.Span(job, 0, 12), point, status,
+                List.of(new ReviewInput.Span(ref, 0, 8)), "method", "example-tip", false);
     }
 
     @Test void acceptsOnlyAnExplicitReadableSecretFile(@TempDir Path temp) throws Exception {
@@ -111,9 +188,10 @@ class ReviewModelTest {
 
     // Paid calls are explicit, restricted to the fixed synthetic fixtures and never part of normal CI.
     @Test
-    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents|revisions|mixed")
+    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="(?s).+")
     void compareModelAgainstSyntheticExpectations() throws Exception {
-        String mode = System.getenv("JOBFIT_RUN_MODEL_EVAL");
+        String mode = evaluationMode(System.getenv("JOBFIT_RUN_MODEL_EVAL"));
+        boolean strict = strictSetting(System.getenv("JOBFIT_EVAL_STRICT"));
         var version = ReviewPrompt.Version.valueOf(System.getenv("JOBFIT_EVAL_PROMPT"));
         var model = ReviewModel.Model.valueOf(System.getenv("JOBFIT_EVAL_MODEL"));
         var prompt = new ReviewPrompt(version);
@@ -128,9 +206,12 @@ class ReviewModelTest {
             ReviewRevisionTest.evaluate(client, prompt, model);
             return;
         }
-        boolean manual = "documents".equals(mode);
-        var scenarios = fixture(manual ? "documents" : "inputs", Scenario[].class);
-        var labels = fixture("labels", Label[].class);
+        boolean documents = "documents".equals(mode);
+        boolean manual = documents && !strict;
+        var scenarios = fixture(documents ? "documents" : "inputs", Scenario[].class);
+        var labels = fixture(documents ? "document-labels" : "labels", Label[].class);
+        if (!manual) validate(scenarios, labels, documents ? 4 : 28, documents ? 19 : 34);
+        var failures = new ArrayList<String>();
         for (int i = 0; i < scenarios.length; i++) {
             var scenario = scenarios[i];
             if (mode.equals("held") != scenario.id().startsWith("h")) continue;
@@ -139,7 +220,9 @@ class ReviewModelTest {
             var result = client.generate(scenario.input(), prompt, model);
             long elapsed = (System.nanoTime() - start) / 1_000_000;
             cases++;
-            boolean ok = !manual && labels[i].matches(result.advice());
+            var issues = manual ? List.<String>of() : labels[i].mismatches(result.advice());
+            failures.addAll(issues);
+            boolean ok = !manual && issues.isEmpty();
             if (ok) matched++;
             if (result.advice() != null) accepted++;
             input += result.inputTokens();
@@ -159,8 +242,9 @@ class ReviewModelTest {
                     State.TIMEOUT).contains(result.state())) fail("模型评测暂停 " + result.state());
         }
         assertEquals(switch (mode) { case "smoke" -> 2; case "dev" -> 16; case "documents" -> 4; default -> 12; }, cases);
-        if (manual) matched = -1; // -1 indicates the longer cases require a qualitative review.
+        if (manual) matched = -1; // Document runs without strict checks only collect examples for reading.
         System.out.printf("SUMMARY %s %s %s %d %d %d %d %d%n", mode, version, model, cases, accepted,
                 matched, input, output);
+        enforce(strict, failures);
     }
 }

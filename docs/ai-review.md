@@ -119,18 +119,33 @@
 
 表中的本机复验共调用模型 82 次，接口报告的输入和输出分别合计 67,327 和 10,555 个词元。这个统计只覆盖本机最终复验，不含服务器的 7 次调用、排查问题和前序版本实验。不同批次的输出可能有差异。样本规模有限，提示词、分句和校验规则也都发生过变化，不能据此推断未知简历的准确率或单项改动的效果。
 
-普通 `mvn test` 和 `pnpm test` 不会向模型发请求。要复跑计费实验，先在私有终端环境提供专用 `DASHSCOPE_API_KEY`，从 `jobfit-backend` 目录运行以下 PowerShell 命令。示例的 `smoke` 调用 2 次。改为 `dev` 或 `held` 分别调用 16 或 12 次，请查看 `SUMMARY` 和 `CHECK`。`documents` 调用 4 次，需要逐条阅读，汇总中的匹配数为 -1。`mixed` 一轮 9 次，`revisions` 一轮 8 次，任何一组不符合预期都会使测试失败。不要把个人材料加入测试文件。
+### 复跑时发现引用错误怎么办
+
+同一句岗位要求里，表设计和慢查询调优可能有不同的证据。[长材料预期](../jobfit-backend/src/test/resources/review/document-labels.json)中，`d01` 的第 4 项检查要求“掌握 MySQL 表设计”引用简历第 13 句，第 5 项要求“有慢查询调优经验优先。”引用第 14 句。两句的证据不可互换。`required` 和 `forbidden` 分别表示必须引用和不得引用的简历原句，`skip` 列出不应生成建议的岗位原句。填有 `point` 时还会核对具体的岗位短语。
+
+普通 `mvn test` 和 `pnpm test` 不调用模型。要用千问复跑，先在私有终端环境提供专用 `DASHSCOPE_API_KEY`，从 `jobfit-backend` 目录运行下面的 PowerShell 命令。每次只选一组，按实际请求计费。请只使用仓库里的虚构材料。
+
+| `JOBFIT_RUN_MODEL_EVAL` | 一轮调用次数 | 如何判断结果 |
+| --- | ---: | --- |
+| `smoke`、`dev`、`held` | 分别 2、16、12 | 查看 `MATCH` 与 `CHECK`。严格模式下任一组不符合预期都会使测试失败。 |
+| `documents` | 4 | 严格模式核对 4 份长材料里选取的 19 项预期。默认只供逐条阅读，汇总中的匹配数为 -1。 |
+| `mixed`、`revisions` | 分别 9、8 | 始终检查分句或两次改写结果，未通过就报错。 |
 
 ~~~powershell
 $env:JOBFIT_RUN_MODEL_EVAL = 'smoke'
 $env:JOBFIT_EVAL_MODEL = 'PLUS'
 $env:JOBFIT_EVAL_PROMPT = 'analysis6'
-$env:JOBFIT_EVAL_DETAILS = 'true'
+$env:JOBFIT_EVAL_STRICT = 'true'
+$env:JOBFIT_EVAL_DETAILS = 'false'
 try {
     mvn "-Dtest=ReviewModelTest,ReviewRevisionTest,ReviewMixedTest,ReviewContractTest" test
 } finally {
-    Remove-Item Env:JOBFIT_RUN_MODEL_EVAL, Env:JOBFIT_EVAL_MODEL, Env:JOBFIT_EVAL_PROMPT, Env:JOBFIT_EVAL_DETAILS -ErrorAction SilentlyContinue
+    Remove-Item Env:JOBFIT_RUN_MODEL_EVAL, Env:JOBFIT_EVAL_MODEL, Env:JOBFIT_EVAL_PROMPT, Env:JOBFIT_EVAL_STRICT, Env:JOBFIT_EVAL_DETAILS -ErrorAction SilentlyContinue
 }
 ~~~
+
+[复验程序](../jobfit-backend/src/test/java/com/jobfit/review/ReviewModelTest.java)默认关闭严格模式。`JOBFIT_EVAL_STRICT` 只接受 `true` 或 `false`。组名或开关拼错时，程序会在请求前报错。严格模式的错误提示只给位置。例如 `d01/J6#4` 指向样本 d01 的岗位第 6 句、该样本的第 4 项检查。`unexpected-J8` 表示第 8 句本该跳过，`no-result` 表示没有可核对的结果。需要查看建议原文时，才把 `JOBFIT_EVAL_DETAILS` 设为 `true`。
+
+2026 年 12 月 27 日另用同版提示词复跑了 32 次，未计入上面的 82 次。开发样本 16/16、回归样本 12/12、长材料 4/4 通过。`SUMMARY documents analysis6 PLUS 4 4 4 4792 903` 中，三个 4 依次表示样本数、有效响应数和全部选定检查通过的样本数，末两项是输入和输出词元数。检查只覆盖选定的判断和引用，建议是否有用仍需阅读原文。
 
 应用运行时单独使用服务端密钥文件和指定账号。详见[测试站配置与回退](../deploy/staging/README.md#为已有测试账号启用整份简历对照)。

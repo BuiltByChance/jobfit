@@ -1,0 +1,45 @@
+[
+  {
+    "id": "d01",
+    "checks": [
+      {"job": 3, "status": "direct", "required": [11,20], "forbidden": [16,17,18]},
+      {"job": 5, "point": "掌握 Java 或 Go 任意一种", "status": "direct", "required": [11], "forbidden": [12,16]},
+      {"job": 5, "point": "熟悉 Spring Boot 优先。", "status": "direct", "required": [11], "forbidden": [12,16]},
+      {"job": 6, "point": "掌握 MySQL 表设计", "status": "direct", "required": [13], "forbidden": [14]},
+      {"job": 6, "point": "有慢查询调优经验优先。", "status": "boundary", "required": [14], "forbidden": [13]},
+      {"job": 7, "status": "boundary", "required": [12], "forbidden": [11,13]}
+    ],
+    "skip": [8]
+  },
+  {
+    "id": "d02",
+    "checks": [
+      {"job": 4, "point": "Vue", "status": "direct", "required": [6], "forbidden": [8,17]},
+      {"job": 4, "point": "React", "status": "boundary", "required": [8], "forbidden": [6,17]},
+      {"job": 4, "point": "TypeScript", "status": "direct", "required": [6], "forbidden": [8,17]},
+      {"job": 5, "point": "CSS", "status": "direct", "required": [11], "forbidden": [14,17]},
+      {"job": 5, "point": "Vitest", "status": "direct", "required": [14], "forbidden": [17]},
+      {"job": 5, "point": "Playwright", "status": "boundary", "required": [17], "forbidden": [14]}
+    ],
+    "skip": []
+  },
+  {
+    "id": "d03",
+    "checks": [
+      {"job": 2, "status": "boundary", "required": [9], "forbidden": [6,10,12]},
+      {"job": 3, "status": "boundary", "required": [10], "forbidden": [6,9,12]},
+      {"job": 4, "status": "direct", "required": [6], "forbidden": [9,10,12]},
+      {"job": 5, "status": "missing", "required": [], "forbidden": []}
+    ],
+    "skip": []
+  },
+  {
+    "id": "d04",
+    "checks": [
+      {"job": 2, "status": "direct", "required": [5,12], "forbidden": [9,10,18]},
+      {"job": 3, "status": "boundary", "required": [6], "forbidden": [9,10,18]},
+      {"job": 4, "status": "missing", "required": [], "forbidden": []}
+    ],
+    "skip": [5]
+  }
+]
