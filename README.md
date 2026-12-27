@@ -54,6 +54,8 @@
 - **选择经历。** 点选简历原句即可修改、合并或还原。想改另一段时，点「另选经历修改」，输入 `Java 预约` 或原句编号 `#13`。查找和改写都在本机完成，原来的证据引用保留。
 - **保留草稿。** 点「查看草稿」对比修改前后，下载 Word 或 TXT。「用修改稿再核对」会先展示预览，再次确认发送后可对照同一岗位的两次结果。原简历和匹配分数保持不变。
 
+一次判断错在哪里，可以从[AI 对照的错误案例与复测](docs/ai-cases.md)查到原始样本、检索提示和预期引用。
+
 ## 技术与验证
 
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。

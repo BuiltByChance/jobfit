@@ -82,6 +82,40 @@ class ReviewContractTest {
         assertEquals(1, ReviewLibrary.retrieve(input).size());
     }
 
+    @Test void analysisSixAddsOnlyRelevantNotesToTheConfirmedMaterials() throws Exception {
+        var active = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+        String cv = "我用 Python 整理数据。没有参与慢查询调优。";
+        var role = new ReviewInput(cv, "掌握 MySQL 表设计，有慢查询调优经验优先。\n"
+                + "了解 PostgreSQL。熟悉 Redis。无需 Docker。", "description");
+        var guides = ReviewLibrary.retrieve(role);
+        assertEquals(List.of("sql", "cache"), guides.stream().map(ReviewLibrary.Guide::id).toList());
+        var request = active.request(role, "fake");
+        var body = JSON.readTree(request.at("/messages/1/content").textValue());
+        assertEquals(JSON.valueToTree(guides.stream().map(ReviewLibrary.Guide::note).toList()),
+                body.get("参考提示"));
+        assertEquals(2, body.path("简历").size());
+        assertEquals("没有参与慢查询调优。", body.at("/简历/1/原句").textValue());
+
+        // Moving a skill into the CV alone must not pull the corresponding editing advice.
+        var unrelated = new ReviewInput(cv + "使用 MySQL。", "负责问卷整理。", "description");
+        var changed = active.request(unrelated, "fake");
+        var unrelatedBody = JSON.readTree(changed.at("/messages/1/content").textValue());
+        assertEquals(JSON.createArrayNode(), unrelatedBody.get("参考提示"));
+    }
+
+    @Test void analysisSixKeepsTheFirstSixDistinctGuidesAfterRemovingExemptions() throws Exception {
+        var role = new ReviewInput("我负责接口开发。", "无需 Docker。开发使用 Java、Spring Boot、Redis、"
+                + "MySQL、PostgreSQL、Vue、Git、Linux 和 Nginx。", "description");
+        var guides = ReviewLibrary.retrieve(role);
+        assertEquals(List.of("backend", "cache", "sql", "frontend", "vcs", "os"),
+                guides.stream().map(ReviewLibrary.Guide::id).toList());
+        var request = new ReviewPrompt(ReviewPrompt.Version.analysis6).request(role, "fake");
+        var body = JSON.readTree(request.at("/messages/1/content").textValue());
+        assertEquals(6, body.path("参考提示").size());
+        // Capping the notes cannot truncate the user's actual posting.
+        assertTrue(body.path("岗位").toString().contains("Nginx"));
+    }
+
     @Test void wholeContextToModelButNoGoldLabelsAccountFieldsOrOtherExamples() throws Exception {
         var baseline = new ReviewPrompt(ReviewPrompt.Version.analysis3NoNotes);
         assertNotEquals(baseline.digest, prompt.digest);
