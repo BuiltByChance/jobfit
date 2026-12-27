@@ -111,7 +111,7 @@ class ReviewModelTest {
 
     // Paid calls are explicit, restricted to the fixed synthetic fixtures and never part of normal CI.
     @Test
-    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents|revisions")
+    @EnabledIfEnvironmentVariable(named="JOBFIT_RUN_MODEL_EVAL", matches="smoke|dev|held|documents|revisions|mixed")
     void compareModelAgainstSyntheticExpectations() throws Exception {
         String mode = System.getenv("JOBFIT_RUN_MODEL_EVAL");
         var version = ReviewPrompt.Version.valueOf(System.getenv("JOBFIT_EVAL_PROMPT"));
@@ -120,6 +120,10 @@ class ReviewModelTest {
         var client = new QwenClient(() -> System.getenv("DASHSCOPE_API_KEY"));
         int cases = 0, matched = 0, accepted = 0, input = 0, output = 0;
         System.out.printf("PROMPT %s %s %s%n", version, model, prompt.digest);
+        if ("mixed".equals(mode)) {
+            ReviewMixedTest.evaluate(client, prompt, model);
+            return;
+        }
         if ("revisions".equals(mode)) {
             ReviewRevisionTest.evaluate(client, prompt, model);
             return;

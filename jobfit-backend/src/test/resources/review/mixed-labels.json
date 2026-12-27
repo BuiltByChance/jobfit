@@ -1,0 +1,35 @@
+[
+  {"id": "tables", "checks": [
+    {"clause": "掌握 MySQL 表设计", "status": "direct", "refs": [1]},
+    {"clause": "有慢查询调优经验优先", "status": "boundary", "refs": [2]}
+  ]},
+  {"id": "forms", "checks": [
+    {"clause": "负责用 Vue 实现表单校验", "status": "direct", "refs": [1]},
+    {"clause": "有 Playwright 自动化测试经验优先", "status": "boundary", "refs": [2]}
+  ]},
+  {"id": "cleaning", "checks": [
+    {"clause": "负责使用 Python 清洗数据", "status": "direct", "refs": [1]},
+    {"clause": "有 Excel 报表制作经验优先", "status": "missing", "refs": []}
+  ]},
+  {"id": "release", "checks": [
+    {"clause": "负责开发 Java 接口", "status": "boundary", "refs": [1]},
+    {"clause": "有 Docker 部署经验优先", "status": "direct", "refs": [2]}
+  ]},
+  {"id": "survey", "checks": [
+    {"clause": "负责整理调查数据", "status": "direct", "refs": [1]},
+    {"clause": "有编写调研报告的经验优先", "status": "boundary", "refs": [2]}
+  ]},
+  {"id": "cache", "checks": [
+    {"clause": "用 Redis 实现请求缓存", "status": "direct", "refs": [1]},
+    {"clause": "有 Redis 集群运维经验优先", "status": "boundary", "refs": [2]}
+  ]},
+  {"id": "choice", "checks": [
+    {"clause": "能使用 Java 或 Go 任意一种开发后台接口", "status": "direct", "refs": [1]}
+  ]},
+  {"id": "together", "checks": [
+    {"clause": "使用 Java 和 Spring Boot 实现报名接口", "status": "direct", "refs": [1]}
+  ]},
+  {"id": "exemption", "checks": [
+    {"clause": "熟悉 Vue 页面开发", "status": "direct", "refs": [1]}
+  ]}
+]
