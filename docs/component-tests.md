@@ -1,13 +1,13 @@
 # 组件测试清单
 
-2026 年 12 月 27 日复验，[前端版本 62aca7a](https://github.com/BuiltByChance/jobfit/tree/62aca7a1ecc8b5ca87abaab7a7c7509f00adf524/jobfit-frontend)的 26 个测试文件共 236 项测试，全部通过。[摘要补查用例](../jobfit-frontend/tests/unit/review-unlisted.spec.ts)覆盖技能去重、别名、原句位置、修改与还原，以及不发起额外请求。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
+2026 年 12 月 27 日复验，[前端版本 91d40d1](https://github.com/BuiltByChance/jobfit/tree/91d40d158a6e07c5667130e5c26bb17f1ebbe5a7/jobfit-frontend)的 27 个测试文件共 242 项测试，全部通过。[原句查找用例](../jobfit-frontend/tests/unit/review-lines.spec.ts)检查同文句、全角输入、组合关键词、第 320 句的定位和中文输入法确认。[摘要补查用例](../jobfit-frontend/tests/unit/review-unlisted.spec.ts)覆盖技能去重、别名、原句位置、修改与还原，以及不发起额外请求。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了 47fbadb 的 121 项测试与 22/23 的组件统计。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 31 | 32 | 96.88% |
-| 再计入 App 和 6 个页面 | 38 | 39 | 97.44% |
+| 组件目录内的 Vue 和 React 组件 | 32 | 33 | 96.97% |
+| 再计入 App 和 6 个页面 | 39 | 40 | 97.50% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,734 / 3,026，即 90.35%。
+每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,786 / 3,078，即 90.51%。
 
 ## 组件目录
 
@@ -39,6 +39,7 @@
 | [components/ReviewAnalysis.vue](../jobfit-frontend/src/components/ReviewAnalysis.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 确认后仅发送两份编辑后的副本，编辑会重置确认，重复点击只请求一次 |
 | [components/ReviewComparison.vue](../jobfit-frontend/src/components/ReviewComparison.vue) | [review-comparison.spec.ts](../jobfit-frontend/tests/unit/review-comparison.spec.ts) | 两次对照只按相同岗位要点配对，句号位置和列表顺序变化不会伪造提升 |
 | [components/ReviewDraft.vue](../jobfit-frontend/src/components/ReviewDraft.vue) | [review-draft.spec.ts](../jobfit-frontend/tests/unit/review-draft.spec.ts) | 合并句子按一组对比，允许从草稿进入编辑、还原和返回 |
+| [components/ReviewLines.vue](../jobfit-frontend/src/components/ReviewLines.vue) | [review-lines.spec.ts](../jobfit-frontend/tests/unit/review-lines.spec.ts) | 按关键词和原编号查找，不重排同文句，不把 C++ 等字符当成正则 |
 | [components/ReviewMaterials.vue](../jobfit-frontend/src/components/ReviewMaterials.vue) | [evidence-panel.spec.ts](../jobfit-frontend/tests/unit/evidence-panel.spec.ts) | 异步读取取消后迟到的内容不能覆盖用户编辑 |
 | [components/ReviewResults.vue](../jobfit-frontend/src/components/ReviewResults.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 引用相隔的两句并合并到草稿，保留无关段落，能从任意原句撤销整组合并 |
 | [components/SkillField.vue](../jobfit-frontend/src/components/SkillField.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 粘贴多行标签，单项输入在失去焦点时保存，中文选字不触发提交 |
