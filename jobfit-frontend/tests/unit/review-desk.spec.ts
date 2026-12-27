@@ -14,6 +14,22 @@ const access = () =>
   )
 const own = '我用 Java 开发预约接口。'
 const target = '使用 Java 开发接口。熟悉 Redis。'
+it('主动清空需确认，取消保留材料，确认后不再显示或发送旧内容', async () => {
+  const w = compose()
+  const clear = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  const before = w.get<HTMLTextAreaElement>('#analysis-cv')
+  expect(w.find('.clear-review').exists()).toBe(false)
+  await before.setValue(own)
+  await w.get('#analysis-job').setValue(target)
+  await w.get('.clear-review').trigger('click')
+  expect(before.element.value).toBe(own)
+  await w.get('.clear-review').trigger('click')
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe('')
+  expect(w.get<HTMLTextAreaElement>('#analysis-job').element.value).toBe('')
+  expect(w.find('.clear-review').exists()).toBe(false)
+  expect(clear).toHaveBeenCalledTimes(2)
+  expect(net).not.toHaveBeenCalled()
+})
 beforeEach(() => {
   options.value = {
     ...optionsData,

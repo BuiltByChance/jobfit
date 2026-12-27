@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { ChevronLeft, Copy, Download, PencilLine, RotateCcw } from 'lucide-vue-next'
 import { draftText, type ReviewSession } from '../review/analysis'
 import { changes, restoreChange } from '../review/draft'
 import { needsMasking } from '../review/privacy'
+import { reviewGuard } from '../review/leave'
 import '../styles/review-draft.css'
 
 const props = defineProps<{ session: ReviewSession }>()
 const emit = defineEmits<{ back: []; save: [ReviewSession]; edit: [number]; again: [] }>()
 const draft = computed(() => draftText(props.session))
+const guard = inject(reviewGuard, null)
 const changed = computed(() => changes(props.session))
 const sensitive = computed(() => needsMasking(draft.value))
 const message = ref('')
@@ -25,8 +27,11 @@ function undo(number: number) {
 }
 async function copy() {
   if (sensitive.value) return
+  const text = draft.value
   try {
-    await navigator.clipboard.writeText(draft.value)
+    await navigator.clipboard.writeText(text)
+    if (closed || text !== draft.value) return
+    guard?.retained(props.session)
     message.value = '已复制脱敏草稿'
   } catch {
     preview.value?.select()
@@ -51,6 +56,7 @@ async function download(type: 'docx' | 'txt') {
       link.href = url
       link.download = 'JobFit-简历草稿.' + type
       link.click()
+      guard?.retained(props.session)
       message.value = '已请求下载 ' + link.download + '。请在浏览器中确认保存。'
     } finally {
       setTimeout(() => URL.revokeObjectURL(url), 30000)

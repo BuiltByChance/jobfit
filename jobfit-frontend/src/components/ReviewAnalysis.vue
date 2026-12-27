@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   BriefcaseBusiness,
   ChevronLeft,
@@ -30,6 +30,7 @@ import {
 } from '../review/analysis'
 import { maskForAnalysis } from '../review/privacy'
 import { compareFindings, isRevision } from '../review/recheck'
+import { reviewGuard } from '../review/leave'
 import ReviewResults from './ReviewResults.vue'
 import '../styles/analysis.css'
 
@@ -42,6 +43,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [ReviewSession]; back: []; local: [Materials] }>()
 const standalone = !props.job
+const guard = inject(reviewGuard, null)
 const initial: Materials =
   props.job && props.resume
     ? makePreview(props.job, props.resume, props.localText ?? '', props.posting ?? '')
@@ -140,6 +142,10 @@ const readyForLocal = computed(
 const available = computed(() => !!user.value && !!access.value?.available && access.value.remaining > 0)
 const busy = computed(() => reading.value || sending.value || checking.value)
 const canSend = computed(() => !busy.value && available.value && !invalid.value && confirmed.value)
+const hasContent = computed(
+  () => !!(props.existing || preview.value.resume || preview.value.posting || reading.value),
+)
+defineExpose({ hasContent, sending })
 const originalBefore = ref(
   initial.source === 'description'
     ? initial.posting
@@ -241,6 +247,10 @@ function revisePreview() {
 async function analyze() {
   const account = access.value
   if (!canSend.value || !account) return
+  if (props.existing && draft.value !== preview.value.resume && guard && !guard.mayDiscard(true)) {
+    confirmed.value = false
+    return
+  }
   const sent = { ...preview.value }
   const body = requestFor(sent, confirmed.value)
   confirmed.value = false

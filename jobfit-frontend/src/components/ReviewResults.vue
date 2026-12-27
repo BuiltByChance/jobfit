@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Check, ChevronLeft, FilePenLine, Lightbulb, PencilLine, RotateCcw } from 'lucide-vue-next'
 import ReviewDraft from './ReviewDraft.vue'
 import ReviewComparison from './ReviewComparison.vue'
 import { restoreChange, saveChange } from '../review/draft'
+import { reviewGuard } from '../review/leave'
 import { needsMasking, maskForAnalysis } from '../review/privacy'
 import {
   MAX_CV,
@@ -41,6 +42,24 @@ const root = ref<HTMLDivElement>()
 
 const source = (part: Reference) => extract(props.session.sent.resume, part)
 const latest = (part: Reference) => props.session.edits[part.number] ?? source(part)
+const guard = inject(reviewGuard, null)
+const typed = computed(
+  () => mode.value === 'edit' && replacement.value !== refs.value.map(latest).join(''),
+)
+watch(
+  typed,
+  (value) => {
+    if (guard) guard.typing.value = value
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => {
+  if (guard) guard.typing.value = false
+})
+function cancelEdit() {
+  if (typed.value && !window.confirm('这次输入还没保存到草稿。确定放弃本次编辑吗？')) return
+  mode.value = origin.value
+}
 const dirty = (part: Reference) => props.session.edits[part.number] !== undefined
 const mayJoin = (row: AnalysisItem) =>
   row.action === 'join' && row.evidence.length >= 2 && row.evidence.every((part) => !dirty(part))
@@ -178,7 +197,7 @@ watch(mode, async (current, previous) => {
           <h3>{{ merging ? '合并修改经历' : '修改这段经历' }}</h3>
           <p v-if="selected">{{ selected.point }}</p>
         </div>
-        <button class="link" @click="mode = origin">
+        <button class="link" @click="cancelEdit">
           <ChevronLeft :size="15" />{{ origin === 'draft' ? '返回草稿' : '返回分析结果' }}
         </button>
       </div>
@@ -222,7 +241,7 @@ watch(mode, async (current, previous) => {
         <button v-if="dirty(first)" class="link" @click="undo">
           <RotateCcw :size="15" />{{ merging ? '撤销合并' : '恢复这一句' }}
         </button>
-        <button v-else class="link" @click="mode = origin">取消</button>
+        <button v-else class="link" @click="cancelEdit">取消</button>
         <button
           class="primary"
           @click="save"

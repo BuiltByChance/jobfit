@@ -3,7 +3,9 @@
   margin: 0 auto;
 }
 .desk-title,
-.desk-title > span,
+.desk-actions,
+.desk-actions span,
+.desk-actions .clear-review,
 .review-desk .analysis-field > div:first-child label,
 .local-check {
   display: flex;
@@ -19,7 +21,16 @@
   margin-top: 6px;
   color: var(--muted);
 }
-.desk-title > span {
+.desk-actions {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.desk-actions .clear-review {
+  padding: 4px 0;
+  font-size: 13px;
+  gap: 5px;
+}
+.desk-actions span {
   font-size: 13px;
   color: #17745f;
 }

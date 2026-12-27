@@ -154,6 +154,10 @@ try {
   expect(draft).toContain(localEdit)
   expect(draft).toContain('日志清洗')
   expect(draft).toContain('核对同一时段是否')
+  page.once('dialog', (prompt) => prompt.dismiss())
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  page.once('dialog', (prompt) => prompt.accept())
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   const storage = await page.evaluate(

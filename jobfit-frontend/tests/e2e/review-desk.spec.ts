@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
 import { sections, type Materials } from '../../src/review/analysis'
+import type { Results } from '../../src/types'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const cv = '我用 Java 开发预约接口。'
 const jd = '使用 Java 开发预约接口。'
 const revised = '我用 Java 开发预约接口，并用 JUnit 检查重复预约。'
 
-async function simulateAnalysis(page: Page) {
+async function simulateAnalysis(page: Page, fromDetail = false) {
   const requests: Materials[] = []
   const access = { model: 'fixture', version: 'analysis4', available: true, remaining: 12 }
   await page.route('**/api/review/options', (r) =>
@@ -42,9 +43,27 @@ async function simulateAnalysis(page: Page) {
       },
     })
   })
-  await page.goto('/#/review')
-  await page.locator('.analysis-notice button').click()
-  await register(page)
+  if (fromDetail) {
+    // Only change what the browser sees. Keep the backend's synthetic examples intact.
+    await page.route('**/api/jobs?*', async (route) => {
+      const response = await route.fetch()
+      const json: Results = await response.json()
+      for (const { job } of json.items) {
+        job.sample = false
+        job.board = true
+      }
+      await route.fulfill({ response, json })
+    })
+    await page.goto('/#/')
+    await page.locator('.signin').click()
+    await register(page)
+    await page.locator('.review-entry-ai').click()
+    await button(page, '改用岗位原文').click()
+  } else {
+    await page.goto('/#/review')
+    await page.locator('.analysis-notice button').click()
+    await register(page)
+  }
   await page.locator('#analysis-cv').fill(cv)
   await page.locator('#analysis-job').fill(jd)
   await page.locator('.analysis-confirm input').check()
@@ -198,5 +217,83 @@ test('用修改稿重新核对前单独确认，第二次仅发送新版，按�
   await page.reload()
   await expect(page.locator('#analysis-cv')).toHaveValue('')
   await expect(comparison).toHaveCount(0)
+  expect(requests).toHaveLength(2)
+})
+
+test('未导出的草稿可以取消离开，下载后正常切换页面，新修改和清空分别受到保护', async ({ page }) => {
+  const requests = await simulateAnalysis(page)
+  const jobs = page.getByRole('link', { name: '岗位发现', exact: true })
+  const messages: string[] = []
+  let discard = false
+  page.on('dialog', async (d) => {
+    messages.push(d.message())
+    if (discard) await d.accept()
+    else await d.dismiss()
+  })
+  await jobs.click()
+  await expect(page).toHaveURL(/#\/review$/)
+  expect(messages).toHaveLength(1)
+  await expect(page.locator('.analysis-draft')).toHaveValue(revised)
+  const file = page.waitForEvent('download')
+  await button(page, '下载 TXT').click()
+  await file
+  await button(page, '编辑').click()
+  await page.locator('#edit-evidence').fill(revised + '补充验证过程。')
+  await button(page, '保存到草稿').click()
+  await jobs.click()
+  expect(messages).toHaveLength(2)
+  await button(page, '清空本次').click()
+  expect(messages.at(-1)).toContain('还有未留存')
+  await expect(page.locator('.analysis-draft')).toHaveValue(/补充验证过程/)
+  const second = page.waitForEvent('download')
+  await button(page, '下载 Word').click()
+  await second
+  await jobs.click()
+  await expect(page).toHaveURL(/#\/$/)
+  expect(messages).toHaveLength(3)
+  await page.getByRole('link', { name: 'AI 对照', exact: true }).click()
+  await expect(page.locator('#analysis-cv')).toHaveValue('')
+  await page.locator('#analysis-cv').fill(revised)
+  await page.locator('#analysis-job').fill(jd)
+  await page.locator('.analysis-confirm input').check()
+  discard = true
+  await button(page, '清空本次').click()
+  await expect(page.locator('#analysis-cv')).toHaveValue('')
+  await expect(page.locator('#analysis-job')).toHaveValue('')
+  await expect(page.locator('.analysis-confirm input')).not.toBeChecked()
+  await expect(button(page, '清空本次')).toHaveCount(0)
+  expect(requests).toHaveLength(1)
+})
+
+test('岗位弹窗中按 Esc 可以保留正在输入的经历，换岗位原文核对后依旧提醒保留修改稿', async ({ page }) => {
+  const requests = await simulateAnalysis(page, true)
+  const messages: string[] = []
+  let discard = false
+  page.on('dialog', async (d) => {
+    messages.push(d.message())
+    if (discard) await d.accept()
+    else await d.dismiss()
+  })
+  await button(page, '编辑').click()
+  const edit = page.locator('#edit-evidence')
+  await edit.fill(revised + '检查错误提示。')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => messages.length).toBe(1)
+  await expect(edit).toHaveValue(/错误提示/)
+  await edit.fill(revised)
+  await button(page, '返回草稿').click()
+  await button(page, '用修改稿再核对').click()
+  await page.locator('#analysis-job').fill(jd + '还需写接口测试。')
+  await page.locator('.analysis-confirm input').check()
+  await button(page, '确认发送并分析').click()
+  await button(page, '查看草稿').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(revised)
+  await button(page, '关闭').click()
+  await expect(page.locator('.analysis-draft')).toHaveValue(revised)
+  expect(messages).toHaveLength(2)
+  discard = true
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(messages).toHaveLength(3)
   expect(requests).toHaveLength(2)
 })

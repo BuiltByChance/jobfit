@@ -24,6 +24,7 @@ import Modal from './Modal.vue'
 import ReviewMaterials from './ReviewMaterials.vue'
 import ReviewAnalysis from './ReviewAnalysis.vue'
 import type { Materials, ReviewSession } from '../review/analysis'
+import { protectDraft } from '../review/leave'
 import { originalLink } from '../lab'
 import '../styles/review.css'
 
@@ -42,6 +43,10 @@ const pasting = ref(props.manual?.posting ?? '')
 const active = ref(0)
 const retained = ref<number[]>([])
 const analysis = ref<ReviewSession>()
+const { mayDiscard } = protectDraft(analysis)
+function closeReview() {
+  if (mayDiscard()) emit('close')
+}
 const copyStatus = ref('')
 const source = computed(() => (props.job?.sourceUrl ? originalLink(props.job.sourceUrl) : undefined))
 const savedName = computed(() =>
@@ -85,7 +90,10 @@ function reset() {
   copyStatus.value = ''
 }
 function apply(cv: string, target: string) {
-  if (cv !== localText.value || target !== pasting.value) reset()
+  if (cv !== localText.value || target !== pasting.value) {
+    if (!mayDiscard(true)) return
+    reset()
+  }
   localText.value = cv
   pasting.value = target
   view.value = 'findings'
@@ -134,7 +142,7 @@ watch(view, async () => {
 </script>
 
 <template>
-  <Modal :title="reviewTitle" wide @close="emit('close')">
+  <Modal :title="reviewTitle" wide @close="closeReview">
     <div class="review">
       <div class="review-target" ref="header" tabindex="-1">
         <div v-if="view !== 'analysis'">
