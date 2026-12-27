@@ -8,6 +8,7 @@ class Account {
     @TableId public Long id;
     public String username;
     public String passwordHash;
+    public long passwordVersion;
     public String displayName;
     public String accountRole;
 }

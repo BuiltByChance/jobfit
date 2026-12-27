@@ -24,6 +24,7 @@ const evidence = {
   'components/MatchPanel.tsx': ['matching', 'MatchBridge 挂载 React'],
   'components/Modal.vue': ['controls', 'Modal 正确聚焦'],
   'components/Pager.vue': ['controls', '限制为五个页码'],
+  'components/PasswordDialog.vue': ['password', '本人修改密码只发送一次'],
   'components/ResumeComparison.vue': ['resume-comparison', '同一岗位对比两版'],
   'components/RankComparison.vue': ['lab', '按需对照排名'],
   'components/ResumeFile.vue': ['resume-file-panel', '段落按原顺序追加'],

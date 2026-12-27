@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration
 class SecurityConfig {
@@ -29,10 +30,11 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, ObjectMapper json,
+    SecurityFilterChain security(HttpSecurity http, ObjectMapper json, Accounts accounts,
             @Value("${server.servlet.session.cookie.name:JOBFIT_SESSION}") String sessionCookie) throws Exception {
         // CSRF is enabled. The Vue client refreshes its token after login and logout.
         return http
+            .addFilterBefore(new LoginVersionFilter(accounts), CsrfFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/api/session", "/api/jobs", "/api/jobs/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()

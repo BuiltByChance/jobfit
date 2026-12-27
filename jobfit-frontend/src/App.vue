@@ -6,6 +6,7 @@ import {
   CircleHelp,
   LogOut,
   UserRound,
+  KeyRound,
   Bookmark,
   FolderOpen,
   ClipboardList,
@@ -30,6 +31,7 @@ import {
   recoverSession,
 } from './state'
 import AccountDialog from './components/AccountDialog.vue'
+import PasswordDialog from './components/PasswordDialog.vue'
 import TourGuide from './components/TourGuide.vue'
 import ComparisonBar from './components/ComparisonBar.vue'
 import { choices } from './comparison'
@@ -59,9 +61,9 @@ async function start() {
     loading.value = false
   }
 }
-function showProfile() {
+function showAccount(view: 'profile' | 'password') {
   menu.value = false
-  dialog.value = 'profile'
+  dialog.value = view
 }
 async function logout() {
   menu.value = false
@@ -113,7 +115,8 @@ onUnmounted(() => document.removeEventListener('click', outside))
             ><ChevronDown :size="16" />
           </button>
           <div v-if="menu" class="account-menu">
-            <button @click="showProfile"><UserRound :size="16" />个人资料</button>
+            <button @click="showAccount('profile')"><UserRound :size="16" />个人资料</button>
+            <button @click="showAccount('password')"><KeyRound :size="16" />修改密码</button>
             <button @click="logout"><LogOut :size="16" />退出登录</button>
           </div>
         </div>
@@ -197,6 +200,7 @@ onUnmounted(() => document.removeEventListener('click', outside))
       <button class="primary" @click="dialog = null">知道了</button>
     </div>
   </Modal>
+  <PasswordDialog v-else-if="dialog === 'password'" />
   <AccountDialog v-else-if="dialog" />
   <ApplicationEditor v-else-if="editor && user" :context="editor" />
   <Transition

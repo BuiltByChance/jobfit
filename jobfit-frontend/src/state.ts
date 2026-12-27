@@ -13,7 +13,7 @@ export const selected = computed(
   () => resumes.value.find((r) => r.id === selection.value) || options.value?.sample,
 )
 export const savedCount = ref(0)
-export const dialog = ref<'login' | 'register' | 'profile' | 'rules' | null>(null)
+export const dialog = ref<'login' | 'register' | 'profile' | 'password' | 'rules' | null>(null)
 export const feedback = ref('')
 export const authRevision = ref(0)
 const selectionKey = () => (staging ? 'jobfit:staging:resume:' : 'jobfit:resume:') + user.value?.id
@@ -59,6 +59,16 @@ export async function reloadResumes() {
 
 export async function loadOptions() {
   options.value = await api<Options>('/jobs/options')
+}
+
+// Drop personal data immediately, even if the next request for an anonymous session fails.
+export function forgetAccount() {
+  loading++
+  user.value = null
+  resumes.value = []
+  selection.value = 0
+  savedCount.value = 0
+  authRevision.value++
 }
 
 export async function syncSession() {
