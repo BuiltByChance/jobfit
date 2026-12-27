@@ -41,6 +41,12 @@
 
 在「AI 对照」页点「清空本次」并确认，页面会清掉两份临时材料、分析结果、修改稿和发送勾选。账号中已保存的简历、已下载的文件和剪贴板不会随之清空。退出账号或切换账号也会清掉页面上的临时内容。清空不能撤回已经发出的请求。
 
+## 核对没列出来的技能
+
+千问一次最多给出 5 项建议。站内岗位摘要可能列了更多技能。例如摘要有 Vue、React、TypeScript、CSS、Vitest 和 Playwright，模型这次只列了前五项。在「AI 未单列的技能」旁点「本机核对」即可查看 Playwright 出自摘要哪一行，以及已发送的简历副本中有哪些原句提到它。选中原句即可修改并保存到同一份草稿。找不到时，可以展开「查看全部简历原句」自行选择。
+
+[本机查找](../jobfit-frontend/src/review/unlisted.ts)使用已加载的技能词表，识别收录的别名，并保留同一技能在摘要中的不同出处。写了「计划学习 Playwright」也会被找到。这里不判断是否有实践，不改动千问的结论或匹配分数，不发起第二次请求。若标签或引用无法逐项核对，程序不会推断遗漏。自由书写的岗位原文可能包含「任选一种」等限定，同样不会按这个方式统计。
+
 ## 用同一岗位再次核对
 
 在结果或草稿中点「用修改稿再核对」。先检查预览，可以在修改稿和上次发送的原稿间切换。每次更改都会取消勾选。**再次确认会发起一次新的模型请求，计入额度。** 上次的分析结果、修改历史和旧简历不会附带发送。取消或失败时点「返回上次结果」，仍能找回草稿。
@@ -61,33 +67,42 @@
 
 1. [本地对照](../jobfit-frontend/src/review/evidence.ts)先核对词表、任选组、来源和否定语境。岗位摘要只能说明某处提到了技能。
 2. [后端](../jobfit-backend/src/main/java/com/jobfit/review/ReviewInput.java)为两份预览建立独立的句子编号和字符位置。[参考资料](../jobfit-backend/src/main/resources/review/guides.json)将 126 个技能归入 28 组，按岗位命中顺序取最多 6 组公开编辑提示。其他申请人的材料不参与检索。
-3. [第四版提示词](../jobfit-backend/src/main/resources/review/analysis4.txt)让千问选择最多 5 个优先项。每项只返回岗位编号、摘句、简历编号、证据状态、编辑动作和短引文。摘要中的独立技能受原有标签约束。模型建议不代表录用结果，也不会替代已有的打分规则。
+3. [第五版提示词](../jobfit-backend/src/main/resources/review/analysis5.txt)让千问选择最多 5 个优先项。每项只返回岗位编号、摘句、简历编号、证据状态、编辑动作和短引文。摘要中的独立技能受原有标签约束。模型建议不代表录用结果，也不会替代已有的打分规则。
 4. [校验程序](../jobfit-backend/src/main/java/com/jobfit/review/ReviewChecks.java)检查原句范围、分工、否定语境和编辑动作。只能从用户确认的内容取回原句。模型漏掉已有的技能名时，词表可补充定位并标明来源，单独命中词表不能证明本人实践。能引到原句仍可能理解有误，尤其要核对同一技能在不同项目中的分工。
 5. [结果页](../jobfit-frontend/src/components/ReviewResults.vue)展示原句、建议和本地草稿。重新分析会要求再次确认材料，成功后替换上次结果和草稿。
 
 ## 复验与限制
 
-[版本 61fe9fb](https://github.com/BuiltByChance/jobfit/tree/61fe9fb9e76ae6208cc156624de37304d2f88d5b)使用 `qwen3.7-plus-2026-05-26`。2026 年 12 月 27 日在本机对北京端点实测，只使用仓库中的虚构输入。
+2026 年 12 月 27 日在本机对北京端点实测 `qwen3.7-plus-2026-05-26`，只使用仓库中的虚构输入。以下为[第五版](https://github.com/BuiltByChance/jobfit/tree/e662f339750c5a1e81cc37209dd4c6019f9ed043)的复验记录。
 
 | 样本 | 检查方式 | 当轮结果 |
 | --- | --- | --- |
 | 16 组开发样本 | 核对预期判断、必须出现和不应引用的句子，检查应跳过的岗位行 | 16 组符合 |
 | 12 组回归样本 | 与开发样本分开运行。此前已用于发现遗漏，不能当作全新的独立测试集 | 12 组符合 |
-| 4 对较长材料 | 逐项阅读同一项目跨段、混合技能、经验边界和干扰文本 | 均返回可核对结果。部分复合要求仍可能合并，最多显示 5 项。 |
+| 4 对[较长材料](../jobfit-backend/src/test/resources/review/documents.json) | 逐条核对跨段引用、混合技能、分工和干扰文本 | 都返回可读结果。d01 把表设计和慢查询调优合并成一项，d02 的 6 个标签中没有单列 Playwright。未设统一正确率。 |
+| 4 组改写前后对照 | 每轮发 8 次独立请求，同时检查前后判断、证据原句编号和同一岗位要点的一一对应 | 连续 3 轮，每轮 13/13 项符合且无缺行、重复或过滤项 |
 
 [输入](../jobfit-backend/src/test/resources/review/inputs.json)与[预期](../jobfit-backend/src/test/resources/review/labels.json)分开放置。核对程序检查每个预设条件有无匹配结果，不能判断所有附加建议的质量。一次旧运行把只列 PostgreSQL 标签的简历判断成未提及。现在有独立测试覆盖这类遗漏。以上小样本只用于回归检查，真实结果可能变化。
 
-同日还用独立临时数据库测试了[两次核对](../jobfit-frontend/src/review/recheck.ts)。虚构简历第一版只列出 Java 和 Spring Boot，第二版写明本人开发预约接口。两次均调用上述千问版本，采用 `analysis4`。同一岗位的 4 项要求都能配对。Java 和 Spring Boot 从相关线索变为直接证据，JUnit 的直接证据、由队友负责的 Redis、未提及的 Docker 均未变。这一例用来检验引用和对比流程，不能证明改写一定会改善结果。
+### 如何发现两轮对不上的问题
 
-普通 `mvn test` 和 `pnpm test` 不会向模型发请求。要复跑计费实验，先在私有终端环境提供专用 `DASHSCOPE_API_KEY`，从 `jobfit-backend` 目录运行以下 PowerShell 命令。示例的 `smoke` 只调用两组，其他选项为 `dev`、`held` 和 `documents`。`documents` 需要人工阅读，汇总中的匹配数为 -1。不要把个人材料加入测试文件。
+固定[四组改写](../jobfit-backend/src/test/resources/review/revisions.json)及[判定条件](../jobfit-backend/src/test/resources/review/revision-labels.json)，两次只传各自的简历副本和相同岗位，不向模型透露旧结果与预期。四组依次补充具体实践、澄清队友分工、仅调换段落顺序、增加未来计划。[检查程序](../jobfit-backend/src/test/java/com/jobfit/review/ReviewRevisionTest.java)要求重新排序后的证据编号也正确。[页面配对规则](../jobfit-frontend/src/review/recheck.ts)还会核对来源、正文、修改稿和版本。
+
+[修复前](https://github.com/BuiltByChance/jobfit/tree/ad6e178bbd28d39c92c0769c873f971da20f074d)的两轮各有 7/13、3/13 项同时符合全部条件。第二轮中，10 项岗位原文摘句只差末尾的「。」就无法配对。现在，仅当原句不超过 48 个 UTF-16 单元，且摘句恰好只少原有末尾句号时才补回。不会把「优先」「或」等限定词抹掉后配对。此前「我用 Redis 缓存热门课程列表」还被本地规则误降为间接线索。现在会核对本人、工具、动作和对象，单写「Redis 缓存」仍不足以证明本人做过。
+
+[测试站镜像对应的源码](https://github.com/BuiltByChance/jobfit/tree/2a77d46cc1b05e7aeb187eeddad34b9c2fa0aeee)另在服务器的临时内存库做了两组改写实测。4 次请求返回的 7 个岗位要点全部配对，补充开发过程后的 Java 从相关线索变为有实践描述，改为队友负责的 Redis 变为需核对表述，其他 5 项保持原判断。访客、未开通账号、未确认、仍含邮箱的请求均在调用模型前被拦截。
+
+这些结果衡量的是整套程序在固定样本上的表现。提示词和服务端校验同时变动，不能把改善都归因于提示词，也无法保证其他简历得到相同结果。
+
+普通 `mvn test` 和 `pnpm test` 不会向模型发请求。要复跑计费实验，先在私有终端环境提供专用 `DASHSCOPE_API_KEY`，从 `jobfit-backend` 目录运行以下 PowerShell 命令。示例的 `smoke` 调用 2 次。改为 `dev` 或 `held` 分别调用 16 或 12 次，请查看 `SUMMARY` 和 `CHECK`。`documents` 调用 4 次，需要逐条阅读，汇总中的匹配数为 -1。`revisions` 一轮 8 次，任何一组不符合预期都会使测试失败。不要把个人材料加入测试文件。
 
 ~~~powershell
 $env:JOBFIT_RUN_MODEL_EVAL = 'smoke'
 $env:JOBFIT_EVAL_MODEL = 'PLUS'
-$env:JOBFIT_EVAL_PROMPT = 'analysis4'
+$env:JOBFIT_EVAL_PROMPT = 'analysis5'
 $env:JOBFIT_EVAL_DETAILS = 'true'
 try {
-    mvn "-Dtest=ReviewModelTest,ReviewContractTest" test
+    mvn "-Dtest=ReviewModelTest,ReviewRevisionTest,ReviewContractTest" test
 } finally {
     Remove-Item Env:JOBFIT_RUN_MODEL_EVAL, Env:JOBFIT_EVAL_MODEL, Env:JOBFIT_EVAL_PROMPT, Env:JOBFIT_EVAL_DETAILS -ErrorAction SilentlyContinue
 }

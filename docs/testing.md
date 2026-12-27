@@ -53,11 +53,11 @@ node jobfit-frontend/scripts/check-staging.mjs https://119.29.135.147/staging/
 
 [3 个本机浏览器用例](../jobfit-frontend/tests/lab/discovery.spec.ts)使用固定虚构样本，包含「云帆 Java」查询、未收录词、空结果恢复和进入本机检索后返回原列表。可对照[固定样本下的逐词得分](discovery-bm25f.png)。另在隔离环境停止排序服务，实测 BM25F 请求返回 503，关键词全匹配仍可使用。
 
-[本次验收版 df60e5b](https://github.com/BuiltByChance/jobfit/tree/df60e5b245f6dd6e6a03f57526f4f6efa2372e7f)从干净的 Git 导出构建，通过 132 项 Python 测试、126 项 H2 后端测试、229 项前端测试、42 项浏览器测试。后端与 [53398b9](https://github.com/BuiltByChance/jobfit/tree/53398b9e24dbd5e93c393cc2cc7f100036ebee21/jobfit-backend) 相同。该后端此前已在独立 MySQL 8.4 测试库通过 126 项测试。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
+[本次验收版 2a77d46](https://github.com/BuiltByChance/jobfit/tree/2a77d46cc1b05e7aeb187eeddad34b9c2fa0aeee)从干净的 Git 导出构建，通过 132 项 Python 测试、130 项 H2 后端测试、232 项前端测试、43 项浏览器测试。同一版后端在独立 MySQL 8.4.13 临时库也通过 130 项测试，核对了 9 张迁移后的表。两种数据库默认各跳过 1 项需单独启用的真实模型评测。
 
 [岗位列表的三条浏览器用例](../jobfit-frontend/tests/e2e/workspace.spec.ts)在浏览器中模拟 HTTP 429。未指定等待时间时等 1 秒，指定的等待时间不超过 3 秒时至少等 1 秒再重试一次。等待时间过长或无法解析时，保留手动重试。等待中的相同查询不会因再次点击搜索而重复发送。更换查询或离开页面时取消等待。持续受限时显示提示，点「重新加载」按原条件查询，重置筛选只触发一次加载。[接口测试](../jobfit-frontend/tests/unit/api.spec.ts)还核对了服务器指定秒数或日期、取消计时，以及登录、投递和千问分析各自只发送一次。
 
-[简历对照的五条浏览器测试](../jobfit-frontend/tests/e2e/review-desk.spec.ts)包含在上述 42 项中。第一条核对访客读文件、本地对照和登录。其余四条模拟分析权限和模型响应，实际操作编辑、下载、重新导入、逐次确认、离开提醒和主动清空。最后一条还在浏览器中将虚构岗位标为岗位摘要，验证在详情弹窗按 Esc 能取消关闭、换岗位原文核对后仍会保护修改稿。模拟结果用于验证界面和请求范围，不能衡量千问的判断质量。
+[简历对照的六条浏览器测试](../jobfit-frontend/tests/e2e/review-desk.spec.ts)包含在上述 43 项中。其中一条验证访客读文件、本地对照和登录。其余五条模拟分析权限和模型响应，实际操作编辑、下载、重新导入、逐次确认、离开提醒和主动清空。在 375 像素宽的页面，岗位摘要含六项技能而分析只返回五项。展开未单列的 Playwright 可以编辑学习计划并保存到同一份草稿，其间没有额外分析请求。模拟结果用于验证界面和请求范围，不能衡量千问的判断质量。
 
 另用 [整份简历对照](ai-review.md) 的虚构输入验证真实千问。打包后的隔离站中，[访客流程](../jobfit-frontend/scripts/check-evidence.mjs)检查 7 种宽度且不发送写请求，[登录流程](../jobfit-frontend/scripts/check-review-service.mjs)核对发送范围、跨段引用、团队分工、缺少依据、改写与再次查看。登录流程只接受明确启用的本机临时站点，每次运行会产生一次计费请求，不连接公众测试站。
 
@@ -127,7 +127,7 @@ Windows 的 `Build-JobFit.cmd` 在构建子进程中临时清除 `SPRING_*` 与 
 
 [核对脚本](../jobfit-frontend/scripts/component-coverage.mjs)扫描 `src` 下的 Vue 和 TSX 文件，按文件各计一次。脚本为每个计入的组件列出一个有针对性的用例，再从同一份 Vitest JSON 核对该用例是否唯一且通过，并检查 V8 是否记录到组件执行。脚本无法判断断言是否充分。新增组件即使随页面渲染，也只计入分母，直到补上针对性的断言和对应关系。重命名、歧义、未执行等边界用 `node --test scripts/component-coverage.test.mjs` 检查。
 
-本轮 [df60e5b](https://github.com/BuiltByChance/jobfit/tree/df60e5b245f6dd6e6a03f57526f4f6efa2372e7f) 的 229 项 Vitest 用例全部通过。组件目录为 31/32，加上 App 和 6 个页面后为 38/39，V8 行覆盖率为 2,681/2,973（90.17%）。只有装饰插图 HeroArt 没有单独的行为断言。
+本轮 [2a77d46](https://github.com/BuiltByChance/jobfit/tree/2a77d46cc1b05e7aeb187eeddad34b9c2fa0aeee) 的 232 项 Vitest 用例全部通过。组件目录为 31/32，加上 App 和 6 个页面后为 38/39，V8 行覆盖率为 2,718/3,010（90.29%）。只有装饰插图 HeroArt 没有单独的行为断言。
 
 历史对照见 [2d4d249](https://github.com/BuiltByChance/jobfit/tree/2d4d2495132fd807a098e67e31adc16c7668480d)。当时的 121 项 Vitest 用例全部通过，组件目录为 22/23，加上 App 和页面后为 28/29，V8 行覆盖率为 1,557/1,771。
 
