@@ -5,6 +5,7 @@
 !jobfit-retrieval/jobfit_ir/board.py
 !jobfit-retrieval/jobfit_ir/catalog_io.py
 !jobfit-retrieval/jobfit_ir/batches.py
+!jobfit-retrieval/jobfit_ir/asset_ranges.py
 !jobfit-retrieval/jobfit_ir/radar.py
 !jobfit-retrieval/jobfit_ir/publisher.py
 !jobfit-retrieval/jobfit_ir/refresh.py

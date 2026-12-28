@@ -19,6 +19,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import asset_ranges
+from .asset_ranges import SourceUnavailable
 from .prepare import BEIJING, verified_asset
 
 PRIVATE = Path(__file__).resolve().parents[2] / "data/private"
@@ -28,20 +30,12 @@ TAG = "data-latest"
 RELEASE = f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}"
 ASSET_LIST = f"https://github.com/{REPO}/releases/expanded_assets/{TAG}"
 BASE = f"https://github.com/{REPO}/releases/download/{TAG}/"
-HOSTS = {"github.com", "api.github.com", "release-assets.githubusercontent.com",
-         "objects.githubusercontent.com"}
+CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+HOSTS = {"github.com", "api.github.com"} | CDN
 MANIFEST = re.compile(r"manifest-([0-9a-f]{20})-([0-9a-f]{20})\.json")
 MAX_MANIFEST = 128 * 1024
 MAX_ASSET = 512 * 1024**2
 MAX_LISTING = 8 * 1024**2
-
-
-class SourceUnavailable(ValueError):
-    """Only transient transport errors may trigger a second official route."""
-
-    def __init__(self, reason: str, message: str):
-        super().__init__(message)
-        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -130,50 +124,87 @@ class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool = False):
+def _opener():
+    return urllib.request.build_opener(ReleaseRedirect)
+
+
+def _copy(response, dest, limit, exact, deadline):
+    offset = dest.tell() if exact else 0
+    if response.status == 200:
+        # The origin may ignore Range and send the whole object.
+        dest.seek(0)
+        dest.truncate(0)
+        offset = 0
+    elif response.status == 206 and offset:
+        asset_ranges.validate(response, offset, limit, limit)
+    else:
+        raise ValueError("下载状态异常")
+    length = response.headers.get("Content-Length")
+    if length and not 0 <= int(length) <= limit - offset:
+        raise ValueError("下载文件超过大小限制")
+    while block := response.read1(64 * 1024):
+        asset_ranges.check_deadline(deadline)
+        if dest.tell() + len(block) > limit:
+            raise ValueError("下载文件超过大小限制")
+        dest.write(block)
+    if (length and dest.tell() != offset + int(length)) or (exact and dest.tell() != limit):
+        raise http.client.IncompleteRead(b"")
+
+
+def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool = False, progress=None):
     """Bound reads and retry transient failures. Never log signed redirect URLs."""
-    opener = urllib.request.build_opener(ReleaseRedirect)
+    opener = _opener()
+    parts = asset_ranges.Parts(limit, progress) if exact and limit >= asset_ranges.THRESHOLD else None
     urls = [url]
     if asset is not None:
         if type(asset) is not int or asset < 1:
             raise ValueError("无效的文件编号")
         urls.append(f"https://api.github.com/repos/{REPO}/releases/assets/{asset}")
+        if parts or not exact:
+            # One API redirect per file. Keep the direct link for quota exhaustion.
+            urls.reverse()
     dest.seek(0)
     dest.truncate(0)
-    deadline = time.monotonic() + 900
+    deadline = time.monotonic() + (1200 if exact else 180)
     attempts = 5 if exact else 3
     for attempt in range(attempts):
         offset = dest.tell() if exact else 0
         headers = {"User-Agent": "JobFit-local-catalog/1"}
         if asset is not None:
             headers["Accept"] = "application/octet-stream"
-        if offset:
+        if parts:
+            headers["Range"] = "bytes=0-0"
+        elif offset:
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(urls[attempt % len(urls)], headers=headers)
         try:
-            with closing(opener.open(request, timeout=45)) as response:
-                if response.status == 200:
-                    # A server may legitimately ignore Range and send the full object.
-                    dest.seek(0)
-                    dest.truncate(0)
-                    offset = 0
-                elif response.status == 206 and offset:
-                    if response.headers.get("Content-Range") != f"bytes {offset}-{limit - 1}/{limit}":
-                        raise ValueError("断点续传范围与清单不符")
-                else:
-                    raise ValueError("下载状态异常")
-                length = response.headers.get("Content-Length")
-                if length and not 0 <= int(length) <= limit - offset:
-                    raise ValueError("下载文件超过大小限制")
-                while block := response.read(512 * 1024):
-                    if time.monotonic() > deadline:
-                        raise SourceUnavailable("deadline", "下载超时")
-                    if dest.tell() + len(block) > limit:
-                        raise ValueError("下载文件超过大小限制")
-                    dest.write(block)
-                if (length and dest.tell() != offset + int(length)) or (exact and dest.tell() != limit):
+            asset_ranges.check_deadline(deadline)
+            with closing(opener.open(request, timeout=asset_ranges.TIMEOUT)) as response:
+                if not parts or response.status == 200:
+                    parts = None
+                    _copy(response, dest, limit, exact, deadline)
+                    return
+                asset_ranges.validate(response, 0, 1, limit)
+                endpoint = response.geturl()
+                location = urlsplit(endpoint)
+                if location.scheme != "https" or location.netloc not in HOSTS:
+                    raise ValueError("下载跳转地址不受支持")
+                if location.netloc not in CDN:
+                    raise asset_ranges.Unsupported()
+                first = response.read(2)
+                if len(first) != 1:
                     raise http.client.IncompleteRead(b"")
-                return
+                dest.seek(0)
+                dest.write(first)
+            parts.transfer(endpoint, dest, _opener, deadline)
+            return
+        except asset_ranges.Unsupported:
+            # Never use a sparse file's current position as a resume offset.
+            parts = None
+            dest.seek(0)
+            dest.truncate(0)
+            if attempt + 1 == attempts:
+                raise SourceUnavailable("range", "文件源不再支持分段下载") from None
         except urllib.error.HTTPError as exc:
             exc.close()
             limited = exc.code == 429 or (exc.code == 403 and (exc.headers or {}).get("X-RateLimit-Remaining") == "0")
@@ -188,8 +219,7 @@ def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool =
         except (OSError, http.client.HTTPException):
             if attempt + 1 == attempts:
                 raise SourceUnavailable("network", "下载中断，请检查网络或改用本地清单") from None
-        if time.monotonic() > deadline:
-            raise SourceUnavailable("deadline", "下载超时")
+        asset_ranges.check_deadline(deadline)
         time.sleep(1 + attempt)
 
 
@@ -237,7 +267,8 @@ def download(release: Release, folder: Path, progress=print) -> Path:
     target = folder / release.name
 
     def get(name, output, limit):
-        fetch(BASE + name, output, limit, asset=release.assets.get(name), exact=name != release.name)
+        fetch(BASE + name, output, limit, asset=release.assets.get(name),
+              exact=name != release.name, progress=progress)
 
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)

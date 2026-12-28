@@ -182,7 +182,7 @@ class RadarTest(unittest.TestCase):
         stream = b"oops"
         urls = []
 
-        def emulate(url, dest, limit, *, asset, exact):
+        def emulate(url, dest, limit, *, asset, exact, progress):
             urls.append(url)
             self.assertTrue(url.startswith(radar.BASE))
             self.assertIsNone(asset)
