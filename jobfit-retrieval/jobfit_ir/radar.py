@@ -15,6 +15,7 @@ import urllib.request
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,12 +26,22 @@ DEFAULT_HOME = PRIVATE / "job-catalog"
 REPO = "lijiaqi-AI-Product-Manager/job_radar"
 TAG = "data-latest"
 RELEASE = f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}"
+ASSET_LIST = f"https://github.com/{REPO}/releases/expanded_assets/{TAG}"
 BASE = f"https://github.com/{REPO}/releases/download/{TAG}/"
 HOSTS = {"github.com", "api.github.com", "release-assets.githubusercontent.com",
          "objects.githubusercontent.com"}
 MANIFEST = re.compile(r"manifest-([0-9a-f]{20})-([0-9a-f]{20})\.json")
 MAX_MANIFEST = 128 * 1024
 MAX_ASSET = 512 * 1024**2
+MAX_LISTING = 8 * 1024**2
+
+
+class SourceUnavailable(ValueError):
+    """Only transient transport errors may trigger a second official route."""
+
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -64,6 +75,51 @@ def select_release(data: dict) -> Release:
     ids = {a["name"]: a["id"] for a in data["assets"] if a["state"] == "uploaded"
            and type(a.get("id")) is int and a["id"] > 0}
     return Release(picked.name, picked.published, ids)
+
+
+class _AssetList(HTMLParser):
+    """Read GitHub's public asset rows. Never request a URL taken from HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.assets = []
+        self.row = None
+        self.complete = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "li":
+            if self.row is not None or self.complete:
+                raise ValueError("发布文件列表结构异常")
+            self.row = {}
+        elif self.row is not None:
+            fields = dict(attrs)
+            if tag == "a":
+                path = fields.get("href") or ""
+                prefix = f"/{REPO}/releases/download/{TAG}/"
+                if path.startswith(prefix) and MANIFEST.fullmatch(path[len(prefix):]):
+                    self.row["name"] = path[len(prefix):]
+            elif tag == "relative-time":
+                self.row["time"] = fields.get("datetime")
+            elif tag == "clipboard-copy":
+                self.row["digest"] = fields.get("value")
+
+    def handle_endtag(self, tag):
+        if tag == "li" and self.row is not None:
+            row, self.row = self.row, None
+            if "name" in row:
+                digest = row.get("digest") or ""
+                if (not re.fullmatch("sha256:[0-9a-f]{64}", digest)
+                        or digest[7:27] != MANIFEST.fullmatch(row["name"])[2] or not row.get("time")):
+                    raise ValueError("发布文件列表中的清单摘要或时间异常")
+                self.assets.append(dict(name=row["name"], updated_at=row["time"], state="uploaded"))
+        elif tag == "ul" and self.row is None:
+            self.complete = True
+
+    def release(self) -> Release:
+        self.close()
+        if not self.complete or self.row is not None:
+            raise ValueError("发布文件列表不完整")
+        return select_release({"tag_name": TAG, "assets": self.assets})
 
 
 class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
@@ -111,7 +167,7 @@ def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool =
                     raise ValueError("下载文件超过大小限制")
                 while block := response.read(512 * 1024):
                     if time.monotonic() > deadline:
-                        raise ValueError("下载超时")
+                        raise SourceUnavailable("deadline", "下载超时")
                     if dest.tell() + len(block) > limit:
                         raise ValueError("下载文件超过大小限制")
                     dest.write(block)
@@ -120,19 +176,35 @@ def fetch(url: str, dest, limit: int, *, asset: int | None = None, exact: bool =
                 return
         except urllib.error.HTTPError as exc:
             exc.close()
+            limited = exc.code == 429 or (exc.code == 403 and (exc.headers or {}).get("X-RateLimit-Remaining") == "0")
+            if limited and request.full_url == RELEASE:
+                raise SourceUnavailable("rate-limit", "发布接口暂时限流") from None
+            if limited and request.full_url != url:
+                urls = [url]
             if (exc.code < 500 and not asset) or attempt + 1 == attempts:
+                if exc.code >= 500:
+                    raise SourceUnavailable(f"http-{exc.code}", f"数据源返回 HTTP {exc.code}") from None
                 raise ValueError(f"数据源返回 HTTP {exc.code}，可稍后重试或改用本地清单") from None
         except (OSError, http.client.HTTPException):
             if attempt + 1 == attempts:
-                raise ValueError("下载中断，请检查网络或改用本地清单") from None
+                raise SourceUnavailable("network", "下载中断，请检查网络或改用本地清单") from None
         if time.monotonic() > deadline:
-            raise ValueError("下载超时")
+            raise SourceUnavailable("deadline", "下载超时")
         time.sleep(1 + attempt)
 
 
 def latest() -> Release:
     with tempfile.TemporaryFile() as dest:
-        fetch(RELEASE, dest, 8 * 1024**2)
+        try:
+            fetch(RELEASE, dest, MAX_LISTING)
+        except SourceUnavailable:
+            # Only fall back on transport failure. A malformed or unexpected
+            # release must fail closed, even if an older listing is available.
+            fetch(ASSET_LIST, dest, MAX_LISTING)
+            dest.seek(0)
+            listing = _AssetList()
+            listing.feed(dest.read().decode("utf-8"))
+            return listing.release()
         dest.seek(0)
         return select_release(json.load(dest))
 
@@ -165,11 +237,7 @@ def download(release: Release, folder: Path, progress=print) -> Path:
     target = folder / release.name
 
     def get(name, output, limit):
-        asset = release.assets.get(name)
-        if asset is None:
-            fetch(BASE + name, output, limit)
-        else:
-            fetch(BASE + name, output, limit, asset=asset, exact=name != release.name)
+        fetch(BASE + name, output, limit, asset=release.assets.get(name), exact=name != release.name)
 
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)

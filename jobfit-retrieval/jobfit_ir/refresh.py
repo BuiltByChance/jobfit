@@ -57,6 +57,8 @@ def sync(root: Path, *, audit=False, progress=announce):
         before, last = publisher.active(root)
         phase = "release"
         remote = radar.latest()
+        if not remote.assets:
+            progress(phase=phase, route="public-assets")
         now = clock()
         publisher.validate_release(remote, now)
         if remote.published < last.published:
@@ -94,6 +96,8 @@ def sync(root: Path, *, audit=False, progress=announce):
         return dict(state="activated", **changes, **after.info())
     except Hold as exc:
         return dict(state="blocked", phase=phase, reason=str(exc))
+    except radar.SourceUnavailable as exc:
+        return dict(state="failed", phase=phase, reason=exc.reason)
     except Exception as exc:
         # Never serialize third-party exception text, descriptions or signed URLs.
         return dict(state="failed", phase=phase, reason=type(exc).__name__)

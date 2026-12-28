@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -30,6 +31,56 @@ def encode(spec):
 
 
 class RadarTest(unittest.TestCase):
+    def listing_row(self, tag, published):
+        spec = example()
+        spec["generation"] = tag * 20
+        name, raw = encode(spec)
+        digest = hashlib.sha256(raw).hexdigest()
+        row = (f'<li><a href="/{radar.REPO}/releases/download/{radar.TAG}/{name}">asset</a>'
+               f'<clipboard-copy value="sha256:{digest}"></clipboard-copy>'
+               f'<relative-time datetime="{published}"></relative-time></li>')
+        return name, row
+
+    @patch("jobfit_ir.radar.urllib.request.build_opener")
+    def test_rate_limit_uses_same_public_release_verified_rows_only(self, build):
+        name, new = self.listing_row("a", "2026-12-26T23:00:00Z")
+        _, old = self.listing_row("b", "2026-12-26T05:00:00+08:00")
+        foreign = new.replace(radar.REPO, "another/project").replace("23:00:00", "23:59:59")
+        reply = io.BytesIO(f"<ul>{new}{foreign}{old}</ul>".encode())
+        reply.headers, reply.status = {}, 200
+        fetch = build.return_value.open
+        fetch.side_effect = [urllib.error.HTTPError(radar.RELEASE, 403, "test",
+                                                    {"X-RateLimit-Remaining": "0"}, None), reply]
+        result = radar.latest()
+        self.assertEqual((result.name, result.published.isoformat(), result.assets),
+                         (name, "2026-12-27T07:00:00+08:00", {}))
+        self.assertEqual([call.args[0].full_url for call in fetch.call_args_list],
+                         [radar.RELEASE, radar.ASSET_LIST])
+
+    def test_untrusted_or_truncated_html_cannot_select_an_older_release(self):
+        _, row = self.listing_row("a", "2026-12-26T23:00:00Z")
+        _, old = self.listing_row("b", "2026-12-26T05:00:00Z")
+        for bad in ["<ul>" + old, "<ul>" + row.replace(radar.REPO, "elsewhere") + "</ul>",
+                    "<ul>" + old + row.replace("sha256:", "sha256:00") + "</ul>",
+                    "<ul>" + old + row.replace("datetime=", "hidden=") + "</ul>",
+                    "<ul>" + old + row.replace("00Z", "00") + "</ul>"]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                listing = radar._AssetList()
+                listing.feed(bad)
+                listing.release()
+
+    @patch("jobfit_ir.radar.urllib.request.build_opener")
+    def test_do_not_switch_on_non_quota_denial_or_invalid_api_data(self, build):
+        reply = io.BytesIO(b'{"tag_name":"other"}')
+        reply.headers, reply.status = {}, 200
+        fetch = build.return_value.open
+        fetch.side_effect = [urllib.error.HTTPError(radar.RELEASE, 403, "test", {}, None), reply]
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                radar.latest()
+        self.assertEqual([call.args[0].full_url for call in fetch.call_args_list],
+                         [radar.RELEASE, radar.RELEASE])
+
     @patch("jobfit_ir.radar.time.sleep")
     @patch("jobfit_ir.radar.urllib.request.build_opener")
     def test_interrupted_asset_resumes_through_api_or_restarts_if_range_ignored(self, build, sleep):
@@ -131,9 +182,11 @@ class RadarTest(unittest.TestCase):
         stream = b"oops"
         urls = []
 
-        def emulate(url, dest, limit):
+        def emulate(url, dest, limit, *, asset, exact):
             urls.append(url)
             self.assertTrue(url.startswith(radar.BASE))
+            self.assertIsNone(asset)
+            self.assertEqual(exact, not url.endswith(name))
             dest.write(raw if url.endswith(name) else b"jobs" if url.endswith(".gz") else stream)
 
         with tempfile.TemporaryDirectory() as tmp, patch("jobfit_ir.radar.fetch", emulate):

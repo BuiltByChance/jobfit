@@ -90,6 +90,18 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(references(self.pointer), (self.old.digest,))
         self.assertFalse((self.files / "candidate").exists())
 
+    def test_temporary_source_failure_exposes_only_a_short_reason_and_keeps_last_success(self):
+        with patch.object(radar, "latest", return_value=self.remote):
+            self.assertTrue(self.cycle())
+        previous = refresh.status(self.root)["lastSuccess"]
+        with patch.object(radar, "latest", side_effect=radar.SourceUnavailable("deadline", "token=private")):
+            self.assertFalse(self.cycle())
+        status = refresh.status(self.root)
+        self.assertEqual((status["phase"], status["reason"], status["lastSuccess"]),
+                         ("release", "deadline", previous))
+        self.assertNotIn("private", json.dumps(status))
+        self.assertEqual(references(self.pointer), (self.old.digest,))
+
     def test_bad_release_never_advances_and_audit_never_proposes(self):
         for published in [NOW - timedelta(days=7), NOW + timedelta(hours=1), NOW - timedelta(hours=3)]:
             with patch.object(radar, "latest", return_value=replace(self.remote, published=published)):
