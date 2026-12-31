@@ -16,10 +16,13 @@ export async function api<T>(
   method = 'GET',
   body?: unknown,
   signal?: AbortSignal,
+  reviewVersion?: string,
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   let data: BodyInit | undefined
   if (method !== 'GET') headers['X-CSRF-TOKEN'] = csrf
+  if (reviewVersion && path === '/review/analysis' && method === 'POST')
+    headers['X-JobFit-Review-Version'] = reviewVersion
   if (body instanceof URLSearchParams) data = body
   else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'

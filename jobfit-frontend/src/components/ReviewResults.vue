@@ -15,6 +15,7 @@ import {
   extract,
   findingLabels,
   reviewLimit,
+  versionLabel,
   sections,
   type AnalysisItem,
   type Reference,
@@ -275,6 +276,9 @@ watch(mode, async (current, previous) => {
         </section>
       </div>
       <p class="analysis-foot">
+        <span :title="report.model + ' · ' + (report.digest ?? report.version)"
+          >{{ versionLabel(report) }}。</span
+        >
         千问按发送时的副本分析，最多列 {{ reviewLimit(report.version) }}
         项。没有列出的要求仍需核对。修改草稿不会再次调用模型或改变匹配分数。关闭前请复制或下载草稿。
       </p>

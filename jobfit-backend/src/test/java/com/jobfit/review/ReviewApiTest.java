@@ -23,6 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ReviewApiTest extends ApiTest {
     private static final String OPTIONS = "/api/review/options";
     private static final String CALL = "/api/review/analysis";
+    private static final String HEADER = "X-JobFit-Review-Version";
+    private static final ReviewPrompt RELEASE = ReviewPrompt.serving(new MockEnvironment());
+    private static final String REVISION = ReviewModel.Model.PLUS.id + "/" + RELEASE.version + "/" + RELEASE.digest;
     private static final String VALID = """
             {"confirmed":true,"source":"description","posting":"负责 Redis 缓存。","resume":"团队采用 Redis 存储数据。"}
             """;
@@ -34,7 +37,22 @@ class ReviewApiTest extends ApiTest {
     @MockitoSpyBean ReviewAccess access;
 
     private ResultActions submit(MockHttpSession session, String body) throws Exception {
-        return mvc.perform(post(CALL).session(session).with(csrf()).contentType(APPLICATION_JSON).content(body));
+        return mvc.perform(post(CALL).session(session).with(csrf()).header(HEADER, REVISION)
+                .contentType(APPLICATION_JSON).content(body));
+    }
+
+    @Test void staleMissingOrAmbiguousReleaseNeverSpendsAllowanceOrContactsModel() throws Exception {
+        var session = newUser();
+        doReturn(true).when(access).allowed(anyLong());
+        for (var values : List.of(List.<String>of(), List.of("other/" + RELEASE.version + "/" + RELEASE.digest),
+                List.of(REVISION.replace("analysis7", "analysis6")), List.of(REVISION + "f"),
+                List.of(REVISION, REVISION))) {
+            var request = post(CALL).session(session).with(csrf()).contentType(APPLICATION_JSON).content(VALID);
+            values.forEach(value -> request.header(HEADER, value));
+            mvc.perform(request).andExpect(status().isConflict());
+        }
+        mvc.perform(get(OPTIONS).session(session)).andExpect(jsonPath("$.remaining").value(12));
+        verifyNoInteractions(client);
     }
 
     @Test void needsDeliberateActivationAccountAndReadableFile(@TempDir Path temp) throws Exception {
@@ -80,7 +98,8 @@ class ReviewApiTest extends ApiTest {
                     org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("example.invalid"))));
         }
         mvc.perform(get(OPTIONS).session(session)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("analysis6"))
+                .andExpect(jsonPath("$.version").value(RELEASE.version.name()))
+                .andExpect(jsonPath("$.digest").value(RELEASE.digest))
                 .andExpect(jsonPath("$.remaining").value(12));
         verifyNoInteractions(client);
     }
@@ -112,7 +131,8 @@ class ReviewApiTest extends ApiTest {
             return new ReviewModel.Result(ReviewModel.State.OK, 42, 24, prompt.verify(input, ANSWER));
         });
         submit(first, VALID).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("analysis6"))
+                .andExpect(jsonPath("$.version").value(RELEASE.version.name()))
+                .andExpect(jsonPath("$.digest").value(RELEASE.digest))
                 .andExpect(jsonPath("$.advice.items[0].status").value("boundary"))
                 .andExpect(jsonPath("$.advice.items[0].evidence[0].number").value(1))
                 .andExpect(jsonPath("$.advice.items[0].evidence[0].start").value(0))

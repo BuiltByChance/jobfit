@@ -2,7 +2,8 @@ import type { Job, Resume } from '../types'
 import type { Comparison } from './recheck'
 import { maskForAnalysis, needsMasking } from './privacy'
 
-export type Access = { available: boolean; model: string; remaining: number; version: string }
+type Release = { model: string; version: string; digest?: string }
+export type Access = Release & { available: boolean; remaining: number }
 export type Materials = { resume: string; posting: string; source: 'summary' | 'description' }
 export type Reference = { number: number; start: number; end: number }
 export const findingLabels = {
@@ -22,10 +23,8 @@ export type AnalysisItem = {
   action: (typeof actions)[number]
   tip: string
 }
-export type Analysis = {
-  model: string
+export type Analysis = Release & {
   remaining: number
-  version: string
   advice: { items: AnalysisItem[]; omitted: number }
 }
 export type ReviewSession = {
@@ -149,7 +148,20 @@ function correct(ref: Reference, parts: Reference[]) {
 }
 
 export function reviewLimit(version: string) {
-  return version === 'analysis6' ? 8 : 5
+  return ['analysis6', 'analysis7'].includes(version) ? 8 : 5
+}
+
+export function reviewVersion(release: Release) {
+  return release.digest ? [release.model, release.version, release.digest].join('/') : undefined
+}
+
+export function versionLabel(release: Release) {
+  const number = /^analysis([0-9]+)$/.exec(release.version)?.[1]
+  return number ? `提示词第 ${number} 版` : release.version
+}
+
+export function sameRelease(left: Release, right: Release) {
+  return left.model === right.model && left.version === right.version && left.digest === right.digest
 }
 
 export function matchesPreview(result: Analysis, sent: Materials, access: Access) {
@@ -161,8 +173,7 @@ export function matchesPreview(result: Analysis, sent: Materials, access: Access
     !Number.isInteger(report.omitted) ||
     report.omitted < 0 ||
     report.omitted + report.items.length > reviewLimit(access.version) ||
-    result.model !== access.model ||
-    result.version !== access.version
+    !sameRelease(result, access)
   )
     return false
   const cv = sections(sent.resume)

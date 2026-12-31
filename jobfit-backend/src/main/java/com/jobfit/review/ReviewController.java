@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,25 +27,27 @@ class ReviewController {
     private final Accounts accounts;
     private final ReviewAllowance allowance;
     private final ReviewModel model;
-    private final ReviewPrompt prompt = new ReviewPrompt(ReviewPrompt.Version.analysis6);
+    private final ReviewPrompt prompt;
     private final Set<Long> active = ConcurrentHashMap.newKeySet();
     private final Semaphore parallel = new Semaphore(2);
 
-    ReviewController(ReviewAccess access, Accounts accounts, ReviewAllowance allowance, ReviewModel model) {
+    ReviewController(ReviewAccess access, Accounts accounts, ReviewAllowance allowance, ReviewModel model,
+                     Environment env) {
         this.access = access;
         this.accounts = accounts;
         this.allowance = allowance;
         this.model = model;
+        this.prompt = ReviewPrompt.serving(env);
     }
 
-    record Options(boolean available, String model, String version, int remaining) {}
-    record Reply(ReviewPrompt.Advice advice, String model, String version, int remaining) {}
+    record Options(boolean available, String model, String version, String digest, int remaining) {}
+    record Reply(ReviewPrompt.Advice advice, String model, String version, String digest, int remaining) {}
 
     @GetMapping("/options")
     Options options(Principal principal) {
         long id = accounts.current(principal).id();
-        if (!access.allowed(id)) return new Options(false, "", "", 0);
-        return new Options(true, access.model.id, prompt.version.name(),
+        if (!access.allowed(id)) return new Options(false, "", "", "", 0);
+        return new Options(true, access.model.id, prompt.version.name(), prompt.digest,
                 allowance.remaining(id, access.limits, Instant.now()));
     }
 
@@ -53,6 +56,13 @@ class ReviewController {
         long id = accounts.current(principal).id();
         if (!access.allowed(id)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号未开通 AI 分析，本地对照仍可用");
+        }
+        // Reject stale previews before parsing either text or reserving any of the user's daily allowance.
+        String expected = access.model.id + "/" + prompt.version.name() + "/" + prompt.digest;
+        var revisions = request.getHeaders("X-JobFit-Review-Version");
+        if (!revisions.hasMoreElements() || !expected.equals(revisions.nextElement()) || revisions.hasMoreElements()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "AI 分析版本已更新，本次未调用模型或扣减额度。请核对新版本后重新确认。");
         }
         ReviewInput input;
         try {
@@ -83,7 +93,7 @@ class ReviewController {
                     };
                     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, message);
                 }
-                return new Reply(result.advice(), access.model.id, prompt.version.name(), left);
+                return new Reply(result.advice(), access.model.id, prompt.version.name(), prompt.digest, left);
             } finally {
                 parallel.release();
             }

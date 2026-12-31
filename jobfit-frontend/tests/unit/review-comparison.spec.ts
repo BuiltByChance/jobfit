@@ -117,5 +117,6 @@ it('换简历、岗位、来源、模型或提示词版本时不展示旧的分�
     expect(compareFindings(previous, input, report)).toBeUndefined()
   }
   expect(compareFindings(previous, after, { ...report, version: 'next' })).toBeUndefined()
+  expect(compareFindings(previous, after, { ...report, digest: 'a'.repeat(64) })).toBeUndefined()
   expect(compareFindings(previous, after, { ...report, model: 'another' })).toBeUndefined()
 })

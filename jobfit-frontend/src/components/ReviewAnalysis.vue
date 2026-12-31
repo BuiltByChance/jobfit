@@ -24,8 +24,11 @@ import {
   MAX_JD,
   problem,
   requestFor,
+  reviewVersion,
+  sameRelease,
   sanitize,
   storedResume,
+  versionLabel,
   type Access,
   type Analysis,
   type Materials,
@@ -76,9 +79,7 @@ const canCompare = computed(
   () =>
     !!props.existing &&
     isRevision(props.existing, preview.value) &&
-    (!access.value?.available ||
-      (access.value.model === props.existing.report.model &&
-        access.value.version === props.existing.report.version)),
+    (!access.value?.available || sameRelease(access.value, props.existing.report)),
 )
 const editing = ref(!sentBefore.value)
 const confirmed = ref(false)
@@ -328,7 +329,13 @@ async function analyze() {
   sending.value = true
   error.value = ''
   try {
-    const data = await api<Analysis>('/review/analysis', 'POST', body, controller.signal)
+    const data = await api<Analysis>(
+      '/review/analysis',
+      'POST',
+      body,
+      controller.signal,
+      reviewVersion(account),
+    )
     if (controller.signal.aborted) return
     if (!matchesPreview(data, sent, account)) {
       error.value = '引用与确认的原文不符，未显示本次结果。仍可使用本地对照。'
@@ -519,7 +526,9 @@ async function analyze() {
           >
         </label>
         <div>
-          <small>今日还可分析 {{ access?.remaining }} 次</small>
+          <small v-if="access" :title="access.model + ' · ' + (access.digest ?? access.version)"
+            >{{ versionLabel(access) }} · 今日还可分析 {{ access.remaining }} 次</small
+          >
           <button class="primary" @click="analyze" :disabled="!canSend">
             <Sparkles :size="16" />{{ sending ? '正在对照整份简历…' : '确认发送并分析' }}
           </button>

@@ -164,8 +164,8 @@ it('不可信的来源网址不生成原文入口，保留有效摘要供核对'
   w.unmount()
 })
 
-async function open() {
-  mock.mockResolvedValueOnce(response(access))
+async function open(active: typeof access & { digest?: string } = access) {
+  mock.mockResolvedValueOnce(response(active))
   const w = setup()
   await w.get('.analysis-entry').trigger('click')
   await flushPromises()
@@ -479,6 +479,36 @@ it('再次核对中途取消或模型失败时保留原结果和合并草稿，�
   const posts = mock.mock.calls.filter(([, req]) => req.method === 'POST')
   expect(posts).toHaveLength(2)
   expect(JSON.parse(posts[1][1].body)).toEqual({ ...sent, resume: current, confirmed: true })
+  w.unmount()
+})
+
+it('绑定发送前显示的模型与版本，更新后保留预览、不自动重试，并要求重新确认', async () => {
+  const before = { ...access, version: 'analysis6', digest: 'a'.repeat(64) }
+  const current = { ...access, version: 'analysis7', digest: 'b'.repeat(64) }
+  const w = await open(before)
+  expect(w.get('.analysis-send').text()).toContain('提示词第 6 版')
+  mock
+    .mockResolvedValueOnce(response({ message: 'AI 分析版本已更新' }, 409))
+    .mockResolvedValueOnce(response(current))
+  await submit(w)
+  expect(mock.mock.calls[1][1].headers['X-JobFit-Review-Version']).toBe(
+    [before.model, before.version, before.digest].join('/'),
+  )
+  expect(mock).toHaveBeenCalledTimes(3)
+  expect(w.text()).toContain('AI 分析版本已更新')
+  expect(w.get('.analysis-send').text()).toContain('提示词第 7 版')
+  expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
+  expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(cv)
+  expect(w.get<HTMLTextAreaElement>('#analysis-job').element.value).toBe(jd)
+  const next = { ...report(), version: current.version, digest: current.digest }
+  expect(matchesPreview({ ...next, digest: before.digest }, sent, current)).toBe(false)
+  expect(matchesPreview({ ...next, digest: undefined }, sent, current)).toBe(false)
+  expect(matchesPreview({ ...next, advice: { ...next.advice, omitted: 6 } }, sent, current)).toBe(true)
+  expect(matchesPreview({ ...next, advice: { ...next.advice, omitted: 7 } }, sent, current)).toBe(false)
+  mock.mockResolvedValueOnce(response(next))
+  await submit(w)
+  expect(w.get('.analysis-foot').text()).toContain('提示词第 7 版')
+  expect(mock.mock.calls[3][1].headers['X-JobFit-Review-Version']).toContain(current.digest)
   w.unmount()
 })
 

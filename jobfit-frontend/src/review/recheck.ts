@@ -1,6 +1,7 @@
 import {
   draftText,
   extract,
+  sameRelease,
   type Analysis,
   type AnalysisItem,
   type Materials,
@@ -54,12 +55,7 @@ export function compareFindings(
   sent: Materials,
   report: Analysis,
 ): Comparison | undefined {
-  if (
-    !isRevision(previous, sent) ||
-    previous.report.model !== report.model ||
-    previous.report.version !== report.version
-  )
-    return
+  if (!isRevision(previous, sent) || !sameRelease(previous.report, report)) return
   const old = previous.report.advice.items
   const current = report.advice.items
   const comparison: Comparison = { pairs: [], priorOnly: [], currentOnly: [], ambiguous: 0 }
