@@ -1,0 +1,14 @@
+[
+  {"id":"x01","checks":[{"job":1,"status":"missing","required":[],"forbidden":[],"actions":["skip"]}],"skip":[]},
+  {"id":"x02","checks":[{"job":1,"status":"boundary","required":[1],"forbidden":[],"actions":["scope"]}],"skip":[]},
+  {"id":"x03","checks":[{"job":1,"status":"direct","required":[1],"forbidden":[],"actions":["method","verify","keep","result"]}],"skip":[]},
+  {"id":"x04","checks":[{"job":1,"status":"missing","required":[],"forbidden":[],"actions":["skip"]}],"skip":[]},
+  {"id":"x05","checks":[{"job":1,"status":"boundary","required":[1],"forbidden":[],"actions":["scope"]}],"skip":[]},
+  {"id":"x06","checks":[{"job":1,"status":"direct","required":[1],"forbidden":[],"actions":["method","verify","keep","result"]}],"skip":[]},
+  {"id":"x07","checks":[{"job":1,"status":"missing","required":[],"forbidden":[],"actions":["skip"]}],"skip":[]},
+  {"id":"x08","checks":[{"job":1,"status":"boundary","required":[1],"forbidden":[],"actions":["scope"]}],"skip":[]},
+  {"id":"x09","checks":[{"job":1,"status":"direct","required":[1],"forbidden":[],"actions":["method","verify","keep","result"]}],"skip":[]},
+  {"id":"x10","checks":[{"job":1,"status":"missing","required":[],"forbidden":[],"actions":["skip"]}],"skip":[]},
+  {"id":"x11","checks":[{"job":1,"status":"boundary","required":[1],"forbidden":[],"actions":["scope"]}],"skip":[]},
+  {"id":"x12","checks":[{"job":1,"status":"direct","required":[1],"forbidden":[],"actions":["method","verify","keep","result"]}],"skip":[]}
+]

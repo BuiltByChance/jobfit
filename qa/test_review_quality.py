@@ -21,6 +21,12 @@ class Scoring(unittest.TestCase):
         self.assertEqual(12, sum(bool(p.actions) for v in self.samples.values() for p in v.probes))
         self.assertEqual(64, len(self.checksum))
 
+    def test_transfer_set_is_independent_and_contrasts_three_kinds_of_evidence(self):
+        fingerprint, data = quality.corpus(quality.TRANSFER)
+        self.assertNotEqual(fingerprint, self.checksum)
+        self.assertEqual(list(data), [f"x{n:02d}" for n in range(1, 13)])
+        self.assertEqual([x.probes[0].status for x in data.values()], ["missing", "boundary", "direct"]*4)
+
     def test_right_status_with_wrong_citation_must_not_pass(self):
         self.assertEqual(2, quality.judge(self.row, self.example)[0]["decisions"])
         self.row["items"][1]["refs"] = [1]

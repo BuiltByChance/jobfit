@@ -24,6 +24,7 @@ class ReviewBenchmarkTest {
     private static final List<String> SETS = List.of("inputs", "labels", "documents", "document-labels",
             "mixed", "mixed-labels", "revisions", "revision-labels", "boundaries", "boundary-labels");
     private static final String CORPUS = "64491bad88f788baf17ec01c211b7fde92547d89ddd1af5189508c1151368d04";
+    private static final String TRANSFER = "4f3be70fd5e638f9ac8925f7b3d178d86f7556e111790ebfe572272f09724fcc";
 
     private record Example(String id, ReviewInput input) {}
     // The point is an exact excerpt from a pinned, fictional job, checked by ReviewPrompt.
@@ -33,11 +34,11 @@ class ReviewBenchmarkTest {
     private record Case(String id, ReviewModel.State state, int inputTokens, int outputTokens, long ms,
                         int omitted, List<Decision> items) {}
 
-    private static List<Example> examples() throws Exception {
+    private static List<Example> examples(boolean transfer) throws Exception {
         var digest = MessageDigest.getInstance("SHA-256");
         var result = new ArrayList<Example>();
         var ids = new HashSet<String>();
-        for (String name : SETS) {
+        for (String name : transfer ? List.of("transfer", "transfer-labels") : SETS) {
             String text;
             try (var file = ReviewBenchmarkTest.class.getResourceAsStream("/review/" + name + ".json")) {
                 assertNotNull(file);
@@ -54,8 +55,9 @@ class ReviewBenchmarkTest {
                 } else result.add(new Example(id, input(row, "resume")));
             }
         }
-        assertEquals(CORPUS, HexFormat.of().formatHex(digest.digest()), "评测材料或预期已变化，核对后再更新版本");
-        assertEquals(61, result.size());
+        assertEquals(transfer ? TRANSFER : CORPUS, HexFormat.of().formatHex(digest.digest()),
+                "评测材料或预期已变化，核对后再更新版本");
+        assertEquals(transfer ? 12 : 61, result.size());
         for (var example : result) assertTrue(ids.add(example.id()));
         return result;
     }
@@ -76,7 +78,8 @@ class ReviewBenchmarkTest {
     }
 
     @Test void pinnedInputsAndOutputMinimization() throws Exception {
-        var example = examples().getFirst();
+        var example = examples(false).getFirst();
+        assertEquals("x01", examples(true).getFirst().id());
         var prompt = new ReviewPrompt(ReviewPrompt.Version.analysis6);
         var verified = prompt.verify(example.input(), """
             {"items":[{"job":1,"point":"Java","status":"direct","refs":[1],
@@ -100,12 +103,17 @@ class ReviewBenchmarkTest {
         var version = ReviewPrompt.Version.valueOf(System.getenv("JOBFIT_BENCHMARK_VERSION"));
         var prompt = new ReviewPrompt(version);
         var model = ReviewModel.Model.PLUS;
-        var corpus = examples();
+        boolean transfer = switch (System.getenv().getOrDefault("JOBFIT_BENCHMARK_SET", "standard")) {
+            case "standard" -> false;
+            case "transfer" -> true;
+            default -> throw new IllegalArgumentException("未登记的评测材料");
+        };
+        var corpus = examples(transfer);
         var client = new QwenClient(() -> System.getenv("DASHSCOPE_API_KEY"));
         var folder = Files.createDirectories(Path.of("target", "review-benchmark"));
-        var output = folder.resolve(version + "-" + UUID.randomUUID() + ".jsonl");
+        var output = folder.resolve((transfer ? "transfer-" : "") + version + "-" + UUID.randomUUID() + ".jsonl");
         var meta = JSON.createObjectNode().put("schema", 1).put("model", model.id)
-                .put("version", version.name()).put("digest", prompt.digest).put("corpus", CORPUS)
+                .put("version", version.name()).put("digest", prompt.digest).put("corpus", transfer ? TRANSFER : CORPUS)
                 .put("started", Instant.now().toString());
         System.out.println("REPORT " + output.getFileName());
         try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW)) {

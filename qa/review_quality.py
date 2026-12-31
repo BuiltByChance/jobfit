@@ -16,6 +16,7 @@ DATA = ROOT / "jobfit-backend/src/test/resources/review"
 REGISTRY = ROOT / "jobfit-backend/src/main/resources/review/versions.json"
 SETS = ("inputs", "labels", "documents", "document-labels", "mixed", "mixed-labels",
         "revisions", "revision-labels", "boundaries", "boundary-labels")
+TRANSFER = ("transfer", "transfer-labels")
 STATUS = ("direct", "related", "boundary", "missing")
 ACTIONS = {"direct": {"join", "task", "keep", "result", "method", "verify"},
            "related": {"task"}, "boundary": {"scope"}, "missing": {"skip"}}
@@ -77,15 +78,15 @@ class Example:
     exclude: list[int]
 
 
-def corpus() -> tuple[str, dict[str, Example]]:
+def corpus(files: tuple[str, ...] = SETS) -> tuple[str, dict[str, Example]]:
     digest = hashlib.sha256()
     items = {}
-    for name in SETS:
+    for name in files:
         raw = (DATA / (name + ".json")).read_bytes().replace(b"\r\n", b"\n")
         digest.update(raw + b"\0")
         items[name] = json.loads(raw, object_pairs_hook=unique)
     cases: dict[str, Example] = {}
-    for source, expected in zip(SETS[::2], SETS[1::2], strict=True):
+    for source, expected in zip(files[::2], files[1::2], strict=True):
         for sample, label in zip(items[source], items[expected], strict=True):
             key = sample["id"]
             require(label["id"] == key and label["checks"], "材料与预期编号不一致")
@@ -212,6 +213,8 @@ def score(path: Path) -> dict[str, Any]:
     checksum, examples = corpus()
     raw = path.read_bytes()
     meta, *records = [json.loads(line, object_pairs_hook=unique) for line in raw.splitlines()]
+    if meta.get("corpus") != checksum:
+        checksum, examples = corpus(TRANSFER)
     verify_meta(meta, checksum)
     require([row["id"] for row in records] == list(examples), "评测样本缺失、重复或顺序不符")
     groups: dict[str, Counter] = {}

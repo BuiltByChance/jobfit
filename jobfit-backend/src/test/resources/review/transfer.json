@@ -1,0 +1,14 @@
+[
+  {"id":"x01","resume":"暑假我准备学习消息队列。","posting":"有 Kafka 消费者开发经验优先。","source":"description"},
+  {"id":"x02","resume":"暑假我准备学习 Kafka 的消费者配置。","posting":"有 Kafka 消费者开发经验优先。","source":"description"},
+  {"id":"x03","resume":"我用 Kafka 编写了库存变更消息的消费者。","posting":"用 Kafka 开发消息消费者。","source":"description"},
+  {"id":"x04","resume":"下个月打算自学关系数据库管理。","posting":"有 PostgreSQL 运维经验优先。","source":"description"},
+  {"id":"x05","resume":"我准备学习 PostgreSQL 的备份和恢复。","posting":"负责 PostgreSQL 备份与恢复。","source":"description"},
+  {"id":"x06","resume":"我使用 PostgreSQL 实现了图书借阅记录的持久化。","posting":"使用 PostgreSQL 实现业务数据持久化。","source":"description"},
+  {"id":"x07","resume":"我打算学习前端框架，先从组件概念入手。","posting":"用 React 实现活动页面。","source":"description"},
+  {"id":"x08","resume":"下一步准备学习 React 组件开发。","posting":"用 React 实现活动页面。","source":"description"},
+  {"id":"x09","resume":"我用 React 开发了社团活动报名页面。","posting":"用 React 实现活动页面。","source":"description"},
+  {"id":"x10","resume":"明年计划学习自动化测试工具。","posting":"使用 Selenium 编写浏览器测试。","source":"description"},
+  {"id":"x11","resume":"我在自学 Selenium，尚未编写浏览器测试。","posting":"使用 Selenium 编写浏览器测试。","source":"description"},
+  {"id":"x12","resume":"我使用 Selenium 编写了登录页的浏览器回归用例。","posting":"使用 Selenium 编写浏览器测试。","source":"description"}
+]
