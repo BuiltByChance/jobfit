@@ -48,7 +48,7 @@ curl -fsS "https://$JOBFIT_DOMAIN/api/jobs/options"
 
 1. 打开网站，应看到「临时演示」和 90% 的示例匹配度。选择「自建岗位」，确认唯一一个实习岗为 150–200 元/天。切回「示例岗位」。
 2. 点「登录 / 注册」和「填写练习资料」，再确认注册。收藏云帆科技的 Java 岗，从示例创建简历，载入练习简历，勾选 Docker 并保存。
-3. 在「我的收藏」点「对比简历」，应看到 100% 和 90%，差异来自 Docker。再按[视频流程](https://github.com/BuiltByChance/jobfit/tree/main/demo/tour)核对投递记录。刷新后记录保留，新开的无痕窗口无权读取旧账号的简历。
+3. 在「我的收藏」点「对比简历」，应看到 100% 和 90%，差异来自 Docker。再按[固定样本练习](https://github.com/BuiltByChance/jobfit/tree/main/demo/tour)核对投递记录。刷新后记录保留，新开的无痕窗口无权读取旧账号的简历。
 4. 退出登录，确认个人页面恢复登录提示。不要用重新部署来代替刷新测试。
 
 ## 停止演示

@@ -1,8 +1,12 @@
-# 在已有 HTTPS 站点下部署 BM25F 测试版
+# 岗位检索、自动更新和持久化部署
 
-在同一台主机上将测试版改为正式版，并沿用账号、记录及授权时，参照[正式切换与回退](PROMOTION.md)。
+2027 年 1 月 1 日，原测试站切到正式网址。原测试入口 `/staging/` 现在跳转到首页，旧接口返回 410。原测试站用户需要在正式站重新登录，原账号、记录和权限保留。后续维护时，在原有配置最后加上 `live.yaml`，用 `--live` 校验。参见[正式切换与回退](PROMOTION.md)。
 
-[测试入口](https://119.29.135.147/staging/)使用路径 `/staging/`。访客可以搜索 **Java**、筛选广州、切换 BM25F 和关键词全匹配。进入详情可看技能出处、查看招聘原文。收藏、简历管理和投递记录需要登录。进度只保存在 JobFit，不会向招聘方提交资料。
+访客在[正式站](https://119.29.135.147/)可以搜索 **Java**、筛选广州、切换 BM25F 和关键词全匹配。详情提供技能出处和招聘原文链接。收藏、简历管理和投递记录需要登录。进度只保存在 JobFit。
+
+## 独立测试环境
+
+下文介绍在另一套环境先部署到 `/staging/` 的方法。示例中的 `example.org` 要换成自己的测试主机。正式站的检验命令见[正式站验收](../../docs/testing.md#验证岗位发现的-bm25f-搜索)。
 
 | 请求或数据 | 去向 |
 | --- | --- |
@@ -66,7 +70,7 @@ stage build
 stage up -d --no-build --wait --wait-timeout 200
 stage ps
 stage exec -T refresh python -B -m jobfit_ir.refresh status
-python3 -B deploy/staging/verify.py https://119.29.135.147 --persistent --auto
+python3 -B deploy/staging/verify.py https://example.org --persistent --auto
 ```
 
 将验证命令中的地址换成对应站点。`checking` 期间可先查看 `stage logs --tail 12 refresh`。`unchanged` 或 `activated` 表示检查成功，`lastSuccess` 和 `nextCheck` 记录检查时间，`latest` 才是岗位最近观察日。`failed` 会重试，`blocked` 需查看 `reason`。`large-removal` 表示新批次中缺少超过四分之一的原链接，即使总量增长也暂停发布。`coverage` 表示技能识别量过低或某类岗位全部消失。`stale` 表示数据已过旧或日期异常。服务失败时原批次继续提供检索。
@@ -98,7 +102,7 @@ stage -f deploy/staging/ai.yaml up -d --no-build --no-deps --pull never --force-
 
 重新登录后，用已授权账号和未授权账号分别查看 `GET /staging/api/review/options`。只有前者可用。默认每个账号每天上限 12 次，全站每天 60 次，按北京时间计算。每天的首次请求会刷新当日额度。一次最多两条并发请求，同一账号不能同时发起两次。应用仅记录用量，额度不会因重建而恢复。
 
-今后升级应用需要继续加上 `-f deploy/staging/ai.yaml` 才能保持启用。需要暂停时，去掉可选配置重建应用。该步骤不会删除密钥或业务数据。密钥泄露时还需在提供方停用旧密钥。
+今后升级应用需继续带上 `-f deploy/staging/ai.yaml`。已切换到根路径的站点还需在最后加 `-f deploy/staging/live.yaml`，对应接口为 `GET /api/review/options`。需要暂停时，去掉可选配置重建应用。该步骤不会删除密钥或业务数据。密钥泄露时还需在提供方停用旧密钥。
 
 ~~~sh
 stage up -d --no-build --no-deps --pull never --force-recreate --wait --wait-timeout 180 app
@@ -191,12 +195,20 @@ nginx -t && systemctl reload nginx
 
 用两个虚构账号在隔离的 MySQL 8.4 上完成了 V8 升级、改密、切回旧应用和再次升级。两次升级后，已授权账号的编号、简历、收藏、投递和模型权限保持不变，另一账号没有获得权限。演练使用测试密钥，没有调用模型。若回退到旧应用，保留 V9 列和迁移记录。旧版不提供改密入口。
 
-用 Python 3.11+ 在客户端运行[只读检查](verify.py)，参数是 HTTPS 根地址。脚本会自动加上 `/staging/`，默认使用系统证书库。自行部署时替换下方地址。
+用 Python 3.11+ 在客户端运行[只读检查](verify.py)，参数是 HTTPS 根地址。脚本默认加上 `/staging/`，指定 `--live` 时检查正式站根路径和独立会话。两者都使用系统证书库。自行部署时替换下方地址。
+
+传入 `--dist` 时，脚本逐一核对构建文件。直连时，同一条 HTTPS 连接最多读取 64 个文件。检测到 HTTPS 代理时继续使用系统的代理和例外规则。静态文件请求不带用户会话，也不跟随重定向。
 
 若 HTTPS 连接意外中断、读取超时或响应未读完，脚本会提示错误类型，间隔 1 秒、2 秒各重试一次相同的 GET。证书校验失败、HTTP 错误或内容不符合预期时会立即中止。可在仓库根目录用 `python -B -m unittest deploy.staging.test_verify` 离线复现这些情况。
 
 ```sh
-python -B -X utf8 deploy/staging/verify.py https://119.29.135.147
+python -B -X utf8 deploy/staging/verify.py https://example.org
+```
+
+切换后仅检查正式入口。已启用 MySQL 和定时更新的站点可运行
+
+```sh
+python -B -X utf8 deploy/staging/verify.py https://example.org --live --persistent --auto
 ```
 
 ### 核对候选镜像与在线资源
@@ -225,12 +237,12 @@ if ($LASTEXITCODE -ne 0) { throw '校验未通过，请保留原服务' }
 切换完成后，在保存了 `$out` 的终端运行下面的命令，检查持久化、自动更新和线上实际返回的文件。
 
 ```powershell
-python -B -X utf8 deploy/staging/verify.py https://119.29.135.147 --persistent --auto --dist $out
+python -B -X utf8 deploy/staging/verify.py https://example.org --persistent --auto --dist $out
 ```
 
 脚本只接受预期的 JobFit 构建文件，并在联网前拒绝无关目录、链接、空文件或错误的入口路径。它先核对首页，再用同源 GET 依次取回本地构建列出的公开资源，在本机比较 SHA-256，最后再次检查首页。不会上传本地文件。资源请求间隔至少 0.2 秒，建议等它结束再跑浏览器检查。此项验证覆盖本地清单所列的前端文件，无法证明后端镜像版本或远端是否有额外文件。
 
-可追加 `--expect-board 17073` 和 `--expect-batch <批次号>` 核对指定批次。脚本检查静态资源、会话隔离、示例岗位清零、标签数量、搜索分页、广州筛选、按匹配度重排、逐词得分、链接编号和技能出处。仅请求测试站，不访问招聘方网站。另按[根站访客检查](../../docs/testing.md#以访客身份检查线上演示站)复核原站点。
+可追加 `--expect-board <岗位数>` 和 `--expect-batch <批次号>` 核对指定批次。脚本检查静态资源、会话隔离、示例岗位清零、标签数量、搜索分页、广州筛选、按匹配度重排、逐词得分、链接编号和技能出处。仅请求指定站点，不访问招聘方网站。若原站保留 24 个固定样本，可用[旧版访客脚本](../../jobfit-frontend/scripts/check-online.mjs)独立复核。
 
 更新时保留上一个可用版本，核对两个 `include` 都指向预期版本。若需回到上一版，在它的源码目录用当时的文件路径、Compose 配置和镜像启动同名测试项目并恢复对应的代理配置。若需撤下测试站，只移除这两条测试 `include`，验证 Nginx 配置、平滑重载并复核根站，再在测试版源码目录运行下面的命令。停止临时 H2 版会清空练习记录，持久版仍保留 MySQL 卷。
 

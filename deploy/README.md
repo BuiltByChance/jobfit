@@ -1,6 +1,6 @@
 # 在一台 Linux 服务器运行 JobFit
 
-在现有站点旁边运行 BM25F 测试版时，参阅[独立测试站](staging/)。它复用 HTTPS 入口，应用、排序服务与临时数据库独立运行。
+[正式站](https://119.29.135.147/)由 Nginx 提供 HTTPS，Docker Compose 运行 Spring Boot、MySQL、Python 检索服务和岗位更新服务。[测试环境部署](staging/)说明首次建站，[正式切换与回退](staging/PROMOTION.md)说明怎样保留账号、数据和模型权限。
 
 下文使用 JAR、systemd 和 MySQL。若服务器已支持 Docker，可以用 [Compose 运行应用和 MySQL](source/)，也可以让应用容器连接已有数据库。只需短期展示虚构数据时，可使用[独立的 Linux 演示包](tour/)，练习记录随进程退出而清空。
 
@@ -18,7 +18,7 @@
 
 ## 1. 本机生成程序文件
 
-运行根目录的 `Build-JobFit.cmd`，或按[构建说明](../README.md)分别执行前端构建和后端 `mvn -Pweb clean package`。将生成的 `jobfit-backend/target/web/jobfit.jar` 上传到服务器的 `/opt/jobfit/jobfit.jar`。JAR 包含网页、Spring Boot 和数据库迁移，真实岗位快照另行提供。服务器有 Java 21 或 25 即可直接运行，无须启动 Vite。要启用 BM25F 和精简岗位，参阅[测试站部署](staging/)。
+运行根目录的 `Build-JobFit.cmd`，或按[构建说明](../README.md)分别执行前端构建和后端 `mvn -Pweb clean package`。将生成的 `jobfit-backend/target/web/jobfit.jar` 上传到服务器的 `/opt/jobfit/jobfit.jar`。JAR 包含网页、Spring Boot 和数据库迁移，真实岗位快照另行提供。服务器有 Java 21 或 25 即可直接运行，无须启动 Vite。要启用 BM25F 和精简岗位，参阅[检索服务部署](staging/)。
 
 请勿上传开发机的 `.secrets`、`.jobfit`、数据库备份、原始简历或其他本地资料。Windows 演示启动脚本只用于本机，不用于线上服务。
 
@@ -28,7 +28,7 @@
 
 复制 [application-mysql.properties.example](application-mysql.properties.example) 为服务器上的 `/etc/jobfit/application-mysql.properties`，填入服务器数据库地址、账号和密码。建议由 root 持有，属组为 jobfit，权限设为 0640。只在服务器保存填写后的文件。Spring Boot 可以[从外部位置加载设置](https://docs.spring.io/spring-boot/3.5/reference/features/external-config.html)。
 
-- 启动时自动执行数据库迁移。普通安装从 V7 起移除虚构岗位。用旧版数据库升级前请先备份。需要复现录屏时使用[独立演练环境](tour/)。
+- 启动时自动执行数据库迁移。普通安装从 V7 起移除虚构岗位。用旧版数据库升级前请先备份。需要练习固定样本时使用[独立演练环境](tour/)。
 - 展示公开招聘信息前，确认有权在外网展示对应内容。将允许发布的记录单独导出为 JSON，再在配置中指定 `JOBFIT_IMPORT_FILE`。应用启动时按来源链接去重。见[来源字段与更新规则](../jobfit-backend/README.md#接入自行核对的招聘信息)。
 - 用户、简历和收藏保存在服务器数据库中。替换 JAR 会重启内存会话，用户可能需要重新登录，数据库里的记录仍然保留。更新前请备份数据库并检查迁移。
 
