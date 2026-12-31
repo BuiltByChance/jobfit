@@ -1,10 +1,11 @@
-"""Read-only HTTPS checks for a JobFit staging site, using only the standard library."""
+"""Read-only HTTPS checks for JobFit staging and production sites."""
 from __future__ import annotations
 
 import argparse
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
-from http.client import IncompleteRead
+from http.client import HTTPException, HTTPSConnection, IncompleteRead
 from http.cookies import SimpleCookie
 from html.parser import HTMLParser
 import json
@@ -16,7 +17,7 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener, HTTPSHandler
+from urllib.request import HTTPRedirectHandler, build_opener, getproxies, HTTPSHandler
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -44,7 +45,7 @@ def read_https(client, url):
     for attempt in range(3):
         try:
             with client.open(url, timeout=20) as res:
-                check(res.status == 200, "测试站请求未成功")
+                check(res.status == 200, f"站点响应异常，HTTP {res.status}")
                 return res.headers, res.read()
         except (OSError, IncompleteRead) as error:
             cause = error.reason if isinstance(error, URLError) else error
@@ -54,6 +55,41 @@ def read_https(client, url):
                 raise
             print(f"重试  只读连接中断（{type(cause).__name__}），第 {attempt + 1}/2 次", file=sys.stderr)
             time.sleep(attempt + 1)
+
+
+class AssetConnection:
+    """Read only the validated build paths on one origin, without cookies or redirects."""
+
+    def __init__(self, origin, context):
+        self.origin = origin
+        self.context = context
+        self.conn = None
+        self.requests = 0
+
+    def close(self):
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+        self.requests = 0
+
+    @contextmanager
+    def open(self, path, timeout):
+        # The caller supplies the site prefix and a name from build_inventory.
+        check(path.startswith("/") and not path.startswith("//"), "需要站内文件路径")
+        if self.requests == 64:
+            self.close()
+        if self.conn is None:
+            self.conn = HTTPSConnection(self.origin.hostname, self.origin.port,
+                                        context=self.context, timeout=timeout)
+        try:
+            self.conn.request("GET", path)
+            with self.conn.getresponse() as result:
+                self.requests += 1
+                yield result
+        except (OSError, HTTPException):
+            # A truncated body or a stale socket must not carry into the next GET.
+            self.close()
+            raise
 
 
 def build_inventory(folder, *, live=False):
@@ -116,7 +152,8 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
           and parsed.path in ("", "/"), "请使用不含路径和账号的 HTTPS 站点地址")
     prefix = "/" if live else "/staging/"
     inventory = build_inventory(dist, live=live) if dist is not None else None
-    client = build_opener(NoRedirects(), HTTPSHandler(context=ssl.create_default_context(cafile=ca)))
+    context = ssl.create_default_context(cafile=ca)
+    client = build_opener(NoRedirects(), HTTPSHandler(context=context))
     root = origin.rstrip("/") + prefix
 
     def read(path):
@@ -133,7 +170,12 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
     assets.feed(html.decode("utf-8"))
     check(assets.urls and any(u.endswith(".js") for u in assets.urls), "找不到前端入口")
     if inventory:
-        verify_build(read, html, inventory)
+        if getproxies().get("https"):
+            # Keep the system's proxy selection and bypass rules intact.
+            verify_build(read, html, inventory)
+        else:
+            with closing(AssetConnection(parsed, context)) as assets_client:
+                verify_build(lambda name: read_https(assets_client, prefix + name), html, inventory)
     else:
         for url in assets.urls:
             check(url.startswith(prefix) and ".." not in url and

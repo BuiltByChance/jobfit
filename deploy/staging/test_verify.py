@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, call, patch
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 if __package__:
     from . import verify
@@ -65,6 +66,60 @@ class TransportTests(unittest.TestCase):
         self.wait.assert_not_called()
 
 
+class AssetConnectionTests(unittest.TestCase):
+    def setUp(self):
+        self.new = self.enterContext(patch.object(verify, "HTTPSConnection"))
+        self.wait = self.enterContext(patch.object(verify.time, "sleep"))
+        self.enterContext(redirect_stderr(StringIO()))
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.client = verify.AssetConnection(urlsplit("https://example.invalid:10443"), self.tls)
+        self.addCleanup(self.client.close)
+        self.conn = self.new.return_value
+        self.res = self.conn.getresponse.return_value.__enter__.return_value
+        self.res.status = 200
+        self.res.read.return_value = b"asset"
+
+    def test_reuses_authenticated_transport_not_cookies_then_rotates(self):
+        for n in range(64):
+            self.assertEqual(verify.read_https(self.client, f"/staging/assets/{n}")[1], b"asset")
+        self.new.assert_called_once_with("example.invalid", 10443, context=self.tls, timeout=20)
+        self.conn.close.assert_not_called()
+        verify.read_https(self.client, "/staging/")
+        self.assertEqual(self.new.call_count, 2)
+        self.conn.close.assert_called_once()
+        self.assertEqual(self.conn.request.call_args_list, [
+            *(call("GET", f"/staging/assets/{n}") for n in range(64)), call("GET", "/staging/")])
+
+    def test_truncated_response_is_retried_on_a_fresh_socket(self):
+        self.res.read.side_effect = [IncompleteRead(b"a", 4), b"asset"]
+        self.assertEqual(verify.read_https(self.client, "/jobfit.svg")[1], b"asset")
+        self.assertEqual(self.new.call_count, 2)
+        self.conn.close.assert_called_once()
+        self.wait.assert_called_once_with(1)
+
+    def test_connection_reset_while_reusing_keeps_the_next_path(self):
+        self.conn.request.side_effect = [None, ConnectionResetError(), None]
+        verify.read_https(self.client, "/a")
+        verify.read_https(self.client, "/b")
+        self.assertEqual(self.conn.request.call_args_list,
+                         [call("GET", "/a"), call("GET", "/b"), call("GET", "/b")])
+        self.assertEqual(self.new.call_count, 2)
+
+    def test_rejects_external_paths_redirects_and_bad_certificates(self):
+        for path in ("//elsewhere.invalid/file", "https://elsewhere.invalid/"):
+            with self.assertRaises(RuntimeError):
+                verify.read_https(self.client, path)
+        self.new.assert_not_called()
+        self.res.status = 302
+        with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
+            verify.read_https(self.client, "/")
+        self.res.read.assert_not_called()
+        self.conn.request.side_effect = ssl.SSLCertVerificationError()
+        with self.assertRaises(ssl.SSLCertVerificationError):
+            verify.read_https(self.client, "/")
+        self.wait.assert_not_called()
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
@@ -98,6 +153,16 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(read.call_args_list,
                          [call(p) for p in sorted(self.assets) if p != "index.html"] + [call("")])
         self.assertEqual(self.wait.call_args_list, [call(0.2)] * len(self.assets))
+
+    def test_explicit_https_proxy_keeps_the_original_opener(self):
+        with patch.object(verify, "getproxies", return_value={"https": "http://proxy.invalid"}), \
+                patch.object(verify, "read_https", return_value=({"X-Robots-Tag": "noindex"}, self.html)), \
+                patch.object(verify, "verify_build", side_effect=RuntimeError("checked")) as run, \
+                patch.object(verify, "AssetConnection") as direct:
+            with self.assertRaisesRegex(RuntimeError, "checked"):
+                verify.verify("https://example.invalid/", dist=self.root)
+            run.assert_called_once()
+            direct.assert_not_called()
 
     def test_wrong_entry_stops_before_asset_download(self):
         read = MagicMock()
