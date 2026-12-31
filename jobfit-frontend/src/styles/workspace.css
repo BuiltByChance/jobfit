@@ -275,6 +275,7 @@ select option {
 }
 .source-notice {
   display: flex;
+  overflow-wrap: anywhere;
   gap: 6px;
   align-items: center;
   color: #845623;

@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test'
+import type { Options, Results } from '../../src/types'
+
+test('手机阅读第二页时连续两次更新，先保留详情再提示移出，原文可查', async ({ page }) => {
+  // Reuse the local fixtures for display only. No real job data or remote services.
+  let batch = 1
+  const id = 2 ** 52 + 8
+  const link = 'https://example.org/job/8'
+  const details: number[] = []
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') writes.push(request.method())
+  })
+  const example: Results = await (await page.request.get('/api/jobs?source=sample&size=6')).json()
+  const entry = (n: number) => ({
+    ...example.items[0],
+    job: {
+      ...example.items[0].job,
+      id: 2 ** 52 + n,
+      board: true,
+      sample: false,
+      title: '岗位 ' + n + ' · 第 ' + batch + ' 批',
+      sourceUrl: 'https://example.org/job/' + n,
+    },
+  })
+  await page.route('**/api/jobs/options', async (route) => {
+    const res = await route.fetch()
+    const json: Options = await res.json()
+    json.bySource.board = json.bySource.sample
+    json.board = {
+      batch: String(batch),
+      count: 8,
+      tagged: 8,
+      interns: 0,
+      expired: 0,
+      latest: '2026-12-24',
+      asOf: '2026-12-24',
+    }
+    json.boardUpdate = { state: 'activated', lastSuccess: null, nextCheck: null }
+    await route.fulfill({ response: res, json })
+  })
+  await page.route(/\/api\/jobs\?/, (route) => {
+    const params = new URL(route.request().url()).searchParams
+    if (params.get('saved') === 'true') return route.continue()
+    const p = Number(params.get('page'))
+    const indices = p === 1 ? [1, 2, 3, 4, 5, 6] : [7, batch === 1 ? 8 : 9]
+    return route.fulfill({
+      json: { ...example, total: 8, page: p, boardBatch: String(batch), items: indices.map(entry) },
+    })
+  })
+  await page.route('**/api/jobs/' + id + '/match?*', (route) => {
+    details.push(batch)
+    return batch === 2
+      ? route.fulfill({ json: entry(8) })
+      : route.fulfill({ status: 404, json: { message: '岗位不存在或已下架' } })
+  })
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.clock.install()
+  await page.goto('/')
+  await page.getByRole('button', { name: '第 2 页' }).click()
+  await page.locator('.job-card').filter({ hasText: '岗位 8' }).click()
+  const heading = page.locator('#job-detail h2')
+  const refresh = page.getByRole('button', { name: '有新批次，刷新岗位' })
+  for (const next of [2, 3]) {
+    batch = next
+    await page.clock.fastForward(61000)
+    await expect(refresh).toBeVisible()
+    await expect(heading).toHaveText('岗位 8 · 第 ' + (batch - 1) + ' 批')
+    await refresh.click()
+    await expect(refresh).toHaveCount(0)
+    if (batch === 2) {
+      await expect(heading).toHaveText('岗位 8 · 第 2 批')
+      await expect(page.locator('.focus-note')).toBeVisible()
+    }
+  }
+  await expect(heading).toHaveCount(0)
+  const notice = page.locator('.source-notice[role=status]')
+  await expect(notice).toContainText('岗位 8 · 第 2 批')
+  await expect(notice.getByRole('link')).toHaveAttribute('href', link)
+  await expect(page.locator('.job-card').first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.locator('.job-card').nth(1).click()
+  await expect(heading).toHaveText('岗位 2 · 第 3 批')
+  await expect(notice).toHaveCount(0)
+  expect(details).toEqual([2, 3])
+  expect(writes).toEqual([])
+})

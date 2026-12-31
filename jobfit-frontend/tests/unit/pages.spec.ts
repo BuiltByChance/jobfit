@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick } from 'vue'
-import { options, user, dialog, resumes, selection, guidedDemo } from '../../src/state'
+import { options, user, dialog, resumes, selection, guidedDemo, feedback } from '../../src/state'
 import AccountDialog from '../../src/components/AccountDialog.vue'
 import Explore from '../../src/views/Explore.vue'
 import ResumeDesk from '../../src/views/ResumeDesk.vue'
@@ -395,6 +395,116 @@ it('新批次不打断阅读，主动刷新后同步岗位和筛选项', async (
     vi.useRealTimers()
   }
 })
+
+it.each(['off-page', 'retired', 'save-404', 'late'])(
+  '岗位跨批次换页时保持用户正在看的岗位 %s',
+  async (mode) => {
+    const original = {
+      batch: 'one',
+      count: 8,
+      tagged: 8,
+      interns: 8,
+      expired: 0,
+      asOf: '2026-12-24',
+      latest: '2026-12-24',
+    }
+    const favorite = mode === 'save-404'
+    if (favorite) user.value = profile
+    options.value = {
+      ...optionsData,
+      publicCount: 0,
+      board: original,
+      boardUpdate: { state: 'unchanged', lastSuccess: null, nextCheck: null },
+      bySource: { ...optionsData.bySource, board: optionsData.bySource.public },
+    }
+    const listing = (n: number) => ({
+      ...intern,
+      job: {
+        ...intern.job,
+        board: true,
+        id: 2 ** 52 + n,
+        title: '演练岗位' + n,
+        sourceUrl: 'https://example.org/roles/' + n,
+      },
+    })
+    const selected = listing(8)
+    let finish!: (response: Response) => void
+    let updated = false
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/statuses')) return response([])
+      if (url.includes('/favorites/')) return response({ message: '岗位不存在或已下架' }, 404)
+      if (url.endsWith('/jobs/options'))
+        return response({ ...options.value, board: { ...original, batch: 'two' } })
+      if (url.includes('/match?')) {
+        if (mode === 'late') {
+          if (url.includes('/' + listing(7).job.id + '/')) return response(listing(7))
+          return new Promise<Response>((resolve) => (finish = resolve))
+        }
+        expect(url).toContain('/jobs/' + selected.job.id + '/match?resumeId=0')
+        return mode === 'off-page'
+          ? response({ ...selected, job: { ...selected.job, title: '演练岗位8（更新）' } })
+          : response({ message: '岗位已移出' }, 404)
+      }
+      const page = Number(new URL(url, 'https://example.org').searchParams.get('page'))
+      return response({
+        ...pageData,
+        page,
+        total: 8,
+        boardBatch: updated ? 'two' : 'one',
+        items:
+          page === 2 ? [listing(7), updated ? listing(9) : selected] : [1, 2, 3, 4, 5, 6].map(listing),
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('matchMedia', () => ({ matches: mode !== 'late' }))
+    vi.stubGlobal('scrollBy', vi.fn())
+    const global = await routing()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const w = mount(Explore, { global })
+    await flushPromises()
+    await w.get('[aria-label="第 2 页"]').trigger('click')
+    await flushPromises()
+    await w.findAll('.job-card')[1].trigger('click')
+    expect(w.get('#job-detail h2').text()).toBe('演练岗位8')
+    updated = true
+    await vi.advanceTimersByTimeAsync(60001)
+    await flushPromises()
+    expect(w.get('#job-detail h2').text()).toBe('演练岗位8')
+    await w.get(favorite ? '.save-job' : '.board-refresh').trigger('click')
+    await flushPromises()
+    if (mode === 'late') {
+      await w.findAll('.job-card')[0].trigger('click')
+      finish(response({ message: '原岗位已移出' }, 404))
+      await flushPromises()
+      expect(w.get('#job-detail h2').text()).toBe('演练岗位7')
+      expect(w.find('.source-notice[role=status]').exists()).toBe(false)
+      w.unmount()
+      return
+    }
+    if (favorite) expect(feedback.value).toContain('未能收藏')
+    expect(w.get('.job-card .card-title').text()).toBe('演练岗位1')
+    expect(w.find('.board-refresh').exists()).toBe(false)
+    if (mode === 'off-page') {
+      expect(w.get('#job-detail h2').text()).toBe('演练岗位8（更新）')
+      expect(w.get('.focus-note').text()).toContain('当前页之外')
+      expect(w.get('.browse').classes()).toContain('showing')
+      await w.get('.mobile-back').trigger('click')
+    } else {
+      expect(w.get('[role=status]').text()).toContain('已不在当前岗位库')
+      expect(w.get('[role=status] a').attributes('href')).toBe(selected.job.sourceUrl)
+      expect(w.find('#job-detail').exists()).toBe(false)
+      expect(w.get('.browse').classes()).not.toContain('showing')
+    }
+    await w.findAll('.job-card')[1].trigger('click')
+    expect(w.get('#job-detail h2').text()).toBe('演练岗位2')
+    expect(w.find('.focus-note').exists()).toBe(false)
+    expect(w.find('.source-notice[role=status]').exists()).toBe(false)
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/favorites/'))).toHaveLength(
+      favorite ? 1 : 0,
+    )
+    w.unmount()
+  },
+)
 
 it('Explore 访客访问收藏页时不请求私人内容', async () => {
   const fetch = vi.fn()

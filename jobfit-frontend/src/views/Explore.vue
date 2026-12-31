@@ -28,7 +28,7 @@ import {
   recoverSession,
 } from '../state'
 import HeroArt from '../components/HeroArt.vue'
-import { canUseLab } from '../lab'
+import { canUseLab, originalLink } from '../lab'
 import JobCard from '../components/JobCard.vue'
 import JobDetail from '../components/JobDetail.vue'
 import Pager from '../components/Pager.vue'
@@ -97,24 +97,33 @@ const result = ref<Results>()
 const current = ref<number>()
 const focusedId = ref<number>()
 const focused = ref<Result>()
-const focusError = ref('')
+// The first item is selected automatically on desktop. Only pin a job the
+// reader actually opened. This must not trigger a lookup on every card click.
+let readingId: number | undefined
+const unavailable = ref<{ title: string; link?: string }>()
+function pinnedId() {
+  return focusedId.value ?? readingId
+}
 const isBoard = computed(() => filters.source === 'board')
 function requestedJob() {
   const id = Number(route.query.job)
   return board.value && !saved && Number.isSafeInteger(id) && id >= 2 ** 52 ? id : undefined
 }
 function releaseFocus() {
+  readingId = undefined
   focusedId.value = undefined
   focused.value = undefined
-  focusError.value = ''
+  unavailable.value = undefined
   if (requestedJob()) void router.replace({ query: { ...route.query, job: undefined } })
 }
-const active = computed(
-  () =>
+const active = computed(() => {
+  if (unavailable.value) return undefined
+  return (
     focused.value ||
     result.value?.items.find((r) => r.job.id === current.value) ||
-    result.value?.items[0],
-)
+    result.value?.items[0]
+  )
+})
 const canSortPay = computed(() => /^(DAY|MONTH)(:|$)/.test(filters.pay))
 const wasFiltered = computed(() =>
   Object.keys(initial).some((key) => filters[key as keyof Filters] !== initial[key as keyof Filters]),
@@ -164,10 +173,10 @@ async function fetchItems() {
   }
   const req = new AbortController()
   controller = req
-  const requested = focusedId.value
+  const requested = pinnedId()
+  const previous = active.value?.job
   const resumeId = selected.value?.id || 0
   error.value = ''
-  focusError.value = ''
   pending.value = true
   try {
     const data = await loadJobs(query(filters, resumeId, saved, page.value, size), req.signal, () => {
@@ -196,6 +205,7 @@ async function fetchItems() {
       return
     }
     let separate: Result | undefined
+    let missing = false
     if (requested && !data.items.some((r) => r.job.id === requested)) {
       try {
         separate = await api<Result>(
@@ -207,14 +217,25 @@ async function fetchItems() {
       } catch (e) {
         if (req.signal.aborted) return
         if (!(e instanceof ApiError) || e.status !== 404) throw e
-        focusError.value = '这条岗位已不在当前岗位库中，投递记录里的原文链接仍会保留。'
-        mobileDetail.value = false
+        missing = true
       }
     }
     if (req.signal.aborted) return
-    if (requested === focusedId.value) {
+    if (requested === pinnedId()) {
+      if (missing) {
+        const job = previous?.id === requested ? previous : undefined
+        unavailable.value = unavailable.value ?? {
+          title: job ? '「' + job.title + '」' : '这条岗位',
+          link: job?.sourceUrl ? originalLink(job.sourceUrl) : undefined,
+        }
+        mobileDetail.value = false
+      } else unavailable.value = undefined
       focused.value = separate
       if (requested) current.value = requested
+    } else if (pinnedId() && !data.items.some((r) => r.job.id === pinnedId())) {
+      // The reader chose another card while the off-page detail was loading.
+      void fetchItems()
+      return
     }
     result.value = data
     savedCount.value = data.savedCount
@@ -276,6 +297,9 @@ watch(
     const id = requestedJob()
     if (!id) return
     local.value = false
+    readingId = undefined
+    unavailable.value = undefined
+    focused.value = undefined
     focusedId.value = id
     current.value = id
     mobileDetail.value = window.matchMedia('(max-width: 920px)').matches
@@ -367,6 +391,7 @@ function toPage(n: number) {
 async function choose(item: Result) {
   releaseFocus()
   current.value = item.job.id
+  if (!saved && item.job.board) readingId = item.job.id
   if (window.matchMedia('(max-width: 920px)').matches) {
     mobileDetail.value = true
     await nextTick()
@@ -399,6 +424,15 @@ async function save(item: Result) {
     if (saved && item.saved && item.job.id === focusedId.value) releaseFocus()
     if (!stopped) await fetchItems()
   } catch (e) {
+    if (stopped || user.value?.id !== owner) return
+    if (e instanceof ApiError && e.status === 404 && item.job.board && !item.saved) {
+      if (active.value?.job.id === item.job.id && !pending.value) {
+        readingId = item.job.id
+        await fetchItems()
+      }
+      if (!stopped && user.value?.id === owner) notify('岗位已移出当前岗位库，未能收藏。')
+      return
+    }
     await recoverSession(e)
   } finally {
     saving.value = false
@@ -536,7 +570,17 @@ async function save(item: Result) {
       >
       <span>最近观察 {{ board.latest }}，在招状态请以招聘原文为准。</span>
     </div>
-    <p v-if="focusError" role="status" class="source-notice">{{ focusError }}</p>
+    <p v-if="unavailable" role="status" class="source-notice wrap">
+      <span>{{ unavailable.title }}已不在当前岗位库中。已有投递记录不受影响。</span>
+      <a
+        v-if="unavailable.link"
+        class="link"
+        :href="unavailable.link"
+        target="_blank"
+        rel="noopener noreferrer"
+        >查看招聘原文</a
+      >
+    </p>
     <p v-if="pending && retrying" role="status" class="source-notice">
       当前请求较多，稍后将自动重试这次岗位查询。
     </p>
@@ -594,6 +638,16 @@ async function save(item: Result) {
       <div v-else-if="!result && pending" class="empty-state">
         <div class="loader" />
         正在匹配岗位…
+      </div>
+      <div v-else-if="unavailable" class="empty-state surface">
+        <div class="empty-icon"><SearchX :size="28" /></div>
+        <h2>原岗位已移出</h2>
+        <p>
+          {{
+            result?.items.length ? '从列表选择其他岗位，查看匹配详情。' : '请调整筛选条件或重新搜索。'
+          }}
+        </p>
+        <button v-if="!result?.items.length" class="plain" @click="reset">清空筛选</button>
       </div>
       <JobDetail
         v-else-if="active && selected"
