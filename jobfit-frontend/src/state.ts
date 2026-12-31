@@ -1,6 +1,16 @@
-import { computed, ref } from 'vue'
+import { computed, ref, type InjectionKey, type ShallowRef } from 'vue'
 import { api, messageOf, session } from './api'
-import type { User, Options, Resume, Results } from './types'
+import type { User, Options, Resume, Results, Filters } from './types'
+
+// One in-memory search per app instance, never the rows, scores or a resume.
+export type BoardVisit = {
+  batch: string
+  filters: Filters
+  page: number
+  job?: number
+  showDetail: boolean
+}
+export const boardVisitKey: InjectionKey<ShallowRef<BoardVisit | undefined>> = Symbol('board visit')
 
 export const user = ref<User | null>(null)
 export const guidedDemo = ref(false)

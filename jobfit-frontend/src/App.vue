@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, provide, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ChevronDown,
@@ -19,6 +19,8 @@ import { api, messageOf } from './api'
 import { previewOrigin, replayOrigin } from './lab'
 import {
   user,
+  boardVisitKey,
+  type BoardVisit,
   guidedDemo,
   persistent,
   options,
@@ -41,6 +43,15 @@ import ApplicationEditor from './components/ApplicationEditor.vue'
 import { editor } from './tracking'
 
 const router = useRouter()
+const lastVisit = shallowRef<BoardVisit>()
+provide(boardVisitKey, lastVisit)
+watch(
+  () => user.value?.id,
+  () => {
+    lastVisit.value = undefined
+  },
+  { flush: 'sync' },
+)
 const preview = location.origin === previewOrigin
 const replay = location.origin === replayOrigin
 const logoPath = import.meta.env.BASE_URL + 'jobfit.svg'

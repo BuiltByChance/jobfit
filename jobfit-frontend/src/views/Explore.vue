@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import {
   ArrowDownUp,
   Bookmark,
@@ -19,6 +28,7 @@ import { refreshStages } from '../tracking'
 import { api, ApiError, loadJobs, query, messageOf } from '../api'
 import {
   authRevision,
+  boardVisitKey,
   options,
   user,
   savedCount,
@@ -85,21 +95,32 @@ const initial: Filters = {
               : 'public',
   tagged: '',
 }
-const filters = reactive({ ...initial })
+const memory = inject(boardVisitKey, null)
+// An explicit job link from an application takes priority over browsing history.
+const visit = !saved && initial.source === 'board' && !route.query.job ? memory?.value : undefined
+const filters = reactive({ ...(visit?.filters ?? initial) })
+if (visit) {
+  const available = options.value?.bySource.board
+  if (!available?.cities.includes(filters.city)) filters.city = ''
+  if (!available?.categories.includes(filters.category)) filters.category = ''
+  if (!hasRanker) filters.retrieval = 'keyword'
+}
 const bm25f = computed(() => filters.retrieval === 'bm25f')
 const facets = computed(() =>
   filters.source === 'all' ? options.value : options.value?.bySource?.[filters.source],
 )
-const input = ref('')
-const page = ref(1),
+const input = ref(filters.q)
+const page = ref(visit && visit.batch === board.value?.batch ? visit.page : 1),
   size = 6
 const result = ref<Results>()
-const current = ref<number>()
+const current = ref<number | undefined>(visit?.job)
 const focusedId = ref<number>()
 const focused = ref<Result>()
 // The first item is selected automatically on desktop. Only pin a job the
 // reader actually opened. This must not trigger a lookup on every card click.
-let readingId: number | undefined
+let readingId = visit?.job
+let returning = !!visit && (page.value > 1 || !!readingId)
+let fromLink = false
 const unavailable = ref<{ title: string; link?: string }>()
 function pinnedId() {
   return focusedId.value ?? readingId
@@ -110,6 +131,7 @@ function requestedJob() {
   return board.value && !saved && Number.isSafeInteger(id) && id >= 2 ** 52 ? id : undefined
 }
 function releaseFocus() {
+  fromLink = false
   readingId = undefined
   focusedId.value = undefined
   focused.value = undefined
@@ -128,7 +150,9 @@ const canSortPay = computed(() => /^(DAY|MONTH)(:|$)/.test(filters.pay))
 const wasFiltered = computed(() =>
   Object.keys(initial).some((key) => filters[key as keyof Filters] !== initial[key as keyof Filters]),
 )
-const mobileDetail = ref(false),
+const mobileDetail = ref(
+    !!visit?.showDetail && !!readingId && window.matchMedia('(max-width: 920px)').matches,
+  ),
   browse = ref<HTMLElement>(),
   saving = ref(false),
   pending = ref(false),
@@ -241,6 +265,10 @@ async function fetchItems() {
     savedCount.value = data.savedCount
     current.value = active.value?.job.id
     if (!data.items.length && !focused.value) mobileDetail.value = false
+    if (returning) {
+      returning = false
+      void nextTick(scrollToList)
+    }
   } catch (e) {
     if (req.signal.aborted) return
     result.value = undefined
@@ -296,6 +324,7 @@ watch(
   () => {
     const id = requestedJob()
     if (!id) return
+    fromLink = true
     local.value = false
     readingId = undefined
     unavailable.value = undefined
@@ -310,6 +339,13 @@ watch(authRevision, () => {
   focused.value = undefined
   result.value = undefined
 })
+watch(
+  () => user.value?.id,
+  (id, previous) => {
+    if (previous && id !== previous && isBoard.value && !saved) reset()
+  },
+  { flush: 'sync' },
+)
 watch(
   () => [
     query(filters, selected.value?.id || 0, saved, page.value, size),
@@ -333,6 +369,21 @@ watch(dialog, (value) => {
   if (user.value) void save(requested)
 })
 onBeforeUnmount(() => {
+  if (memory && board.value && isBoard.value && !saved && !local.value && !fromLink) {
+    const job = unavailable.value ? undefined : readingId
+    // Remember the executed search only. A pending input debounce must not
+    // cause new text to be sent when returning from another page.
+    memory.value =
+      wasFiltered.value || page.value > 1 || job
+        ? {
+            batch: board.value.batch,
+            filters: { ...filters },
+            page: page.value,
+            job,
+            showDetail: mobileDetail.value,
+          }
+        : undefined
+  }
   stopped = true
   controller?.abort()
   clearTimeout(timer)
@@ -366,6 +417,11 @@ function search() {
   filters.q = input.value.trim()
 }
 function reset() {
+  if (!saved && memory) memory.value = undefined
+  returning = false
+  current.value = undefined
+  mobileDetail.value = false
+  page.value = 1
   releaseFocus()
   clearTimeout(timer)
   input.value = ''

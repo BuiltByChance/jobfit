@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Options, Results } from '../../src/types'
 
-test('手机阅读第二页时连续两次更新，先保留详情再提示移出，原文可查', async ({ page }) => {
+test('手机在岗位和其他页面间往返，连续两次更新先保留详情再提示移出，原文可查', async ({ page }) => {
   // Reuse the local fixtures for display only. No real job data or remote services.
   let batch = 1
   const id = 2 ** 52 + 8
@@ -57,9 +57,30 @@ test('手机阅读第二页时连续两次更新，先保留详情再提示移�
   await page.setViewportSize({ width: 320, height: 780 })
   await page.clock.install()
   await page.goto('/')
+  const search = page.getByRole('searchbox')
+  const jobs = page.getByRole('link', { name: '岗位发现', exact: true })
+  const review = page.getByRole('link', { name: 'AI 对照', exact: true })
+  await search.fill('Java Redis')
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
+  await page.getByLabel('招聘类型').selectOption('实习')
   await page.getByRole('button', { name: '第 2 页' }).click()
   await page.locator('.job-card').filter({ hasText: '岗位 8' }).click()
   const heading = page.locator('#job-detail h2')
+  await review.click()
+  await expect(page.locator('#analysis-cv')).toHaveValue('')
+  await jobs.click()
+  await expect(search).toHaveValue('Java Redis')
+  await expect(page.getByLabel('招聘类型')).toHaveValue('实习')
+  await expect(heading).toHaveText('岗位 8 · 第 1 批')
+  await expect(heading).toBeVisible()
+  expect(page.url()).not.toContain('Redis')
+  expect(
+    await page.evaluate(() =>
+      [localStorage, sessionStorage].some((storage) =>
+        Object.values(storage).some((value) => value.includes('Java Redis')),
+      ),
+    ),
+  ).toBe(false)
   const refresh = page.getByRole('button', { name: '有新批次，刷新岗位' })
   for (const next of [2, 3]) {
     batch = next
@@ -83,5 +104,17 @@ test('手机阅读第二页时连续两次更新，先保留详情再提示移�
   await expect(heading).toHaveText('岗位 2 · 第 3 批')
   await expect(notice).toHaveCount(0)
   expect(details).toEqual([2, 3])
+  await page.getByRole('button', { name: '返回岗位列表' }).click()
+  await page.getByRole('button', { name: '重置' }).click()
+  await review.click()
+  await expect(page.locator('#analysis-cv')).toHaveValue('')
+  await jobs.click()
+  await expect(search).toHaveValue('')
+  await expect(page.getByLabel('招聘类型')).toHaveValue('')
+  await expect(heading).not.toBeVisible()
+  await search.fill('重新检索')
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
+  await page.reload()
+  await expect(search).toHaveValue('')
   expect(writes).toEqual([])
 })

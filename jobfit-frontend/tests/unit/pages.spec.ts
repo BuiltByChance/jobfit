@@ -1,8 +1,18 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { nextTick } from 'vue'
-import { options, user, dialog, resumes, selection, guidedDemo, feedback } from '../../src/state'
+import { nextTick, shallowRef } from 'vue'
+import {
+  options,
+  user,
+  dialog,
+  resumes,
+  selection,
+  guidedDemo,
+  feedback,
+  boardVisitKey,
+  type BoardVisit,
+} from '../../src/state'
 import AccountDialog from '../../src/components/AccountDialog.vue'
 import Explore from '../../src/views/Explore.vue'
 import ResumeDesk from '../../src/views/ResumeDesk.vue'
@@ -505,6 +515,94 @@ it.each(['off-page', 'retired', 'save-404', 'late'])(
     w.unmount()
   },
 )
+
+it('返回真实岗位时按当前简历重新请求，暂存内容不含分数、简历、未提交的输入和岗位原文', async () => {
+  const id = 2 ** 52 + 22
+  const item = { ...intern, job: { ...intern.job, board: true, id } }
+  options.value = {
+    ...optionsData,
+    publicCount: 0,
+    bm25f: true,
+    board: { batch: 'one', count: 22, tagged: 22, interns: 0, expired: 0, asOf: '', latest: '' },
+    bySource: { ...optionsData.bySource, board: optionsData.bySource.public },
+  }
+  const memory = shallowRef<BoardVisit>()
+  const render = async (path = '/') =>
+    mount(Explore, {
+      global: { ...(await routing(path)), provide: { [boardVisitKey]: memory } },
+    })
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/statuses')) return response([])
+    const total = url.includes('resumeId=21') ? 87 : 23
+    return response({
+      ...pageData,
+      total: 22,
+      boardBatch: options.value?.board?.batch,
+      items: [{ ...item, match: { ...intern.match, total } }],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('scrollBy', vi.fn())
+  user.value = profile
+  const first = await render()
+  await flushPromises()
+  await first.get('input[type=search]').setValue('Java')
+  await first.get('form').trigger('submit')
+  await first.get('[aria-label=城市]').setValue('广州')
+  await first.get('[aria-label="第 2 页"]').trigger('click')
+  await flushPromises()
+  await first.get('.job-card').trigger('click')
+  expect(first.get('.job-card').text()).toContain('23%')
+  await first.get('input[type=search]').setValue('尚未搜索的内容')
+  first.unmount()
+  expect(memory.value).toMatchObject({
+    page: 2,
+    job: id,
+    filters: { q: 'Java', city: '广州', retrieval: 'bm25f' },
+  })
+  expect(JSON.stringify(memory.value)).not.toMatch(
+    /尚未搜索|示例公司|description|match"|resumeId|projectText/,
+  )
+  resumes.value = [{ ...candidate, id: 21 }]
+  selection.value = 21
+  const second = await render()
+  await flushPromises()
+  const queries = fetch.mock.calls.map(([url]) => url).filter((url) => url.includes('/jobs?'))
+  const current = new URL(queries.at(-1)!, 'https://example.org').searchParams
+  expect(Object.fromEntries(current)).toMatchObject({
+    q: 'Java',
+    city: '广州',
+    page: '2',
+    resumeId: '21',
+    retrieval: 'bm25f',
+  })
+  expect(second.get('.job-card').text()).toContain('87%')
+  second.unmount()
+  const direct = await render('/?job=' + id)
+  await flushPromises()
+  expect(direct.get<HTMLInputElement>('input[type=search]').element.value).toBe('')
+  direct.unmount()
+  expect(memory.value?.filters.q).toBe('Java')
+  options.value!.board!.batch = 'two'
+  options.value!.bySource.board = { categories: [], cities: [] }
+  options.value!.bm25f = false
+  const third = await render()
+  await flushPromises()
+  expect(third.get<HTMLInputElement>('input[type=search]').element.value).toBe('Java')
+  expect(third.get<HTMLSelectElement>('[aria-label=城市]').element.value).toBe('')
+  const query = fetch.mock.calls
+    .map(([url]) => url)
+    .filter((url) => url.includes('/jobs?'))
+    .at(-1)!
+  expect(query).toContain('page=1')
+  expect(query).not.toMatch(/bm25f|city=/)
+  user.value = null
+  await flushPromises()
+  expect(third.get<HTMLInputElement>('input[type=search]').element.value).toBe('')
+  third.unmount()
+  expect(memory.value).toBeUndefined()
+})
 
 it('Explore 访客访问收藏页时不请求私人内容', async () => {
   const fetch = vi.fn()
