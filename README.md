@@ -61,7 +61,7 @@
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。
 - [Spring Boot 接口](jobfit-backend/)与前端分开开发。[课程站 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)使用 [Docker Compose 与 MySQL](deploy/source/)。[真实岗位测试站](deploy/staging/)使用独立的 MySQL、Python 排序服务和岗位更新服务。两站通过 [Nginx 提供 HTTPS 入口](deploy/ip/)。
 - [本机岗位数据管理](docs/job-catalog.md)支持预览差异、切换批次和恢复旧版本。测试站只挂载精简字段。仓库不含真实岗位快照、招聘原文和私人数据。
-- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。当前开发版的 29 个组件中，28 个有针对性断言，占 **96.55%**。[设计文档对应的清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留当时的统计。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
+- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。12 月 31 日复验中，组件目录下的 33 个 Vue 和 React 组件有 32 个通过针对性测试（**96.97%**）。计入 App 和 6 个页面后为 39/40（**97.50%**）。[课程设计版清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留报告对应的 22/23。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
 
 [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [部署说明](deploy/README.md)
 
