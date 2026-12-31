@@ -478,6 +478,65 @@ test('从岗位触发登录，记录进度、跟进和结束，删除不影响�
   await expect(page.getByText('登录后可以记录求职进度', { exact: false })).toBeVisible()
 })
 
+test('填表中岗位移出后可以确认保留摘要，刷新后仍能按链接找到进度', async ({ page }) => {
+  await page.locator('.signin').click()
+  await register(page, 'u_' + randomUUID().slice(0, 8))
+  const url = 'https://example.org/retired/' + randomUUID()
+  // Only the visible listing is simulated. The first 404, creation and all
+  // subsequent reads use the real API and an isolated account.
+  await page.route(/\/api\/jobs\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.get('saved') === 'true') return route.continue()
+    const response = await route.fetch()
+    const data = await response.json()
+    Object.assign(data.items[0].job, {
+      id: 2 ** 52 + 7,
+      title: '刚移出的实习岗位',
+      board: true,
+      sample: false,
+      jobType: '实习',
+      sourceUrl: url,
+      sourceName: '演练',
+    })
+    await route.fulfill({ response, json: data })
+  })
+  await page.reload()
+  await expect(details(page).locator('h2')).toHaveText('刚移出的实习岗位')
+  const writes: unknown[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/applications') && request.method() === 'POST')
+      writes.push(request.postDataJSON())
+  })
+  await button(page, '记录进度').click()
+  const form = page.locator('.track-form')
+  await form.locator('select').selectOption('INTERVIEW')
+  await form.locator('textarea').fill('面试前确认岗位是否仍开放')
+  await button(page, '保存记录').click()
+  await expect(form.getByRole('alert')).toContainText('已移出')
+  await page.setViewportSize({ width: 320, height: 740 })
+  await expect(form.locator('textarea')).toHaveValue('面试前确认岗位是否仍开放')
+  expect(await page.locator('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+  expect(writes).toHaveLength(1)
+  await button(page, '确认保存摘要').click()
+  await expect(form).toHaveCount(0)
+  expect(writes).toHaveLength(2)
+  expect(writes[1]).toMatchObject({ listing: { sourceUrl: url } })
+  await page.setViewportSize({ width: 1150, height: 760 })
+  await link(page, '投递记录').click()
+  const card = page.locator('.track-card')
+  await expect(card).toContainText('刚移出的实习岗位')
+  await page.reload()
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('刚移出的实习岗位')
+  await expect(card).toContainText('岗位摘要')
+  await expect(card.locator('.track-note')).toHaveText('面试前确认岗位是否仍开放')
+  await expect(card.getByRole('link', { name: '查看原文' })).toHaveAttribute('href', url)
+  await link(page, '岗位发现').click()
+  await button(page, '面试').click()
+  await expect(page.getByRole('dialog', { name: '更新投递记录' })).toBeVisible()
+  await expect(form.locator('textarea')).toHaveValue('面试前确认岗位是否仍开放')
+  expect(writes).toHaveLength(2)
+})
+
 test('两个窗口同时修改投递记录时保留新版本，另一页可复制未提交的备注', async ({ page, context }) => {
   await page.locator('.signin').click()
   await register(page, 'u_' + randomUUID().slice(0, 8))

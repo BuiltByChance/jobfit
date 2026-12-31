@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import {
   checkProgressDates,
   applicationPayload,
@@ -30,7 +30,10 @@ const progress = reactive<Progress>({
 })
 const busy = ref(false)
 const message = ref('')
-const conflict = ref(false)
+const blocked = ref<'missing' | 'conflict'>()
+const snapshot = ref(false)
+const form = ref<HTMLFormElement>()
+const notice = ref<HTMLElement>()
 const today = beijingToday()
 const draft = computed<Progress>(() => ({
   stage: progress.stage,
@@ -40,10 +43,14 @@ const draft = computed<Progress>(() => ({
   followUp: progress.stage === 'CLOSED' ? null : progress.followUp || null,
 }))
 function close() {
-  if (!busy.value) editor.value = undefined
+  if (busy.value) return
+  if (snapshot.value && !window.confirm('这条投递进度尚未保存。确定放弃本次填写的内容吗？')) return
+  editor.value = undefined
 }
-async function save() {
-  if (busy.value || conflict.value) return
+async function save(asSummary: boolean) {
+  // A second submit (including Enter) must never silently change the data being sent.
+  if (busy.value || blocked.value || asSummary !== snapshot.value) return
+  if (asSummary && !form.value?.reportValidity()) return
   message.value = checkProgressDates(draft.value, today)
   if (message.value) return
   const id = user.value?.id
@@ -53,7 +60,7 @@ async function save() {
     const entry = await api<Application>(
       existing ? '/applications/' + existing.id : '/applications',
       existing ? 'PUT' : 'POST',
-      applicationPayload(target, draft.value, existing),
+      applicationPayload(asSummary ? { ...target, postingId: null } : target, draft.value, existing),
     )
     if (!id || id !== user.value?.id) return
     received(entry)
@@ -66,9 +73,23 @@ async function save() {
       await recoverSession(e)
       return
     }
+    if (
+      e instanceof ApiError &&
+      e.status === 404 &&
+      !existing &&
+      !asSummary &&
+      target.sourceType === 'PUBLIC' &&
+      target.postingId !== null &&
+      target.postingId >= 2 ** 52 &&
+      source
+    ) {
+      snapshot.value = true
+      void nextTick(() => notice.value?.focus())
+      return
+    }
     message.value = messageOf(e)
     if (e instanceof ApiError && [404, 409].includes(e.status)) {
-      conflict.value = true
+      blocked.value = e.status === 409 ? 'conflict' : 'missing'
       try {
         await refreshRecords()
       } catch {
@@ -82,7 +103,7 @@ async function save() {
 </script>
 <template>
   <Modal wide :title="existing ? '更新投递记录' : '添加投递记录'" @close="close">
-    <form class="stack track-form" @submit.prevent="save">
+    <form ref="form" class="stack track-form" @submit.prevent="save(false)">
       <div class="track-summary">
         <strong>{{ target.title }}</strong>
         <p>
@@ -161,15 +182,37 @@ async function save() {
           maxlength="1000"
         />
       </label>
+      <div
+        v-if="snapshot && !blocked"
+        ref="notice"
+        id="snapshot-notice"
+        class="snapshot-notice"
+        tabindex="-1"
+        role="alert"
+      >
+        <strong>岗位已移出当前岗位库，进度尚未保存。</strong>
+        <p>可以保留上方的岗位摘要、原文链接和你填写的进度。招聘状态请以原文为准。</p>
+      </div>
       <p v-if="message" class="error" role="alert">{{ message }}</p>
-      <p v-if="conflict" class="hint">
+      <p v-if="blocked === 'conflict'" class="hint">
         为保留另一页面的修改，本次内容未写入。可先复制备注，关闭后查看最新记录。
       </p>
+      <p v-else-if="blocked" class="hint">本次内容未写入。请先复制需要保留的备注。</p>
       <div class="form-actions">
         <button type="button" class="plain" :disabled="busy" @click="close">
-          {{ conflict ? '关闭' : '取消' }}
+          {{ blocked ? '关闭' : '取消' }}
         </button>
-        <button v-if="!conflict" class="primary" :disabled="busy">
+        <button
+          v-if="snapshot && !blocked"
+          class="primary"
+          type="button"
+          aria-describedby="snapshot-notice"
+          :disabled="busy"
+          @click="save(true)"
+        >
+          {{ busy ? '保存中…' : '确认保存摘要' }}
+        </button>
+        <button v-else-if="!blocked" class="primary" :disabled="busy">
           <Check :size="16" />{{ busy ? '保存中…' : '保存记录' }}
         </button>
       </div>
@@ -177,6 +220,14 @@ async function save() {
   </Modal>
 </template>
 <style scoped>
+.snapshot-notice {
+  border-left: 3px solid #c57d18;
+  padding: 10px 12px;
+  background: #fff8ec;
+  color: #77460e;
+  font-size: 14px;
+  line-height: 1.65;
+}
 .track-summary {
   background: #f3f7ff;
   border: 1px solid #e0e9fd;

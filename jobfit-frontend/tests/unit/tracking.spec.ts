@@ -163,6 +163,87 @@ it('新增需要手动保存，索引内容不会随输入过程发出', async (
   expect(editor.value).toBeUndefined()
   expect(applications.value[0].note).toBe('准备演示')
 })
+const retired = targetFor({ ...intern.job, board: true, id: 2 ** 52 + 7 })
+it('填表时岗位移出，保留输入，只有明确确认后才按页面摘要记录', async () => {
+  user.value = profile
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({ message: '岗位不存在或已下架' }, 404))
+    .mockResolvedValueOnce(response({ ...row, postingId: null, sourceType: 'INDEX' }, 201))
+  vi.stubGlobal('fetch', fetch)
+  editor.value = { target: retired }
+  const w = mount(ApplicationEditor, { props: { context: editor.value }, global })
+  await w.get('select').setValue('APPLIED')
+  await w.get('[aria-label=投递日期]').setValue('2025-01-03')
+  await w.get('[aria-label=下次跟进]').setValue('2025-01-06')
+  await w.get('input[list]').setValue('研发一版')
+  await w.get('textarea').setValue('准备演示')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ postingId: retired.postingId, progress })
+  expect(w.get('[role=alert]').text()).toContain('已移出')
+  expect(w.text()).not.toContain('另一页面')
+  expect(w.get('textarea').element.value).toBe('准备演示')
+  await w.get('form').trigger('submit')
+  expect(fetch).toHaveBeenCalledOnce()
+  await w.get('textarea').setValue('修改后的备注')
+  await w.get('.primary').trigger('click')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  const { title, company, city, jobType, sourceUrl, deadline } = retired
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+    listing: { title, company, city, jobType, sourceUrl, deadline },
+    progress: { ...progress, note: '修改后的备注' },
+  })
+  expect(findRecord(retired)?.id).toBe(row.id)
+  expect(editor.value).toBeUndefined()
+})
+it('摘要确认前可取消关闭，另页已保存同一原文时不覆盖也不重复提交', async () => {
+  user.value = profile
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({ message: '已下架' }, 404))
+    .mockResolvedValueOnce(response({ message: '已经记录过该岗位' }, 409))
+    .mockResolvedValueOnce(response([{ ...row, note: '另一页保存的内容' }]))
+  vi.stubGlobal('fetch', fetch)
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+  editor.value = { target: retired }
+  const w = mount(ApplicationEditor, { props: { context: editor.value }, global })
+  await w.get('textarea').setValue('需要保留的备注')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  await w.get('dialog').trigger('cancel')
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(editor.value).toBeDefined()
+  await w.get('.primary').trigger('click')
+  await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('已经记录过')
+  expect(w.get('textarea').element.value).toBe('需要保留的备注')
+  expect(w.find('.primary').exists()).toBe(false)
+  expect(findRecord(retired)?.note).toBe('另一页保存的内容')
+  expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'POST', 'GET'])
+})
+it.each([
+  { target },
+  { target: retired, existing: { ...row, ...retired } },
+  { target: { ...retired, sourceUrl: 'http://example.org' } },
+  { target: { ...retired, sourceUrl: null } },
+])('非在架快照或编辑旧记录，404 不得切换成新建摘要 %#', async (context) => {
+  user.value = profile
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({ message: '不存在' }, 404))
+    .mockResolvedValueOnce(response([]))
+  vi.stubGlobal('fetch', fetch)
+  const w = mount(ApplicationEditor, { props: { context }, global })
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.find('.primary').exists()).toBe(false)
+  expect(w.text()).not.toContain('另一页面')
+  await w.get('form').trigger('submit')
+  expect(fetch.mock.calls.filter(([, init]) => init.method !== 'GET')).toHaveLength(1)
+})
 it('结束时清除跟进日，冲突保留手头的备注并加载最新记录，不能重复提交', async () => {
   user.value = profile
   const fetch = vi

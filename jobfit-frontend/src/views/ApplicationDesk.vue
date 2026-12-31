@@ -209,7 +209,7 @@ onUnmounted(() => {
                     : r.sourceType === 'CUSTOM'
                       ? '自建岗位'
                       : r.sourceType === 'INDEX'
-                        ? '本机索引'
+                        ? '岗位摘要'
                         : '公开岗位'
                 }}
                 · {{ r.jobType }}</span
