@@ -1,0 +1,13 @@
+{"schema":1,"model":"qwen3.7-plus-2026-05-26","version":"analysis9","digest":"d4884f974eb7b4f01bcbba10d8e05ed877ed8a08d272c3fec3b6da8286b16709","corpus":"4f3be70fd5e638f9ac8925f7b3d178d86f7556e111790ebfe572272f09724fcc","started":"2026-12-31T11:55:58.940430900Z"}
+{"id":"x01","state":"OK","inputTokens":871,"outputTokens":69,"ms":2196,"omitted":0,"items":[{"job":1,"point":"有 Kafka 消费者开发经验优先。","status":"missing","refs":[],"action":"skip","local":false}]}
+{"id":"x02","state":"OK","inputTokens":873,"outputTokens":79,"ms":2213,"omitted":0,"items":[{"job":1,"point":"有 Kafka 消费者开发经验优先。","status":"boundary","refs":[1],"action":"scope","local":false}]}
+{"id":"x03","state":"OK","inputTokens":873,"outputTokens":82,"ms":2453,"omitted":0,"items":[{"job":1,"point":"用 Kafka 开发消息消费者。","status":"direct","refs":[1],"action":"keep","local":false}]}
+{"id":"x04","state":"OK","inputTokens":874,"outputTokens":80,"ms":2000,"omitted":0,"items":[{"job":1,"point":"有 PostgreSQL 运维经验优先。","status":"missing","refs":[],"action":"skip","local":false}]}
+{"id":"x05","state":"OK","inputTokens":876,"outputTokens":78,"ms":2091,"omitted":0,"items":[{"job":1,"point":"负责 PostgreSQL 备份与恢复。","status":"boundary","refs":[1],"action":"scope","local":false}]}
+{"id":"x06","state":"OK","inputTokens":879,"outputTokens":84,"ms":2163,"omitted":0,"items":[{"job":1,"point":"使用 PostgreSQL 实现业务数据持久化。","status":"direct","refs":[1],"action":"keep","local":false}]}
+{"id":"x07","state":"OK","inputTokens":874,"outputTokens":81,"ms":2067,"omitted":0,"items":[{"job":1,"point":"用 React 实现活动页面。","status":"missing","refs":[],"action":"skip","local":false}]}
+{"id":"x08","state":"OK","inputTokens":871,"outputTokens":79,"ms":2749,"omitted":0,"items":[{"job":1,"point":"用 React 实现活动页面。","status":"boundary","refs":[1],"action":"scope","local":false}]}
+{"id":"x09","state":"OK","inputTokens":872,"outputTokens":81,"ms":2038,"omitted":0,"items":[{"job":1,"point":"用 React 实现活动页面。","status":"direct","refs":[1],"action":"keep","local":false}]}
+{"id":"x10","state":"OK","inputTokens":874,"outputTokens":79,"ms":2052,"omitted":0,"items":[{"job":1,"point":"使用 Selenium 编写浏览器测试。","status":"missing","refs":[],"action":"skip","local":false}]}
+{"id":"x11","state":"OK","inputTokens":876,"outputTokens":80,"ms":2210,"omitted":0,"items":[{"job":1,"point":"使用 Selenium 编写浏览器测试。","status":"boundary","refs":[1],"action":"scope","local":false}]}
+{"id":"x12","state":"OK","inputTokens":880,"outputTokens":82,"ms":2092,"omitted":0,"items":[{"job":1,"point":"使用 Selenium 编写浏览器测试。","status":"direct","refs":[1],"action":"keep","local":false}]}

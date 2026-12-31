@@ -11,6 +11,7 @@
 !jobfit-frontend/src/**/*.tsx
 !jobfit-frontend/src/**/*.ts
 !jobfit-frontend/src/**/*.css
+!jobfit-frontend/src/review/quality.json
 !jobfit-backend/pom.xml
 !jobfit-backend/src/main/java/**/*.java
 !jobfit-backend/src/main/resources/skills.json

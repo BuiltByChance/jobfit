@@ -15,7 +15,7 @@ import time
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUTS = ("jobfit-backend", "jobfit-frontend", "jobfit-retrieval", "demo",
+INPUTS = ("jobfit-backend", "jobfit-frontend", "jobfit-retrieval", "demo", "qa",
           "Build-JobFit.cmd", "Start-JobFit.cmd", "Start-JobFitTour.cmd", "README.md")
 PORTS = (18081, 18083, 18766, 18085)
 
@@ -68,6 +68,8 @@ def verify(folder: Path) -> str:
         print(f"\n[{at.name}] {Path(program).name} {' '.join(args)}", flush=True)
         subprocess.run([exe, *args], cwd=at, env=env, check=True)
 
+    run(folder, sys.executable, "-B", "-X", "utf8", "-m", "unittest", "discover", "-s", "qa", "-p", "test_review*.py")
+    run(folder, sys.executable, "-B", "-X", "utf8", "qa/review_release.py")
     run(retrieval, sys.executable, "-B", "-X", "utf8", "-m", "unittest", "discover", "-s", "tests")
     # On Windows the dev server can lock native modules shared by pnpm hard links.
     # Use copies in this disposable build so cleanup never needs the live modules.

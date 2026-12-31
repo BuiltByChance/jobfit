@@ -1,0 +1,299 @@
+{
+  "model": "qwen3.7-plus-2026-05-26",
+  "published": 10,
+  "cases": 61,
+  "checks": 106,
+  "actions": 12,
+  "additional": 12,
+  "versions": [
+    {
+      "number": 6,
+      "digest": "54c70f9a9b8a6b49fa077f1fee7d16b47696ad62f69cb90b843cd1357b189b4d",
+      "rounds": [
+        {
+          "available": 61,
+          "complete": 58,
+          "located": 106,
+          "decisions": 103,
+          "evidence": 104,
+          "status": 103,
+          "actions": 9,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 0,
+          "p50ms": 2652,
+          "p95ms": 4294,
+          "failed": [
+            "b01",
+            "b02",
+            "b04"
+          ]
+        },
+        {
+          "available": 61,
+          "complete": 57,
+          "located": 106,
+          "decisions": 103,
+          "evidence": 104,
+          "status": 103,
+          "actions": 9,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 1,
+          "dictionary": 0,
+          "p50ms": 2333,
+          "p95ms": 4211,
+          "failed": [
+            "b01",
+            "b02",
+            "b04",
+            "t10"
+          ]
+        }
+      ],
+      "both": 57,
+      "transfer": null
+    },
+    {
+      "number": 7,
+      "digest": "46a8b959cf49f77e403d8eb28302ef90f1365060952eea50a38cfa03c7bccbd7",
+      "rounds": [
+        {
+          "available": 61,
+          "complete": 60,
+          "located": 106,
+          "decisions": 105,
+          "evidence": 105,
+          "status": 105,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 1,
+          "p50ms": 2304,
+          "p95ms": 3675,
+          "failed": [
+            "b04"
+          ]
+        },
+        {
+          "available": 61,
+          "complete": 60,
+          "located": 106,
+          "decisions": 105,
+          "evidence": 105,
+          "status": 105,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 0,
+          "p50ms": 2396,
+          "p95ms": 4342,
+          "failed": [
+            "b04"
+          ]
+        }
+      ],
+      "both": 60,
+      "transfer": {
+        "available": 12,
+        "complete": 9,
+        "located": 12,
+        "decisions": 9,
+        "evidence": 9,
+        "status": 9,
+        "actions": 9,
+        "overclaims": 0,
+        "extra": 0,
+        "omitted": 0,
+        "dictionary": 0,
+        "p50ms": 2104,
+        "p95ms": 2370,
+        "failed": [
+          "x04",
+          "x07",
+          "x10"
+        ]
+      }
+    },
+    {
+      "number": 8,
+      "digest": "f1b4cd910086d8c9d8a1fc4b8cec066de75d0c7d7ef4b1a685a673c65560a795",
+      "rounds": [
+        {
+          "available": 61,
+          "complete": 59,
+          "located": 106,
+          "decisions": 104,
+          "evidence": 105,
+          "status": 104,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 1,
+          "p50ms": 2214,
+          "p95ms": 3744,
+          "failed": [
+            "b04",
+            "t13"
+          ]
+        },
+        {
+          "available": 61,
+          "complete": 60,
+          "located": 106,
+          "decisions": 105,
+          "evidence": 105,
+          "status": 105,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 1,
+          "p50ms": 2335,
+          "p95ms": 3857,
+          "failed": [
+            "b04"
+          ]
+        }
+      ],
+      "both": 59,
+      "transfer": {
+        "available": 12,
+        "complete": 10,
+        "located": 12,
+        "decisions": 10,
+        "evidence": 10,
+        "status": 10,
+        "actions": 10,
+        "overclaims": 0,
+        "extra": 0,
+        "omitted": 0,
+        "dictionary": 0,
+        "p50ms": 2074,
+        "p95ms": 2421,
+        "failed": [
+          "x04",
+          "x10"
+        ]
+      }
+    },
+    {
+      "number": 9,
+      "digest": "d4884f974eb7b4f01bcbba10d8e05ed877ed8a08d272c3fec3b6da8286b16709",
+      "rounds": [
+        {
+          "available": 61,
+          "complete": 60,
+          "located": 106,
+          "decisions": 105,
+          "evidence": 105,
+          "status": 105,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 0,
+          "p50ms": 2258,
+          "p95ms": 3711,
+          "failed": [
+            "b01"
+          ]
+        },
+        {
+          "available": 61,
+          "complete": 60,
+          "located": 106,
+          "decisions": 105,
+          "evidence": 105,
+          "status": 105,
+          "actions": 11,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 0,
+          "p50ms": 2375,
+          "p95ms": 4215,
+          "failed": [
+            "b01"
+          ]
+        }
+      ],
+      "both": 60,
+      "transfer": {
+        "available": 12,
+        "complete": 12,
+        "located": 12,
+        "decisions": 12,
+        "evidence": 12,
+        "status": 12,
+        "actions": 12,
+        "overclaims": 0,
+        "extra": 0,
+        "omitted": 0,
+        "dictionary": 0,
+        "p50ms": 2092,
+        "p95ms": 2749,
+        "failed": []
+      }
+    },
+    {
+      "number": 10,
+      "digest": "38a2b695b74301f4a1ed0b3c7017de815832204464b92869acb3f9e9b31c5bb2",
+      "rounds": [
+        {
+          "available": 61,
+          "complete": 61,
+          "located": 106,
+          "decisions": 106,
+          "evidence": 106,
+          "status": 106,
+          "actions": 12,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 1,
+          "p50ms": 2393,
+          "p95ms": 4183,
+          "failed": []
+        },
+        {
+          "available": 61,
+          "complete": 61,
+          "located": 106,
+          "decisions": 106,
+          "evidence": 106,
+          "status": 106,
+          "actions": 12,
+          "overclaims": 0,
+          "extra": 0,
+          "omitted": 0,
+          "dictionary": 0,
+          "p50ms": 2313,
+          "p95ms": 4097,
+          "failed": []
+        }
+      ],
+      "both": 61,
+      "transfer": {
+        "available": 12,
+        "complete": 12,
+        "located": 12,
+        "decisions": 12,
+        "evidence": 12,
+        "status": 12,
+        "actions": 12,
+        "overclaims": 0,
+        "extra": 0,
+        "omitted": 0,
+        "dictionary": 0,
+        "p50ms": 2216,
+        "p95ms": 2665,
+        "failed": []
+      }
+    }
+  ]
+}
