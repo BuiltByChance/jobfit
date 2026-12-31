@@ -2,7 +2,8 @@
 import { chromium, expect } from '@playwright/test'
 
 const target = new URL(process.argv[2] || 'about:blank')
-if (target.protocol !== 'https:' || target.href !== target.origin + '/staging/') {
+const live = target.href === target.origin + '/'
+if (target.protocol !== 'https:' || (!live && target.href !== target.origin + '/staging/')) {
   throw new Error(
     '请指定测试站 HTTPS 地址，例如 node scripts/check-staging.mjs https://example.org/staging/',
   )
@@ -30,7 +31,8 @@ try {
       url.origin === target.origin &&
       url.pathname.startsWith(target.pathname) &&
       (!reviewOnly ||
-        (!url.search && /^\/staging\/assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)$/.test(url.pathname)))
+        (!url.search &&
+          /^assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)$/.test(url.pathname.slice(target.pathname.length))))
     ) {
       return route.continue()
     }
@@ -43,7 +45,7 @@ try {
   page.on('response', (res) => {
     if (res.status() < 400) return
     errors.push(res.status())
-    console.error('测试站响应异常', res.status(), res.request().resourceType())
+    console.error('站点响应异常', res.status(), res.request().resourceType())
   })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -62,7 +64,8 @@ try {
       .toBeLessThanOrEqual(width)
 
   await page.goto(target.href)
-  await check(page.locator('.preview-note')).toContainText('测试环境')
+  if (live) await check(page.locator('.preview-note')).toHaveCount(0)
+  else await check(page.locator('.preview-note')).toContainText('测试环境')
   await check(page.locator('.board-notice')).toContainText('Job Radar')
   await check(page.locator('.result-count')).toHaveText(/^[1-9]\d*$/)
   await check(page.locator('[aria-label="岗位来源"] option[value=sample], .demo-tag')).toHaveCount(0)
@@ -178,6 +181,14 @@ try {
   await check(resume).toHaveValue('')
   await check(posting).toHaveValue('')
   await check(page.locator('.analysis-send')).toHaveCount(0)
+  await button('AI 评测').click()
+  const quality = page.getByRole('dialog', { name: 'AI 对照评测' })
+  await check(quality).toContainText('两轮都通过')
+  await check(quality).toContainText('发布版')
+  await button('第 6 版').click()
+  await check(quality).toContainText('AI 问答')
+  await page.keyboard.press('Escape')
+  await check(quality).toHaveCount(0)
 
   // Once material is present, allow only lazy-loaded static resources.
   reviewOnly = true

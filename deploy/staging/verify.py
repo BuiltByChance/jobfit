@@ -56,7 +56,7 @@ def read_https(client, url):
             time.sleep(attempt + 1)
 
 
-def build_inventory(folder):
+def build_inventory(folder, *, live=False):
     """Only request paths from a clean JobFit Vite build, never arbitrary local filenames."""
     base = Path(folder)
     check(base.is_dir() and not base.is_symlink(), "请提供独立的前端构建目录")
@@ -84,10 +84,10 @@ def build_inventory(folder):
     check("index.html" in paths and "jobfit.svg" in paths, "前端入口或站点图标缺失")
     assets = Assets()
     assets.feed((base / "index.html").read_text(encoding="utf-8"))
-    prefix = "/staging/"
+    prefix = "/" if live else "/staging/"
     check(any(u.endswith(".js") for u in assets.urls) and
           all(u.startswith(prefix) and u[len(prefix):] in paths for u in assets.urls),
-          "请用 --base=/staging/ 构建并确认入口引用的文件齐全")
+          f"请用 --base={prefix} 构建并确认入口引用的文件齐全")
     return dict(sorted(paths.items()))
 
 
@@ -109,14 +109,15 @@ def verify_build(read, html, paths):
 
 
 def verify(origin: str, ca: str | None = None, expected: int | None = None, batch: str | None = None,
-           persistent: bool = False, auto: bool = False, dist: str | None = None):
+           persistent: bool = False, auto: bool = False, dist: str | None = None, *, live=False):
     parsed = urlsplit(origin)
     check(parsed.scheme == "https" and parsed.hostname and not parsed.username
           and not parsed.password and not parsed.query and not parsed.fragment
           and parsed.path in ("", "/"), "请使用不含路径和账号的 HTTPS 站点地址")
-    inventory = build_inventory(dist) if dist is not None else None
+    prefix = "/" if live else "/staging/"
+    inventory = build_inventory(dist, live=live) if dist is not None else None
     client = build_opener(NoRedirects(), HTTPSHandler(context=ssl.create_default_context(cafile=ca)))
-    root = origin.rstrip("/") + "/staging/"
+    root = origin.rstrip("/") + prefix
 
     def read(path):
         return read_https(client, root + path)
@@ -127,7 +128,7 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
         return json.loads(body)
 
     headers, html = read("")
-    check("noindex" in headers.get("X-Robots-Tag", ""), "测试站缺少索引限制")
+    check("noindex" in headers.get("X-Robots-Tag", ""), "公开岗位摘要页缺少索引限制")
     assets = Assets()
     assets.feed(html.decode("utf-8"))
     check(assets.urls and any(u.endswith(".js") for u in assets.urls), "找不到前端入口")
@@ -135,23 +136,26 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
         verify_build(read, html, inventory)
     else:
         for url in assets.urls:
-            check(url.startswith("/staging/") and ".." not in url and "\\" not in url, "静态资源越出测试路径")
-            check(read(url[len("/staging/"):])[1], "静态资源为空")
+            check(url.startswith(prefix) and ".." not in url and
+                  re.fullmatch(r"jobfit\.svg|assets/[\w.-]+\.(?:js|css|woff2)", url[len(prefix):], re.ASCII),
+                  "静态资源越出本站构建路径")
+            check(read(url[len(prefix):])[1], "静态资源为空")
     print("通过  HTTPS、页面和静态资源路径")
     headers, body = read("api/session")
     cookies = SimpleCookie()
     for value in headers.get_all("Set-Cookie", []):
         cookies.load(value)
-    check(set(cookies) == {"JOBFIT_STAGING_SESSION"}, "会话 Cookie 名称不符")
-    c = cookies["JOBFIT_STAGING_SESSION"]
-    check(c["secure"] and c["httponly"] and c["path"] == "/staging"
+    session_name = "JOBFIT_LIVE_SESSION" if live else "JOBFIT_STAGING_SESSION"
+    check(set(cookies) == {session_name}, "会话 Cookie 名称不符")
+    c = cookies[session_name]
+    check(c["secure"] and c["httponly"] and c["path"] == ("/" if live else "/staging")
           and c["samesite"].lower() == "lax" and not c["domain"], "会话 Cookie 作用域不符")
     session = json.loads(body)
     check(session["user"] is None and session["csrfToken"], "访客会话不符")
     if persistent:
         check(session.get("persistent") is True and session.get("guidedDemo") is False,
-              "测试站未连接持久化数据库")
-        print("通过  测试站使用持久化存储")
+              "未连接持久化数据库")
+        print("通过  持久化存储与独立会话", prefix)
     options = api("jobs/options")
     board = options.get("board")
     check(options["bm25f"] and options["publicCount"] == 0 and board and board["count"] > 0,
@@ -230,13 +234,15 @@ def verify(origin: str, ca: str | None = None, expected: int | None = None, batc
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="只读验证 /staging/，不注册账号或提交数据")
+    parser = argparse.ArgumentParser(description="只读验证 JobFit，不注册账号或提交数据")
+    parser.add_argument("--live", action="store_true", help="验证正式站根路径及独立 Cookie")
     parser.add_argument("origin", help="HTTPS 站点根地址，不含 /staging/")
     parser.add_argument("--ca", help="本机测试证书文件，默认使用系统证书库")
     parser.add_argument("--expect-board", type=int, help="预期公开的岗位条数")
     parser.add_argument("--expect-batch", help="预期的岗位批次编号")
     parser.add_argument("--persistent", action="store_true", help="确认后端报告持久化存储")
     parser.add_argument("--auto", action="store_true", help="核对上次成功检查、下次时间和检索批次")
-    parser.add_argument("--dist", help="逐个比对本机 --base=/staging/ 构建目录中的前端文件")
+    parser.add_argument("--dist", help="逐个比对本机构建目录中的前端文件")
     args = parser.parse_args()
-    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent, args.auto, args.dist)
+    verify(args.origin, args.ca, args.expect_board, args.expect_batch, args.persistent, args.auto, args.dist,
+           live=args.live)

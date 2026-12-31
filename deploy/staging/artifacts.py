@@ -33,7 +33,7 @@ def describe(files: dict[str, bytes]) -> str:
     return signature
 
 
-def build(commit: str, output: Path) -> None:
+def build(commit: str, output: Path, *, live=False) -> None:
     # Only a build needs the local repository, Git, Node and pnpm. JAR verification
     # can run on the deployment host without installing any of these.
     from qa.verify_release import ROOT, build_env, export_commit
@@ -50,13 +50,13 @@ def build(commit: str, output: Path) -> None:
         for args in (
             ["install", "--frozen-lockfile", *imports],
             ["exec", "vue-tsc", "--noEmit"],
-            ["exec", "vite", "build", "--base=/staging/"],
+            ["exec", "vite", "build", "--base=/" if live else "--base=/staging/"],
         ):
             subprocess.run([pnpm, *args], cwd=frontend, env=env, check=True)
         dist = frontend / "dist"
-        files = build_inventory(dist)
+        files = build_inventory(dist, live=live)
         shutil.copytree(dist, output)
-        check(build_inventory(output) == files, "输出目录与本次构建不一致")
+        check(build_inventory(output, live=live) == files, "输出目录与本次构建不一致")
     describe(files)
     print(f"核对目录  {output}")
 
@@ -83,13 +83,14 @@ def main() -> int:
     prepare = commands.add_parser("build", help="从 Git 提交构建 /staging/，需准备 pnpm 依赖")
     prepare.add_argument("commit", help="完整 Git 提交编号或 HEAD")
     prepare.add_argument("output", type=Path, help="新的前端输出目录")
+    prepare.add_argument("--live", action="store_true", help="改用正式站根目录构建")
     verify = commands.add_parser("check-jar", help="按构建清单核对候选 JAR")
     verify.add_argument("jar", type=Path)
     verify.add_argument("manifest", help="build 输出的清单 SHA-256")
     args = parser.parse_args()
     try:
         if args.command == "build":
-            build(args.commit, args.output)
+            build(args.commit, args.output, live=args.live)
         else:
             check_jar(args.jar, args.manifest)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, BadZipFile) as exc:

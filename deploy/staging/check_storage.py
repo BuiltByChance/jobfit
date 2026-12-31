@@ -1,5 +1,6 @@
 """Exercise a new, disposable MySQL staging stack. Never point at an existing site."""
 
+import argparse
 from contextlib import contextmanager
 import hashlib
 from datetime import datetime, timedelta, timezone
@@ -28,15 +29,17 @@ def check(ok, message):
 class Client:
     """Loopback only. No redirects, environment proxy, real credentials or cookie jar."""
 
-    def __init__(self, port):
+    def __init__(self, port, *, live=False):
         self.port = int(port)
+        self.cookie = "JOBFIT_LIVE_SESSION" if live else COOKIE
+        self.prefix = "" if live else "/staging"
         self.session = None
         self.csrf = None
 
     def call(self, path, method="GET", body=None):
         headers = {}
         if self.session:
-            headers["Cookie"] = f"{COOKIE}={self.session}"
+            headers["Cookie"] = f"{self.cookie}={self.session}"
         data = None
         if method != "GET":
             headers["X-CSRF-TOKEN"] = self.csrf
@@ -48,16 +51,16 @@ class Client:
                 data = json.dumps(body).encode()
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
         try:
-            conn.request(method, "/staging/api/" + path, data, headers)
+            conn.request(method, self.prefix + "/api/" + path, data, headers)
             res = conn.getresponse()
             check(200 <= res.status < 300, f"{method} {path} HTTP {res.status}")
             cookies = SimpleCookie()
             for name, value in res.getheaders():
                 if name.lower() == "set-cookie":
                     cookies.load(value)
-            if COOKIE in cookies:
-                cookie = cookies[COOKIE]
-                check(cookie["path"] == "/staging" and cookie["secure"] and cookie["httponly"],
+            if self.cookie in cookies:
+                cookie = cookies[self.cookie]
+                check(cookie["path"] == (self.prefix or "/") and cookie["secure"] and cookie["httponly"],
                       "会话范围异常")
                 self.session = cookie.value
             raw = res.read()
@@ -256,7 +259,32 @@ def exercise_coach(folder, compose, client, owner, second, records):
     print("通过  无模型调用、只读密钥挂载、单账号权限、启停后记录不变、数据库与索引服务持续运行")
 
 
-def run(work):
+def exercise_promotion(compose, owner, second, records):
+    """Both deployments use the disposable database. Exercise a rollback before discarding it."""
+    stable = [compose("ps", "-q", s) for s in ("db", "ranker")]
+    options = None
+    for live in (False, True, False):
+        overlays = ("-f", "ai.yaml") + (("-f", "live.yaml") if live else ())
+        compose(*overlays, "up", "-d", "--wait", "--wait-timeout", "200", "--no-deps", "--build", "app")
+        host, port = compose(*overlays, "port", "app", "8080").split(":")
+        check(host == "127.0.0.1", "只允许在回环地址测试")
+        check([compose("ps", "-q", s) for s in ("db", "ranker")] == stable, "数据库或排序服务被替换")
+        client = Client(port, live=live)
+        check(client.login(owner)["displayName"] == "复测同学" and client.records() == records,
+              "账号或历史记录未随应用保留")
+        current = client.call("review/options")
+        check(current["available"] and len(current["digest"]) == 64 and current["remaining"] == 12
+              and (options is None or options == current), "模型、版本、权限或额度不一致")
+        options = current
+        visitor = Client(port, live=live)
+        visitor.login(second)
+        check(not visitor.call("review/options")["available"] and visitor.records() == ([], [], []),
+              "另一账号获得了 AI 权限或他人记录")
+        check(client.call("jobs?q=Java&retrieval=bm25f")["ranking"]["corpus"] == 5, "检索版本不符")
+        print("通过  登录、账号权限、历史记录、检索和独立会话", client.prefix or "/", current["version"])
+
+
+def run(work, *, promotion=False):
     # Only the public-format synthetic job snapshot is shared between sandboxes.
     (work / "files").mkdir()
     (work / "state").mkdir()
@@ -284,8 +312,13 @@ def run(work):
         check(other.records() == ([], [], []), "还原后两账号的记录未隔离")
         print("通过  独立空卷、全新数据库密钥、逻辑备份还原、重新登录、历史快照和账号隔离")
         exercise_coach(folder, compose, restored, owner, second, records)
+        if promotion:
+            exercise_promotion(compose, owner, second, records)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--promotion", action="store_true", help="用同一批虚构记录再验证根目录发布和回退")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="jobfit-qa-") as temp:
-        run(Path(temp).resolve())
+        run(Path(temp).resolve(), promotion=args.promotion)

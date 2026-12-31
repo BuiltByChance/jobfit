@@ -83,6 +83,14 @@ class BuildTests(unittest.TestCase):
         self.html = self.assets["index.html"]
         self.paths = verify.build_inventory(self.root)
 
+    def test_release_paths_are_not_interchangeable(self):
+        with self.assertRaises(RuntimeError):
+            verify.build_inventory(self.root, live=True)
+        (self.root / "index.html").write_bytes(self.html.replace(b"/staging/", b"/"))
+        self.assertEqual(set(verify.build_inventory(self.root, live=True)), set(self.paths))
+        with self.assertRaises(RuntimeError):
+            verify.build_inventory(self.root)
+
     def test_includes_lazy_and_pdf_assets_then_rechecks_entry(self):
         read = MagicMock(side_effect=lambda path: (None, self.assets[path or "index.html"]))
         with redirect_stdout(StringIO()):
