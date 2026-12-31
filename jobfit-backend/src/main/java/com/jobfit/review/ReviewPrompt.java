@@ -17,10 +17,11 @@ import static com.jobfit.review.ReviewInput.JSON;
 /** Compare a whole document pair. The model selects references, the server resolves them. */
 final class ReviewPrompt {
     enum Version {
-        analysis3, analysis3NoNotes, analysis4, analysis5, analysis6;
+        analysis3, analysis3NoNotes, analysis4, analysis5, analysis6, analysis7;
 
-        boolean usesTagChoices() { return this == analysis4 || this == analysis5 || this == analysis6; }
-        int itemLimit() { return this == analysis6 ? 8 : 5; }
+        boolean usesTagChoices() { return this != analysis3 && this != analysis3NoNotes; }
+        boolean separateCriteria() { return this == analysis6 || this == analysis7; }
+        int itemLimit() { return separateCriteria() ? 8 : 5; }
     }
     enum Reject { FORMAT, CITATION, UNSAFE, EMPTY }
 
@@ -37,10 +38,24 @@ final class ReviewPrompt {
     }
 
     private static final JsonNode FORMAT = format();
+    private static final JsonNode VERSIONS = versions();
     private static final Set<String> STATUS = Set.of("direct", "related", "boundary", "missing");
     final Version version;
     final String digest;
     private final String prompt;
+
+    // Historical/ablation templates can be replayed by tests but never selected by a browser.
+    static ReviewPrompt serving(org.springframework.core.env.Environment env) {
+        var selected = switch (env.getProperty("JOBFIT_AI_PROMPT", "analysis7")) {
+            case "analysis6" -> Version.analysis6;
+            case "analysis7" -> Version.analysis7;
+            default -> throw new IllegalStateException("未发布的 JOBFIT_AI_PROMPT 版本");
+        };
+        var release = new ReviewPrompt(selected);
+        if (!release.digest.equals(env.getProperty("JOBFIT_AI_PROMPT_DIGEST", release.digest)))
+            throw new IllegalStateException("JOBFIT_AI_PROMPT_DIGEST 与本次发布不符");
+        return release;
+    }
 
     ReviewPrompt(Version version) {
         this.version = version;
@@ -50,9 +65,21 @@ final class ReviewPrompt {
                     + (version == Version.analysis3NoNotes ? "" : "\n" + ReviewLibrary.read("guides.json"));
             digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(material.getBytes(StandardCharsets.UTF_8)));
+            if (!digest.equals(VERSIONS.path(version.name()).textValue()))
+                throw new IllegalStateException("提示词、输出格式或资料与登记版本不符 " + version);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static JsonNode versions() {
+        try {
+            var names = JSON.readTree(ReviewLibrary.read("versions.json"));
+            if (names.isObject() && names.size() == Version.values().length
+                    && java.util.Arrays.stream(Version.values())
+                    .allMatch(v -> names.path(v.name()).asText().matches("[0-9a-f]{64}"))) return names;
+        } catch (IOException ignored) { }
+        throw new IllegalStateException("提示词版本清单错误");
     }
 
     private static JsonNode format() {
@@ -78,7 +105,7 @@ final class ReviewPrompt {
     ObjectNode request(ReviewInput input, String model) {
         var context = JSON.createObjectNode();
         context.put("岗位来源", input.summary ? "岗位摘要，只有提及信息" : "用户提供的岗位描述");
-        var requirements = ReviewRequirement.from(input, version == Version.analysis6);
+        var requirements = ReviewRequirement.from(input, version.separateCriteria());
         var jobs = context.putArray("岗位");
         for (int i = 0; i < requirements.size(); i++)
             jobs.addObject().put("编号", i + 1).put("原句", requirements.get(i).text());
@@ -116,7 +143,7 @@ final class ReviewPrompt {
         if (!data.isObject() || data.size() != 1 || !data.path("items").isArray()
                 || data.path("items").size() > version.itemLimit()) throw new Rejected(Reject.FORMAT);
         var items = new ArrayList<Item>();
-        var requirements = ReviewRequirement.from(input, version == Version.analysis6);
+        var requirements = ReviewRequirement.from(input, version.separateCriteria());
         var seen = new HashSet<String>();
         var reason = Reject.EMPTY;
         for (var row : data.get("items")) {
@@ -170,7 +197,7 @@ final class ReviewPrompt {
         }
         refs.sort(java.util.Comparator.comparingInt(p -> p.span().number()));
         return ReviewChecks.check(input, target, point, status, refs, row.get("action").textValue(),
-                row.get("anchor").textValue().strip());
+                row.get("anchor").textValue().strip(), version);
     }
 
     private static <T> T at(List<T> parts, JsonNode id) {

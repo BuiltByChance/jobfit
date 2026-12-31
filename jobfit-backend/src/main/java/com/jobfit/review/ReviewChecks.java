@@ -28,6 +28,11 @@ final class ReviewChecks {
     private static final Pattern TEAM = Pattern.compile(
             "(?iu)我们|团队|小组|共同|项目组|\\b(?:team|we)\\b");
     private static final Pattern PERSONAL = Pattern.compile("(?iu)我(?!们)|本人|独立|个人负责|\\bi\\b");
+    // A concrete edit and its object are stronger evidence than a mention of an assistant.
+    private static final Pattern CODE_EDIT = Pattern.compile(
+            "(?:我(?!们)|本人|独立).{0,55}(?:补全|审查|校对|检查|调试).{0,20}(?:代码|补丁|实现|函数|脚本)");
+    private static final Pattern UNCONFIRMED_EDIT = Pattern.compile(
+            "(?:未|没|不曾|没有|将要|想要|准备|预计|打算|拟|同事|同学|队友|他人).{0,25}(?:补全|审查|校对|检查|调试)");
     private static final Pattern ACTION = Pattern.compile(
             "(?iu)实现|负责|编写|设计|搭建|排查|部署|验证|完成|开发|测试了|建设|集成|维护|"
             + "修复|调整|应用于|构建|改造|优化|重构|处理|接入|复现|绘制|迁移|制作|分析了|管理|统计|核对|编制|清洗|导入|适配|排错|记录了|对接|"
@@ -48,7 +53,7 @@ final class ReviewChecks {
             "(?iu)不要求|不需要|无需|不强制|无须|非必[须需]|\\bnot required\\b");
 
     static ReviewPrompt.Item check(ReviewInput input, ReviewInput.Part target, String point,
-            String status, List<ReviewInput.Part> refs, String action, String anchor) {
+            String status, List<ReviewInput.Part> refs, String action, String anchor, ReviewPrompt.Version version) {
         if (!ACTIONS.contains(action)) throw new Rejected(Reject.FORMAT);
         if (RISK.matcher(point).find() || exempt(target.text(), point)) throw new Rejected(Reject.UNSAFE);
         var skills = ReviewLibrary.skills(point);
@@ -73,8 +78,11 @@ final class ReviewChecks {
             for (var clause : ref.text().split("[，,]|(?=但是|但我|但未|但不)")) {
                 if (!skills.isEmpty() && Collections.disjoint(skills, ReviewLibrary.skills(clause))) continue;
                 if (LIMITED.matcher(clause).find()
+                        || (version == ReviewPrompt.Version.analysis7 && UNCONFIRMED_EDIT.matcher(clause).find())
                         || (TEAM.matcher(clause).find() && !PERSONAL.matcher(clause).find())) limited = true;
-                else if (ACTION.matcher(clause).find() || (skills.size() == 1 && skills.contains("Redis")
+                else if (ACTION.matcher(clause).find()
+                        || (version == ReviewPrompt.Version.analysis7 && CODE_EDIT.matcher(clause).find())
+                        || (skills.size() == 1 && skills.contains("Redis")
                         && CACHE_OPERATION.matcher(clause).find())) practice = true;
             }
         }

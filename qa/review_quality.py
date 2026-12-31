@@ -13,6 +13,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "jobfit-backend/src/test/resources/review"
+REGISTRY = ROOT / "jobfit-backend/src/main/resources/review/versions.json"
 SETS = ("inputs", "labels", "documents", "document-labels", "mixed", "mixed-labels",
         "revisions", "revision-labels", "boundaries", "boundary-labels")
 STATUS = ("direct", "related", "boundary", "missing")
@@ -196,15 +197,22 @@ def judge(row: dict, sample: Example) -> tuple[Counter, set[str], list, list]:
     return stats, problems, matrix, points
 
 
+def verify_meta(meta: dict, checksum: str) -> None:
+    versions = json.loads(REGISTRY.read_text(encoding="utf8"), object_pairs_hook=unique)
+    require(set(meta) == {"schema", "model", "version", "digest", "corpus", "started"}
+            and type(meta["schema"]) is int and meta["schema"] == 1
+            and meta["corpus"] == checksum and re.fullmatch(r"analysis[0-9]+", meta["version"])
+            and re.fullmatch("[0-9a-f]{64}", meta["digest"])
+            and versions.get(meta["version"]) == meta["digest"]
+            and meta["model"] == "qwen3.7-plus-2026-05-26", "材料、模型或版本不符")
+    require(datetime.fromisoformat(meta["started"]).tzinfo is not None, "缺少评测时间")
+
+
 def score(path: Path) -> dict[str, Any]:
     checksum, examples = corpus()
     raw = path.read_bytes()
     meta, *records = [json.loads(line, object_pairs_hook=unique) for line in raw.splitlines()]
-    require(set(meta) == {"schema", "model", "version", "digest", "corpus", "started"} and meta["schema"] == 1
-            and meta["corpus"] == checksum and re.fullmatch(r"analysis[0-9]+", meta["version"])
-            and re.fullmatch("[0-9a-f]{64}", meta["digest"])
-            and meta["model"] == "qwen3.7-plus-2026-05-26", "材料、模型或版本不符")
-    require(datetime.fromisoformat(meta["started"]).tzinfo is not None, "缺少评测时间")
+    verify_meta(meta, checksum)
     require([row["id"] for row in records] == list(examples), "评测样本缺失、重复或顺序不符")
     groups: dict[str, Counter] = {}
     matrix = {s: Counter() for s in STATUS}

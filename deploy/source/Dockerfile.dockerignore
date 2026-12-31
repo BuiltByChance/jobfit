@@ -19,6 +19,8 @@
 !jobfit-backend/src/main/resources/review/analysis4.txt
 !jobfit-backend/src/main/resources/review/analysis5.txt
 !jobfit-backend/src/main/resources/review/analysis6.txt
+!jobfit-backend/src/main/resources/review/analysis7.txt
+!jobfit-backend/src/main/resources/review/versions.json
 !jobfit-backend/src/main/resources/application.yml
 !jobfit-backend/src/main/resources/application-demo.yml
 !jobfit-backend/src/main/resources/application-mysql.yml

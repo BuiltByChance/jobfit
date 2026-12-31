@@ -70,7 +70,7 @@ class BundleTest(unittest.TestCase):
         resources = self.conf.parent
         (resources / "review").mkdir()
         files = ("skills.json", "review/guides.json", "review/analysis3.txt", "review/analysis4.txt",
-                 "review/analysis5.txt", "review/analysis6.txt")
+                 "review/analysis5.txt", "review/analysis6.txt", "review/analysis7.txt", "review/versions.json")
         self.build()
         with ZipFile(self.jar, "a") as z:
             for name in files:

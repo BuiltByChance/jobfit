@@ -92,8 +92,14 @@ class Scoring(unittest.TestCase):
         self.assertIn("t04/J2/extra", issues)
 
     def test_partial_or_incomparable_run_fails_closed(self):
-        meta = dict(schema=1, model="qwen3.7-plus-2026-05-26", version="analysis6", digest="a"*64,
+        meta = dict(schema=1, model="qwen3.7-plus-2026-05-26", version="analysis6",
+                    digest=json.loads(quality.REGISTRY.read_text(encoding="utf8"))["analysis6"],
                     corpus=self.checksum, started="2026-12-31T04:00:00Z")
+        quality.verify_meta(meta, self.checksum)
+        for invalid in (dict(meta, digest="a"*64), dict(meta, version="analysis7"),
+                        dict(meta, version="analysis99"), dict(meta, schema=True)):
+            with self.assertRaises(ValueError):
+                quality.verify_meta(invalid, self.checksum)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/"test.jsonl"
             path.write_text(json.dumps(meta)+"\n"+json.dumps(self.row), encoding="utf8")
