@@ -182,13 +182,18 @@ strong small {
 }
 table {
   width: 100%;
+  min-width: 0;
   border-collapse: collapse;
+  font-size: inherit;
 }
 th,
 td {
-  padding: 6px 1px;
+  padding: 6px;
   text-align: right;
   border-bottom: 1px solid var(--hairline);
+}
+td {
+  white-space: nowrap;
 }
 th:first-child {
   text-align: left;
@@ -197,6 +202,7 @@ thead {
   color: var(--muted);
 }
 tbody th {
+  background: transparent;
   font-weight: 500;
 }
 .extra {
@@ -246,6 +252,10 @@ footer a {
   .versions button {
     font-size: 12px;
     white-space: nowrap;
+  }
+  th,
+  td {
+    padding: 6px 3px;
   }
   .example {
     padding: 10px 12px;

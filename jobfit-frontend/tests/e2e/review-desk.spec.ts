@@ -27,6 +27,8 @@ test('窄屏可查阅逐轮评测，关闭后保留输入且没有分析请求',
     await expect(overlay.getByRole('table', { name: '第 ' + n + ' 版的逐轮结果' })).toBeVisible()
     expect(await overlay.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   }
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await overlay.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await page.keyboard.press('Escape')
   await expect(overlay).toHaveCount(0)
   await expect(field).toHaveValue(cv)
