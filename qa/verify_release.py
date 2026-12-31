@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ("jobfit-backend", "jobfit-frontend", "jobfit-retrieval", "demo",
-          "Build-JobFit.cmd", "Start-JobFit.cmd", "Start-JobFitTour.cmd")
+          "Build-JobFit.cmd", "Start-JobFit.cmd", "Start-JobFitTour.cmd", "README.md")
 PORTS = (18081, 18083, 18766, 18085)
 
 

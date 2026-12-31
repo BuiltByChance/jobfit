@@ -73,4 +73,4 @@ node --test scripts/component-coverage.test.mjs
 pnpm coverage:components
 ~~~
 
-用浏览器打开 `coverage/index.html` 查看代码覆盖率。组件核对表保存在 `coverage/components.md`，原始测试结果在 `test-results/components.json`。[统计脚本](../jobfit-frontend/scripts/component-coverage.mjs)记录了测试名称与组件的对应关系。[测试与复现](testing.md)另列浏览器和后端的验证步骤。
+用浏览器打开 `coverage/index.html` 查看代码覆盖率。组件核对表保存在 `coverage/components.md`，原始测试结果在 `coverage/components.json`，后续浏览器测试会保留这两个文件。[统计脚本](../jobfit-frontend/scripts/component-coverage.mjs)核对组件与断言，还会在完整仓库内校验 README 的两项比例。数字不符时，脚本会列出实测值并提示修正，课程设计版记录保持原样。[测试与复现](testing.md)另列浏览器和后端的验证步骤。

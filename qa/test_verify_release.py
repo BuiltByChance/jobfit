@@ -37,6 +37,7 @@ class ReleaseChecks(unittest.TestCase):
             revision = release.export_commit(source, stage)
             self.assertIn(len(revision), (40, 64))
             self.assertEqual((stage / release.INPUTS[0]).read_text(encoding="utf8"), "committed")
+            self.assertEqual((stage / "README.md").read_text(encoding="utf8"), "committed")
             self.assertFalse((stage / "notes.txt").exists())
             self.assertFalse((stage / "not-committed.txt").exists())
 

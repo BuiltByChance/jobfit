@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -86,12 +86,27 @@ function summary(rows) {
   return n + '/' + rows.length + '（' + ((100 * n) / rows.length).toFixed(2) + '%）'
 }
 
+export function checkReadme(text, rows) {
+  // Ignore the navigation link and the course snapshot pinned to its own commit.
+  const lines = text
+    .split(/\r?\n/)
+    .filter((line) => line.includes('](docs/component-tests.md)') && /\d+\/\d+/.test(line))
+  const actual = lines[0]?.replaceAll('**', '').match(/\d+\/\d+（\d+\.\d{2}%）/g) ?? []
+  const components = summary(rows.filter((r) => r.file.startsWith('components/')))
+  const all = summary(rows)
+  if (lines.length !== 1 || actual.length !== 2 || actual[0] !== components || actual[1] !== all) {
+    throw new Error(
+      '请核对 README.md 的组件测试清单行。组件目录应为 ' + components + '，计入入口与页面后应为 ' + all,
+    )
+  }
+}
+
 function run() {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const sourceFiles = readdirSync(resolve(root, 'src'), { recursive: true }).map((f) =>
     f.split(sep).join('/'),
   )
-  const report = JSON.parse(readFileSync(resolve(root, 'test-results/components.json'), 'utf8'))
+  const report = JSON.parse(readFileSync(resolve(root, 'coverage/components.json'), 'utf8'))
   const rows = inventory(root, sourceFiles, report)
   const components = rows.filter((r) => r.file.startsWith('components/'))
   const lines = [
@@ -125,6 +140,11 @@ function run() {
   ]
   writeFileSync(resolve(root, 'coverage/components.md'), lines.join('\n'))
   console.log(lines.slice(4, 6).join('\n') + '\n明细见 coverage/components.md')
+  // Keep the frontend usable on its own without reading an unrelated README.
+  if (existsSync(resolve(root, '../jobfit-backend/pom.xml'))) {
+    checkReadme(readFileSync(resolve(root, '../README.md'), 'utf8'), rows)
+    console.log('README.md 两项组件测试比例与本轮统计一致。')
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run()
