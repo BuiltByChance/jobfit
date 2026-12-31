@@ -166,6 +166,65 @@ const originalBefore = ref(
 )
 const summaryBefore = ref(initial.source === 'summary' ? initial.posting : '')
 
+// Switching fields alone isn't an edit. Include the hidden field so a pasted
+// description stays protected even after switching back to the summary.
+function fields() {
+  const { resume, posting, source } = preview.value
+  return {
+    resume,
+    description: source === 'description' ? posting : originalBefore.value,
+    summary: source === 'summary' ? posting : summaryBefore.value,
+  }
+}
+const baseline = ref(fields())
+const usedLocally = ref(false)
+const changed = computed(() => {
+  const now = fields()
+  return (
+    baseline.value.resume !== now.resume ||
+    baseline.value.description !== now.description ||
+    baseline.value.summary !== now.summary
+  )
+})
+const applyOnReturn = computed(() => readyForLocal.value && (changed.value || usedLocally.value))
+if (guard) {
+  watch(
+    [reading, sending, changed],
+    () => {
+      guard.activity.value = sending.value
+        ? 'sending'
+        : reading.value
+          ? 'reading'
+          : changed.value
+            ? 'preview'
+            : undefined
+    },
+    { flush: 'sync' },
+  )
+  onBeforeUnmount(() => (guard.activity.value = undefined))
+}
+
+function compareLocally() {
+  if (!readyForLocal.value) return
+  confirmed.value = false
+  usedLocally.value = true
+  emit('local', sanitize(preview.value))
+}
+function back() {
+  if (sending.value || reading.value) return
+  confirmed.value = false
+  selected.value = ''
+  if (props.existing) {
+    // Cancel this revision. A future recheck must start with the saved draft
+    // and confirmed posting, never the cancelled adjustment to another role.
+    originalBefore.value = baseline.value.description
+    summaryBefore.value = baseline.value.summary
+    useCopy(hasChanges.value)
+    editing.value = false
+  } else if (applyOnReturn.value) compareLocally()
+  else emit('back')
+}
+
 async function focusTop() {
   await nextTick()
   start.value?.closest('dialog')?.scrollTo?.({ top: 0 })
@@ -247,6 +306,7 @@ function useCopy(useDraft: boolean) {
   confirmed.value = false
   const copy = props.existing.sent
   preview.value = sanitize({ ...copy, resume: useDraft ? draft.value : copy.resume })
+  baseline.value = fields()
   sourceName.value = useDraft ? '我的修改稿' : '上次确认的副本'
 }
 function revisePreview() {
@@ -258,7 +318,7 @@ function revisePreview() {
 async function analyze() {
   const account = access.value
   if (!canSend.value || !account) return
-  if (props.existing && draft.value !== preview.value.resume && guard && !guard.mayDiscard(true)) {
+  if (props.existing && draft.value !== preview.value.resume && guard && !guard.mayDiscard('submit')) {
     confirmed.value = false
     return
   }
@@ -274,6 +334,7 @@ async function analyze() {
       error.value = '引用与确认的原文不符，未显示本次结果。仍可使用本地对照。'
     } else {
       const comparison = props.existing ? compareFindings(props.existing, sent, data) : undefined
+      baseline.value = fields()
       emit('save', { sent, report: data, edits: {}, comparison })
       editing.value = false
       return
@@ -304,8 +365,10 @@ async function analyze() {
           <h3>检查发送内容</h3>
           <p>文件留在本机。请检查并编辑两份文本，再决定是否发送。</p>
         </div>
-        <button class="link" @click="existing ? (editing = false) : emit('back')" :disabled="sending">
-          <ChevronLeft :size="15" />{{ existing ? '返回上次结果' : '返回对照' }}
+        <button class="link" @click="back" :disabled="sending || reading">
+          <ChevronLeft :size="15" />{{
+            existing ? '返回上次结果' : applyOnReturn ? '按预览本地对照' : '返回对照'
+          }}
         </button>
       </div>
       <div v-if="existing && hasChanges" class="revision-preview">
@@ -439,15 +502,10 @@ async function analyze() {
       <p v-if="invalid && hasPair" role="alert" class="invalid">{{ invalid }}</p>
       <p v-if="error" role="alert" class="invalid">{{ error }}</p>
       <p v-if="existing" class="analysis-notice">
-        成功后将以这次预览为新的草稿。要保留旧版本，请先返回上次结果下载。取消或失败时仍可返回。
+        对照成功后将以这次预览为新的草稿。返回上次结果会放弃本轮预览的调整，保留上次草稿。
       </p>
       <div v-if="standalone" class="local-check">
-        <button
-          type="button"
-          class="outline"
-          :disabled="!readyForLocal"
-          @click="emit('local', { ...preview })"
-        >
+        <button type="button" class="outline" :disabled="!readyForLocal" @click="compareLocally">
           <ListChecks :size="16" />本地对照
         </button>
         <span>按技能逐项核对，不调用模型，不消耗次数。</span>

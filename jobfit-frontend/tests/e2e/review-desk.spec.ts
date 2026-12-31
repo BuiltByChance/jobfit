@@ -349,6 +349,88 @@ test('访客核对原文时单列豁免，不纳入统计或待修改项', async
   expect(writes).toEqual([])
 })
 
+test('从岗位预览回到本地对照，保留遮盖和岗位来源，关闭后清除临时材料', async ({ page }) => {
+  await page.route('**/api/jobs?*', async (route) => {
+    const response = await route.fetch()
+    const json: Results = await response.json()
+    for (const { job } of json.items) {
+      job.sample = false
+      job.board = true
+      job.skills = ['Java']
+      job.description = '任职要求提到　Java'
+    }
+    await route.fulfill({ response, json })
+  })
+  const writes: string[] = []
+  page.on('request', (req) => {
+    if (req.method() !== 'GET') writes.push(new URL(req.url()).pathname)
+  })
+  await page.goto('/')
+  await page.locator('.review-entry-ai').click()
+  await button(page, '改用岗位原文').click()
+  const resume = page.locator('#analysis-cv')
+  const posting = page.locator('#analysis-job')
+  await resume.fill('练习商店用 Redis 处理缓存。')
+  await posting.fill('练习商店需要 Redis。')
+  await resume.focus()
+  await page.keyboard.press('Home')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
+  await button(page, '遮盖所有选中文字').click()
+  await expect(posting).toHaveValue('［已隐去］需要 Redis。')
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect
+      .poll(() => page.locator('dialog').evaluate((d) => d.scrollWidth - d.clientWidth))
+      .toBeLessThanOrEqual(1)
+  }
+  await button(page, '按预览本地对照').click()
+  await expect(page.locator('.review-item')).toContainText('Redis')
+  await expect(page.locator('.review-nav')).not.toContainText('Java')
+  await expect(page.getByRole('dialog')).not.toContainText('练习商店')
+  await page.locator('.analysis-entry').click()
+  await expect(resume).toHaveValue('［已隐去］用 Redis 处理缓存。')
+  await button(page, '使用岗位摘要').click()
+  await button(page, '按预览本地对照').click()
+  await expect(page.locator('.review-nav')).toContainText('Java')
+  await expect(page.locator('.review-inputs')).toContainText('岗位技能标签')
+  await page.locator('.analysis-entry').click()
+  await button(page, '改用岗位原文').click()
+  await expect(posting).toHaveValue('［已隐去］需要 Redis。')
+  page.once('dialog', (d) => d.accept())
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.locator('.job-card').first().click()
+  await page.locator('.review-entry-ai').click()
+  await expect(resume).toHaveValue('')
+  await button(page, '改用岗位原文').click()
+  await expect(posting).toHaveValue('')
+  expect(writes).toEqual([])
+})
+
+test('未发送时允许取消离开，放弃后重新进入不恢复任何简历或岗位', async ({ page }) => {
+  await page.goto('/#/review')
+  await page.locator('#analysis-cv').fill(cv)
+  await page.locator('#analysis-job').fill(jd)
+  const jobs = page.getByRole('link', { name: '岗位发现', exact: true })
+  const messages: string[] = []
+  page.on('dialog', async (d) => {
+    messages.push(d.message())
+    if (messages.length === 1) await d.dismiss()
+    else await d.accept()
+  })
+  await jobs.click()
+  await expect.poll(() => messages.length).toBe(1)
+  expect(messages[0]).toContain('预览')
+  await expect(page.locator('#analysis-cv')).toHaveValue(cv)
+  await expect(page.locator('#analysis-job')).toHaveValue(jd)
+  await jobs.click()
+  await expect(page).toHaveURL(/#\/$/)
+  await page.getByRole('link', { name: 'AI 对照', exact: true }).click()
+  await expect(page.locator('#analysis-cv')).toHaveValue('')
+  await expect(page.locator('#analysis-job')).toHaveValue('')
+  expect(messages).toHaveLength(2)
+})
+
 test('不选站内岗位也能从文件核对，登录前后都不自动发送材料', async ({ page }) => {
   const writes: string[] = []
   page.on('request', (req) => {
@@ -385,7 +467,13 @@ test('不选站内岗位也能从文件核对，登录前后都不自动发送�
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1)
   }
+  const beforeReload: string[] = []
+  page.once('dialog', async (d) => {
+    beforeReload.push(d.type())
+    await d.accept()
+  })
   await page.reload()
+  expect(beforeReload).toEqual(['beforeunload'])
   await expect(box).toHaveValue('')
   await expect(page.locator('#analysis-job')).toHaveValue('')
   expect(writes).toEqual(['/api/auth/register', '/api/auth/login'])

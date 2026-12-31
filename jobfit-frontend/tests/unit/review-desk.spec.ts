@@ -46,6 +46,32 @@ afterEach(() => {
   net.mockReset()
 })
 
+it('首次发送前的手工输入受离开保护，清空、登出和卸载均移除提醒', async () => {
+  const warned = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  const w = compose()
+  expect(warned()).toBe(false)
+  await w.get('#analysis-job').setValue(target)
+  expect(warned()).toBe(true)
+  await w.get('#analysis-job').setValue('')
+  expect(warned()).toBe(false)
+  await w.get('#analysis-cv').setValue(own)
+  expect(warned()).toBe(true)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await w.get('.clear-review').trigger('click')
+  expect(warned()).toBe(false)
+  net.mockImplementation(async () => access())
+  user.value = profile
+  await flushPromises()
+  await w.get('#analysis-job').setValue(target)
+  user.value = null
+  await flushPromises()
+  expect(warned()).toBe(false)
+  await w.get('#analysis-job').setValue(target)
+  w.unmount()
+  expect(warned()).toBe(false)
+  expect(net.mock.calls.every(([, request]) => request.method === 'GET')).toBe(true)
+})
+
 it('自带岗位从空白开始，访客无需注册即可本地核对，关闭后保留输入', async () => {
   const w = compose()
   const mine = w.get<HTMLTextAreaElement>('#analysis-cv')

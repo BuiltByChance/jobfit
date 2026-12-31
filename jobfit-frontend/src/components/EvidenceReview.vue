@@ -18,7 +18,7 @@ import {
 } from 'lucide-vue-next'
 import { options } from '../state'
 import type { Resume, Job } from '../types'
-import { compareEvidence, fromJob, fromDescription, statusLabel } from '../review/evidence'
+import { compareEvidence, fromJob, fromSummary, fromDescription, statusLabel } from '../review/evidence'
 import { advice, checklist, describeNeed, needLabel } from '../review/advice'
 import Modal from './Modal.vue'
 import ReviewMaterials from './ReviewMaterials.vue'
@@ -40,10 +40,13 @@ const view = ref<'findings' | 'materials' | 'list' | 'analysis'>(
 )
 const localText = ref(props.manual?.resume ?? '')
 const pasting = ref(props.manual?.posting ?? '')
+const summary = ref<string>()
+const materialVersion = ref(0)
+const incomplete = ref(false)
 const active = ref(0)
 const retained = ref<number[]>([])
 const analysis = ref<ReviewSession>()
-const { mayDiscard } = protectDraft(analysis)
+const { mayDiscard, activity } = protectDraft(analysis)
 function closeReview() {
   if (mayDiscard()) emit('close')
 }
@@ -53,9 +56,11 @@ const savedName = computed(() =>
   props.resume ? (props.resume.id === 0 ? '示例 · ' : '') + props.resume.title : '',
 )
 const terms = computed(() => options.value?.skillDictionary ?? [])
-const needs = computed(() =>
-  pasting.value ? fromDescription(pasting.value, terms.value) : props.job ? fromJob(props.job) : [],
-)
+const needs = computed(() => {
+  if (summary.value !== undefined) return fromSummary(summary.value, terms.value)
+  if (pasting.value) return fromDescription(pasting.value, terms.value)
+  return props.job ? fromJob(props.job) : []
+})
 const exempt = computed(() => needs.value.filter((n) => n.kind === 'exempt'))
 const exemptQuotes = computed(() => [
   ...new Map(exempt.value.map((n) => [n.sentence + ' ' + n.excerpt, n])).values(),
@@ -87,19 +92,44 @@ const reviewTitle = computed(() =>
 )
 const listed = computed(() => retained.value.includes(active.value))
 const supportsClipboard = () => typeof navigator.clipboard?.writeText === 'function'
-function reset() {
+function resetChecklist() {
   retained.value = []
-  analysis.value = undefined
   active.value = 0
   copyStatus.value = ''
 }
 function apply(cv: string, target: string) {
-  if (cv !== localText.value || target !== pasting.value) {
-    if (!mayDiscard(true)) return
-    reset()
+  if (cv !== localText.value || target !== pasting.value || summary.value !== undefined) {
+    if (!mayDiscard('replace')) return
+    materialVersion.value++
+    incomplete.value = false
+    summary.value = undefined
+    analysis.value = undefined
+    resetChecklist()
   }
   localText.value = cv
   pasting.value = target
+  view.value = 'findings'
+}
+function fromPreview(copy: Materials) {
+  const description = copy.source === 'description' ? copy.posting : ''
+  const labels = copy.source === 'summary' ? copy.posting : undefined
+  if (copy.resume !== localText.value || description !== pasting.value || labels !== summary.value) {
+    if (retained.value.length && !window.confirm('用预览重新对照会清空当前修改清单。确定继续吗？'))
+      return
+    resetChecklist()
+    localText.value = copy.resume
+    pasting.value = description
+    summary.value = labels
+  }
+  incomplete.value = false
+  view.value = 'findings'
+}
+function backToFindings() {
+  if (analysis.value) {
+    fromPreview(analysis.value.sent)
+    return
+  }
+  incomplete.value = activity.value === 'preview'
   view.value = 'findings'
 }
 function toggle() {
@@ -161,18 +191,23 @@ watch(view, async () => {
         </button>
       </div>
 
-      <ReviewAnalysis
-        v-if="view === 'analysis'"
-        :resume="resume"
-        :job="job"
-        :local-text="localText"
-        :posting="pasting"
-        :existing="analysis"
-        @back="view = 'findings'"
-        @save="analysis = $event"
-      />
+      <!-- Keep a preview only inside this dialog. Replacing materials or
+           closing the dialog destroys the editor, including its inactive field. -->
+      <KeepAlive :key="materialVersion">
+        <ReviewAnalysis
+          v-if="view === 'analysis'"
+          :resume="resume"
+          :job="job"
+          :local-text="localText"
+          :posting="pasting"
+          :existing="analysis"
+          @back="backToFindings"
+          @local="fromPreview"
+          @save="analysis = $event"
+        />
+      </KeepAlive>
       <ReviewMaterials
-        v-else-if="view === 'materials'"
+        v-if="view === 'materials'"
         :current-name="savedName"
         :local-text="localText"
         :posting="pasting"
@@ -190,7 +225,7 @@ watch(view, async () => {
         <p role="status">{{ copyStatus }}</p>
       </div>
 
-      <template v-else>
+      <template v-else-if="view === 'findings'">
         <div class="review-inputs">
           <span><FileText :size="15" />{{ localText ? '临时简历' : savedName }}</span>
           <ArrowRight :size="15" aria-hidden="true" />
@@ -199,11 +234,17 @@ watch(view, async () => {
         <button v-if="!manual" class="analysis-entry" @click="view = 'analysis'">
           <Sparkles :size="19" />
           <span
-            ><strong>{{ analysis ? '查看 AI 对照结果' : 'AI 对照整份简历' }}</strong>
+            ><strong>{{
+              analysis ? '查看 AI 对照结果' : activity === 'preview' ? '继续编辑预览' : 'AI 对照整份简历'
+            }}</strong>
             <small>{{
-              analysis
-                ? '从岗位要求定位经历，继续修改本地草稿'
-                : '找出分散在不同段落的证据，发送前先检查脱敏预览'
+              incomplete
+                ? '预览内容尚未用于本地对照，下面仍按之前的材料核对'
+                : analysis
+                  ? '从岗位要求定位经历，继续修改本地草稿'
+                  : activity === 'preview'
+                    ? '本地对照使用当前预览，不会发起新的 AI 请求'
+                    : '找出分散在不同段落的证据，发送前先检查脱敏预览'
             }}</small>
           </span>
           <ChevronRight :size="17" />

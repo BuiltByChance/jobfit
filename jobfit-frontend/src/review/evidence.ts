@@ -84,6 +84,26 @@ export function fromJob(job: TargetJob): Need[] {
     .filter((need) => need.skills.length)
 }
 
+// A summary may have been redacted or edited. Only use skills in the
+// displayed label lines, never infer hard requirements from the title.
+export function fromSummary(text: string, terms: Terms): Need[] {
+  const sources = new Map<string, Set<string>>()
+  for (const line of text.split('\n')) {
+    const match = /^(?:(任职要求|岗位职责|职位名称)提到|技能标签)\s+(.+)$/u.exec(line.trim())
+    if (!match) continue
+    for (const { label } of skillMentions(match[2], terms)) {
+      const fields = sources.get(label) ?? new Set<string>()
+      fields.add(match[1] || '岗位标签')
+      sources.set(label, fields)
+    }
+  }
+  return [...sources].map(([label, fields]) => ({
+    skills: [label],
+    sources: [...fields],
+    kind: 'mentioned',
+  }))
+}
+
 function needKind(text: string): Need['kind'] {
   if (/无需|不要求|无须|非必[要须需]|不需要|不作要求|不做要求|不强制|\bnot required\b/iu.test(text))
     return 'exempt'
