@@ -48,9 +48,10 @@ final class ReviewPrompt {
 
     // Historical/ablation templates can be replayed by tests but never selected by a browser.
     static ReviewPrompt serving(org.springframework.core.env.Environment env) {
-        var selected = switch (env.getProperty("JOBFIT_AI_PROMPT", "analysis7")) {
+        var selected = switch (env.getProperty("JOBFIT_AI_PROMPT", "analysis10")) {
             case "analysis6" -> Version.analysis6;
             case "analysis7" -> Version.analysis7;
+            case "analysis10" -> Version.analysis10;
             default -> throw new IllegalStateException("未发布的 JOBFIT_AI_PROMPT 版本");
         };
         var release = new ReviewPrompt(selected);

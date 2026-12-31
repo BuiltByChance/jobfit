@@ -1,20 +1,21 @@
 # 组件测试清单
 
-2026 年 12 月 31 日复验，[版本 08c3334](https://github.com/BuiltByChance/jobfit/tree/08c33343a9368a571a505afd5ea0b1b60c4ce6b6/jobfit-frontend)的 27 个测试文件共 264 项测试，全部通过。[课程设计版清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留了报告对应的 121 项测试与 22/23 的组件统计。
-
-[原句查找用例](../jobfit-frontend/tests/unit/review-lines.spec.ts)检查同文句、全角输入、组合关键词、第 320 句的定位和中文输入法确认。[摘要补查用例](../jobfit-frontend/tests/unit/review-unlisted.spec.ts)覆盖技能去重、别名、原句位置、修改与还原，以及不发起额外请求。[评分卡用例](../jobfit-frontend/tests/unit/matching.spec.ts)覆盖切换岗位时的标题、链接和分数同步，并检查没有技能证据时不显示百分比。
+2026 年 12 月 31 日复验，28 个测试文件共 266 项 Vitest 测试，全部通过。这里统计有针对性断言的组件文件。每个文件只计一次。测试脚本核对用例名、文件路径和同一轮 V8 的执行记录。
 
 | 统计范围 | 有针对性断言 | 总文件数 | 比例 |
 | --- | ---: | ---: | ---: |
-| 组件目录内的 Vue 和 React 组件 | 32 | 33 | 96.97% |
-| 再计入 App 和 6 个页面 | 39 | 40 | 97.50% |
+| 组件目录内的 Vue 和 React 组件 | 33 | 34 | 97.06% |
+| 再计入 App 和 6 个页面 | 40 | 41 | 97.56% |
 
-每个组件文件只计一次。要计入分子，须有一个唯一匹配且通过的测试用例，并且 V8 在同一轮中记录到该组件的代码执行。只随父组件渲染的装饰插图 HeroArt 保留在分母。本轮 V8 行覆盖率为 2,975 / 3,228，即 92.16%。
+只随父组件渲染的装饰插图 HeroArt 仍计入分母。本轮 V8 行覆盖率为 3,000 / 3,253，即 92.22%。两种统计使用不同的分母。
 
-## 组件目录
+[评测面板用例](../jobfit-frontend/tests/unit/review-quality.spec.ts)切换五个版本，核对每轮结果、示例和关闭后的预览。另用[版本切换用例](../jobfit-frontend/tests/unit/review-analysis.spec.ts)检查服务器更新后不会自动重发文字。
 
-| 组件 | 测试文件 | 核对的行为 |
+## 按文件复核
+
+| 文件 | 测试文件 | 一个对应的测试 |
 | --- | --- | --- |
+| [App.vue](../jobfit-frontend/src/App.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App 遇到启动错误可重试，访客能阅读评分规则 |
 | [components/AccountDialog.vue](../jobfit-frontend/src/components/AccountDialog.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | AccountDialog 阻止超长 UTF-8 密码并展示服务端校验错误 |
 | [components/ApplicationChecks.vue](../jobfit-frontend/src/components/ApplicationChecks.vue) | [conditions-panel.spec.ts](../jobfit-frontend/tests/unit/conditions-panel.spec.ts) | 长句保留每处命中和限定语，按原句独立展开并在换岗后复位 |
 | [components/ApplicationEditor.vue](../jobfit-frontend/src/components/ApplicationEditor.vue) | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | 结束时清除跟进日，冲突保留手头的备注并加载最新记录，不能重复提交 |
@@ -43,19 +44,12 @@
 | [components/ReviewDraft.vue](../jobfit-frontend/src/components/ReviewDraft.vue) | [review-draft.spec.ts](../jobfit-frontend/tests/unit/review-draft.spec.ts) | 合并句子按一组对比，允许从草稿进入编辑、还原和返回 |
 | [components/ReviewLines.vue](../jobfit-frontend/src/components/ReviewLines.vue) | [review-lines.spec.ts](../jobfit-frontend/tests/unit/review-lines.spec.ts) | 按关键词和原编号查找，不重排同文句，不把 C++ 等字符当成正则 |
 | [components/ReviewMaterials.vue](../jobfit-frontend/src/components/ReviewMaterials.vue) | [evidence-panel.spec.ts](../jobfit-frontend/tests/unit/evidence-panel.spec.ts) | 异步读取取消后迟到的内容不能覆盖用户编辑 |
+| [components/ReviewQuality.vue](../jobfit-frontend/src/components/ReviewQuality.vue) | [review-quality.spec.ts](../jobfit-frontend/tests/unit/review-quality.spec.ts) | 切换评测版本只展示固定案例，不发送输入，也不清空预览 |
 | [components/ReviewResults.vue](../jobfit-frontend/src/components/ReviewResults.vue) | [review-analysis.spec.ts](../jobfit-frontend/tests/unit/review-analysis.spec.ts) | 引用相隔的两句并合并到草稿，保留无关段落，能从任意原句撤销整组合并 |
 | [components/SkillField.vue](../jobfit-frontend/src/components/SkillField.vue) | [controls.spec.ts](../jobfit-frontend/tests/unit/controls.spec.ts) | 粘贴多行标签，单项输入在失去焦点时保存，中文选字不触发提交 |
 | [components/SkillSuggestions.vue](../jobfit-frontend/src/components/SkillSuggestions.vue) | [skills.spec.ts](../jobfit-frontend/tests/unit/skills.spec.ts) | 本地预览与勾选不发送请求，点击加入才改动标签 |
 | [components/TourGuide.vue](../jobfit-frontend/src/components/TourGuide.vue) | [tour.spec.ts](../jobfit-frontend/tests/unit/tour.spec.ts) | 演练指南可以用原按钮展开和收起，包含选择实习岗的入口 |
 | [components/TrackAction.vue](../jobfit-frontend/src/components/TrackAction.vue) | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | 登录后恢复原操作，从索引打开同链接的已有记录，退出便清空 |
-
-MatchBridge 和 MatchPanel 由同一条跨框架用例验证。该用例同时检查 Vue 传入的数据、React 渲染和用户操作的回传。两行对应两个组件，只执行一条用例。
-
-## 入口和页面
-
-| 组件 | 测试文件 | 核对的行为 |
-| --- | --- | --- |
-| [App.vue](../jobfit-frontend/src/App.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | App 遇到启动错误可重试，访客能阅读评分规则 |
 | [views/AdminDesk.vue](../jobfit-frontend/src/views/AdminDesk.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | AdminDesk 限制管理入口，真实岗位只提供来源链接和删除按钮 |
 | [views/ApplicationDesk.vue](../jobfit-frontend/src/views/ApplicationDesk.vue) | [tracking.spec.ts](../jobfit-frontend/tests/unit/tracking.spec.ts) | 访客看不到列表，登录后按到期日排序，支持搜索、进度筛选和更新 |
 | [views/Explore.vue](../jobfit-frontend/src/views/Explore.vue) | [pages.spec.ts](../jobfit-frontend/tests/unit/pages.spec.ts) | Explore 默认显示真实来源，筛选变化会废弃旧响应，允许主动切换示例 |

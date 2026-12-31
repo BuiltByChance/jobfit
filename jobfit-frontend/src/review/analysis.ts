@@ -148,7 +148,7 @@ function correct(ref: Reference, parts: Reference[]) {
 }
 
 export function reviewLimit(version: string) {
-  return ['analysis6', 'analysis7'].includes(version) ? 8 : 5
+  return ['analysis6', 'analysis7', 'analysis10'].includes(version) ? 8 : 5
 }
 
 export function reviewVersion(release: Release) {

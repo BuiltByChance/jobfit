@@ -14,8 +14,8 @@ class ReviewVersionTest {
             assertTrue(hashes.add(new ReviewPrompt(version).digest));
         }
         var env = new MockEnvironment();
-        assertEquals(ReviewPrompt.Version.analysis7, ReviewPrompt.serving(env).version);
-        for (String name : List.of("analysis6", "analysis7")) {
+        assertEquals(ReviewPrompt.Version.analysis10, ReviewPrompt.serving(env).version);
+        for (String name : List.of("analysis6", "analysis7", "analysis10")) {
             var expected = new ReviewPrompt(ReviewPrompt.Version.valueOf(name));
             var chosen = ReviewPrompt.serving(env.withProperty("JOBFIT_AI_PROMPT", name)
                     .withProperty("JOBFIT_AI_PROMPT_DIGEST", expected.digest));
@@ -24,7 +24,8 @@ class ReviewVersionTest {
             env.setProperty("JOBFIT_AI_PROMPT_DIGEST", "f".repeat(64));
             assertThrows(IllegalStateException.class, () -> ReviewPrompt.serving(env));
         }
-        for (String name : List.of("", " analysis6", "analysis3NoNotes", "analysis5", "analysis99", "../analysis7")) {
+        for (String name : List.of("", " analysis6", "analysis3NoNotes", "analysis5", "analysis8", "analysis9",
+                "analysis99", "../analysis7")) {
             var invalid = new MockEnvironment().withProperty("JOBFIT_AI_PROMPT", name);
             assertThrows(IllegalStateException.class, () -> ReviewPrompt.serving(invalid));
         }

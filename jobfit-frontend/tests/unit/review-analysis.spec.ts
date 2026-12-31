@@ -484,7 +484,7 @@ it('再次核对中途取消或模型失败时保留原结果和合并草稿，�
 
 it('绑定发送前显示的模型与版本，更新后保留预览、不自动重试，并要求重新确认', async () => {
   const before = { ...access, version: 'analysis6', digest: 'a'.repeat(64) }
-  const current = { ...access, version: 'analysis7', digest: 'b'.repeat(64) }
+  const current = { ...access, version: 'analysis10', digest: 'b'.repeat(64) }
   const w = await open(before)
   expect(w.get('.analysis-send').text()).toContain('提示词第 6 版')
   mock
@@ -496,7 +496,7 @@ it('绑定发送前显示的模型与版本，更新后保留预览、不自动�
   )
   expect(mock).toHaveBeenCalledTimes(3)
   expect(w.text()).toContain('AI 分析版本已更新')
-  expect(w.get('.analysis-send').text()).toContain('提示词第 7 版')
+  expect(w.get('.analysis-send').text()).toContain('提示词第 10 版')
   expect(w.get<HTMLInputElement>('.analysis-confirm input').element.checked).toBe(false)
   expect(w.get<HTMLTextAreaElement>('#analysis-cv').element.value).toBe(cv)
   expect(w.get<HTMLTextAreaElement>('#analysis-job').element.value).toBe(jd)
@@ -507,7 +507,7 @@ it('绑定发送前显示的模型与版本，更新后保留预览、不自动�
   expect(matchesPreview({ ...next, advice: { ...next.advice, omitted: 7 } }, sent, current)).toBe(false)
   mock.mockResolvedValueOnce(response(next))
   await submit(w)
-  expect(w.get('.analysis-foot').text()).toContain('提示词第 7 版')
+  expect(w.get('.analysis-foot').text()).toContain('提示词第 10 版')
   expect(mock.mock.calls[3][1].headers['X-JobFit-Review-Version']).toContain(current.digest)
   w.unmount()
 })

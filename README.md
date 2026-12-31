@@ -63,14 +63,14 @@
 - **选择经历。** 点选简历原句即可修改、合并或还原。想改另一段时，点「另选经历修改」，输入 `Java 预约` 或原句编号 `#13`。查找和改写都在本机完成，原来的证据引用保留。
 - **保留草稿。** 点「查看草稿」对比修改前后，下载 Word 或 TXT。「用修改稿再核对」会先展示预览，再次确认发送后可对照同一岗位的两次结果。原简历和匹配分数保持不变。
 
-一次判断错在哪里，可以从[AI 对照的错误案例与复测](docs/ai-cases.md)查到原始样本、检索提示和预期引用。
+点「AI 对照 → AI 评测」可以比较不同版本的判断、引用和修改建议。查看固定评测结果不发送材料。参见[输出评测和版本回退](docs/ai-quality.md)与[错误案例复测](docs/ai-cases.md)。
 
 ## 技术与验证
 
 - [Vue 3 主应用](jobfit-frontend/src/)使用 TypeScript，通过 [MatchBridge](jobfit-frontend/src/components/MatchBridge.vue) 嵌入 [React 评分卡](jobfit-frontend/src/components/MatchPanel.tsx)。点击评分卡的「查看规则」会打开 Vue 弹窗。
 - [Spring Boot 接口](jobfit-backend/)与前端分开开发。[课程站 8b2cc59](https://github.com/BuiltByChance/jobfit/tree/8b2cc59ea225301c944567bfd0dda0d9f8f901a2)使用 [Docker Compose 与 MySQL](deploy/source/)。[真实岗位测试站](deploy/staging/)使用独立的 MySQL、Python 排序服务和岗位更新服务。两站通过 [Nginx 提供 HTTPS 入口](deploy/ip/)。
 - [本机岗位数据管理](docs/job-catalog.md)支持预览差异、切换批次和恢复旧版本。测试站只挂载精简字段。仓库不含真实岗位快照、招聘原文和私人数据。
-- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。12 月 31 日复验中，Vue 和 React 组件目录的测试比例为 **32/33（96.97%）**，计入 App 和 6 个页面后为 **39/40（97.50%）**。
+- [组件测试清单](docs/component-tests.md)逐项链接到组件和断言。Vue 和 React 组件目录的测试比例为 **33/34（97.06%）**，计入 App 和 6 个页面后为 **40/41（97.56%）**。
 - [课程设计版清单](https://github.com/BuiltByChance/jobfit/blob/3b88d70b9e95119762fbe869cef26a861a74609d/docs/component-tests.md)保留报告对应的 22/23。[浏览器与接口复验步骤](docs/testing.md)包含线上访客检查和本机集成测试。
 
 [读取简历](#从已有简历中选择内容) · [投递记录](#从发现岗位到跟进面试) · [检索实验](jobfit-retrieval/) · [部署说明](deploy/README.md)

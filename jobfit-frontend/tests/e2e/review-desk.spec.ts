@@ -10,6 +10,29 @@ const cv = '我用 Java 开发预约接口。'
 const jd = '使用 Java 开发预约接口。'
 const revised = '我用 Java 开发预约接口，并用 JUnit 检查重复预约。'
 
+test('窄屏可查阅逐轮评测，关闭后保留输入且没有分析请求', async ({ page }) => {
+  const calls: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/review/analysis')) calls.push(r.url())
+  })
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/#/review')
+  const field = page.locator('#analysis-cv')
+  await field.fill(cv)
+  await button(page, 'AI 评测').click()
+  const overlay = page.getByRole('dialog', { name: 'AI 对照评测' })
+  await expect(overlay).toBeVisible()
+  for (const n of [6, 7, 8, 9, 10]) {
+    await button(page, '第 ' + n + ' 版').click()
+    await expect(overlay.getByRole('table', { name: '第 ' + n + ' 版的逐轮结果' })).toBeVisible()
+    expect(await overlay.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await page.keyboard.press('Escape')
+  await expect(overlay).toHaveCount(0)
+  await expect(field).toHaveValue(cv)
+  expect(calls).toHaveLength(0)
+})
+
 async function openResults(page: Page, fromDetail: boolean, resume: string) {
   const requests: Materials[] = []
   const access = { model: 'fixture', version: 'analysis4', available: true, remaining: 12 }

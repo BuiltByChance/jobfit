@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { Eraser, MonitorCheck } from 'lucide-vue-next'
+import { ChartNoAxesColumn, Eraser, MonitorCheck } from 'lucide-vue-next'
 import { user } from '../state'
 import type { Materials, ReviewSession } from '../review/analysis'
 import { protectDraft } from '../review/leave'
 import ReviewAnalysis from '../components/ReviewAnalysis.vue'
+import ReviewQuality from '../components/ReviewQuality.vue'
 import EvidenceReview from '../components/EvidenceReview.vue'
 import '../styles/review-desk.css'
 
 const session = ref<ReviewSession>()
+const showQuality = ref(false)
 const sheet = ref<InstanceType<typeof ReviewAnalysis>>()
 const { pending } = protectDraft(session)
 const local = ref<Materials>()
@@ -50,6 +52,14 @@ watch(
       <div class="desk-actions">
         <span><MonitorCheck :size="16" />本机读取，确认后才发送</span>
         <button
+          class="link review-quality"
+          type="button"
+          aria-haspopup="dialog"
+          @click="showQuality = true"
+        >
+          <ChartNoAxesColumn :size="16" />AI 评测
+        </button>
+        <button
           v-if="sheet?.hasContent"
           class="link clear-review"
           :disabled="sheet.sending"
@@ -59,6 +69,7 @@ watch(
         </button>
       </div>
     </div>
+    <ReviewQuality v-if="showQuality" @close="showQuality = false" />
     <div class="desk-sheet surface">
       <ReviewAnalysis
         :key="generation"

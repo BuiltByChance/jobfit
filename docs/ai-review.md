@@ -99,7 +99,7 @@
 1. [本地对照](../jobfit-frontend/src/review/evidence.ts)先核对词表、任选组、来源和否定语境。岗位摘要只能说明某处提到了技能。
 2. [后端](../jobfit-backend/src/main/java/com/jobfit/review/ReviewInput.java)为两份预览建立独立的句子编号和字符位置。[参考资料](../jobfit-backend/src/main/resources/review/guides.json)将 126 个技能归入 28 组，按岗位命中顺序取最多 6 组公开编辑提示。其他申请人的材料不参与检索。
 3. [岗位分句](../jobfit-backend/src/main/java/com/jobfit/review/ReviewRequirement.java)在岗位原文中识别用一个逗号分开的独立优先条件，将两段分别编号。模型可选择的片段都来自原文。页面按原句定位，后面句子的编号不会改变。「有相关经验优先」等依赖上文的表述保留在一起。简单且独立的豁免可从待评内容中排除，有转折或条件的复杂句仍需阅读原文。
-4. [第六版提示词](../jobfit-backend/src/main/resources/review/analysis6.txt)让千问选择最多 8 个要点，分别给出摘句、编号、证据状态和编辑动作。摘要中的技能仍受实际标签约束。
+4. [发布版提示词](ai-quality.md)让千问选择最多 8 个要点，分别给出摘句、编号、证据状态和编辑动作。摘要中的技能仍受实际标签约束。页面在确认发送时绑定本次模型、版本和校验值，切换版本后需要重新核对。
 5. [校验程序](../jobfit-backend/src/main/java/com/jobfit/review/ReviewChecks.java)检查原句范围、分工、否定语境和编辑动作。只能从用户确认的内容取回原句。模型漏掉已有的技能名时，词表可补充定位并标明来源，单独命中词表不能证明本人实践。能引到原句仍可能理解有误，尤其要核对同一技能在不同项目中的分工。
 6. [结果页](../jobfit-frontend/src/components/ReviewResults.vue)展示原句、建议和本地草稿。重新分析会要求再次确认材料，成功后替换上次结果和草稿。
 

@@ -7,7 +7,7 @@ services:
       JOBFIT_AI_ENABLED: "true"
       JOBFIT_AI_KEY_FILE: /run/secrets/coach_key
       JOBFIT_AI_MODEL: PLUS
-      JOBFIT_AI_PROMPT: ${JOBFIT_AI_PROMPT-analysis7}
+      JOBFIT_AI_PROMPT: ${JOBFIT_AI_PROMPT-analysis10}
       JOBFIT_AI_PER_USER: "12"
       JOBFIT_AI_PER_SITE: "60"
     secrets:

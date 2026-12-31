@@ -33,6 +33,7 @@ const evidence = {
   'components/ReviewComparison.vue': ['review-comparison', '两次对照只按相同岗位要点配对'],
   'components/ReviewResults.vue': ['review-analysis', '引用相隔的两句并合并到草稿'],
   'components/ReviewLines.vue': ['review-lines', '按关键词和原编号查找'],
+  'components/ReviewQuality.vue': ['review-quality', '切换评测版本只展示固定案例'],
   'components/ReviewMaterials.vue': ['evidence-panel', '异步读取取消后迟到的内容'],
   'components/SkillField.vue': ['controls', '粘贴多行标签'],
   'components/SkillSuggestions.vue': ['skills', '本地预览与勾选'],

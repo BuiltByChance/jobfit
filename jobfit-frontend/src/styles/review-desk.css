@@ -5,6 +5,7 @@
 .desk-title,
 .desk-actions,
 .desk-actions span,
+.desk-actions .review-quality,
 .desk-actions .clear-review,
 .review-desk .analysis-field > div:first-child label,
 .local-check {
@@ -25,7 +26,8 @@
   flex-wrap: wrap;
   gap: 6px 16px;
 }
-.desk-actions .clear-review {
+.desk-actions .clear-review,
+.desk-actions .review-quality {
   padding: 4px 0;
   font-size: 13px;
   gap: 5px;

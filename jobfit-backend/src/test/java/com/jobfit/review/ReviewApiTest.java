@@ -45,7 +45,7 @@ class ReviewApiTest extends ApiTest {
         var session = newUser();
         doReturn(true).when(access).allowed(anyLong());
         for (var values : List.of(List.<String>of(), List.of("other/" + RELEASE.version + "/" + RELEASE.digest),
-                List.of(REVISION.replace("analysis7", "analysis6")), List.of(REVISION + "f"),
+                List.of(REVISION.replace(RELEASE.version.name(), "archived")), List.of(REVISION + "f"),
                 List.of(REVISION, REVISION))) {
             var request = post(CALL).session(session).with(csrf()).contentType(APPLICATION_JSON).content(VALID);
             values.forEach(value -> request.header(HEADER, value));
