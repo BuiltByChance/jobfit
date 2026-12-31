@@ -33,6 +33,20 @@ final class ReviewChecks {
             "(?:我(?!们)|本人|独立).{0,55}(?:补全|审查|校对|检查|调试).{0,20}(?:代码|补丁|实现|函数|脚本)");
     private static final Pattern UNCONFIRMED_EDIT = Pattern.compile(
             "(?:未|没|不曾|没有|将要|想要|准备|预计|打算|拟|同事|同学|队友|他人).{0,25}(?:补全|审查|校对|检查|调试)");
+    private static final Pattern FUTURE_STUDY = Pattern.compile(
+            "(?iu)(?:准备|计划|打算|希望|将要|想要|考虑|拟|将)\\h*(?:开始|继续|尝试|系统地?|深入|进一步)?"
+            + "(?:学习|了解|自学|学会|学一下|研究)|\\b(?:plan|intend|hope) to (?:learn|study)\\b");
+    private static final Pattern COMPLETED = Pattern.compile(
+            "(?iu)已经|完成了|做过|做了|实现了|负责过|曾经|参与过|\\b(?:built|maintained|deployed|implemented)\\b");
+    private static final Pattern ASSISTED_CODING = Pattern.compile(
+            "(?iu)(?:借助|使用|利用|通过|用|熟悉|掌握).{0,14}(?:AI|人工智能|大模型|智能).{0,16}"
+            + "(?:编程|编码|写代码|代码补全|代码审查|生成代码)|AI\\h*辅助(?:开发|编程|编码)");
+    private static final Pattern PRODUCT_FEATURE = Pattern.compile(
+            "(?iu)(?:开发|接入|集成|实现|搭建|构建).{0,22}(?:AI|人工智能|模型|智能).{0,20}"
+            + "(?:功能|问答|总结|对话|摘要|客服|推荐|识别|生成|机器人|检索|平台|应用|服务|系统)");
+    private static final Pattern CODING_CLUE = Pattern.compile(
+            "(?iu)编程|编码|代码|补丁|函数|脚本|单测|写测试|补全|开发工具|开发助手|辅助开发|"
+            + "Copilot|Cursor|Codex|CodeBuddy|通义灵码|Trae|Claude Code");
     private static final Pattern ACTION = Pattern.compile(
             "(?iu)实现|负责|编写|设计|搭建|排查|部署|验证|完成|开发|测试了|建设|集成|维护|"
             + "修复|调整|应用于|构建|改造|优化|重构|处理|接入|复现|绘制|迁移|制作|分析了|管理|统计|核对|编制|清洗|导入|适配|排错|记录了|对接|"
@@ -57,10 +71,30 @@ final class ReviewChecks {
         if (!ACTIONS.contains(action)) throw new Rejected(Reject.FORMAT);
         if (RISK.matcher(point).find() || exempt(target.text(), point)) throw new Rejected(Reject.UNSAFE);
         var skills = ReviewLibrary.skills(point);
+        // A general future study plan does not identify a particular tool. Keep the model's
+        // citation if an alias appears anywhere in the CV, a requirement offers choices,
+        // or the evidence includes another action. Never upgrade a classification here.
+        boolean broadPlan = version.checkPlan() && skills.size() == 1
+                && skills.iterator().next().matches(".*[a-zA-Z].*")
+                && !point.matches("(?iu).*(?:或|例如|比如|如\\s|等|\\bor\\b|\\be\\.g\\.).*")
+                && !refs.isEmpty()
+                && refs.stream().allMatch(p -> onlyStudyPlan(p.text()))
+                && input.resume.stream().noneMatch(p -> !Collections.disjoint(skills, ReviewLibrary.skills(p.text())));
+        // Refuse to infer the use of coding tools from building a product alone. Abstain
+        // from intervening if the CV also mentions a coding workflow or a named assistant.
+        boolean productOnly = version == ReviewPrompt.Version.analysis10
+                && !refs.isEmpty() && ASSISTED_CODING.matcher(point).find()
+                && refs.stream().allMatch(p -> PRODUCT_FEATURE.matcher(p.text()).find())
+                && input.resume.stream().noneMatch(p -> CODING_CLUE.matcher(p.text()).find());
+        if (broadPlan || productOnly) {
+            status = "missing";
+            refs = List.of();
+            anchor = "";
+        }
         // If the model overlooks an exact label (or a registered alias), show the source as a
         // dictionary match. This is never used to claim hands-on experience or alter a score.
         boolean local = false;
-        if (status.equals("missing") && !skills.isEmpty()) {
+        if (!broadPlan && !productOnly && status.equals("missing") && !skills.isEmpty()) {
             var matches = input.resume.stream()
                     .filter(p -> !Collections.disjoint(skills, ReviewLibrary.skills(p.text())))
                     .limit(4).toList();
@@ -78,10 +112,10 @@ final class ReviewChecks {
             for (var clause : ref.text().split("[，,]|(?=但是|但我|但未|但不)")) {
                 if (!skills.isEmpty() && Collections.disjoint(skills, ReviewLibrary.skills(clause))) continue;
                 if (LIMITED.matcher(clause).find()
-                        || (version == ReviewPrompt.Version.analysis7 && UNCONFIRMED_EDIT.matcher(clause).find())
+                        || (version.distinguishTools() && UNCONFIRMED_EDIT.matcher(clause).find())
                         || (TEAM.matcher(clause).find() && !PERSONAL.matcher(clause).find())) limited = true;
                 else if (ACTION.matcher(clause).find()
-                        || (version == ReviewPrompt.Version.analysis7 && CODE_EDIT.matcher(clause).find())
+                        || (version.distinguishTools() && CODE_EDIT.matcher(clause).find())
                         || (skills.size() == 1 && skills.contains("Redis")
                         && CACHE_OPERATION.matcher(clause).find())) practice = true;
             }
@@ -110,9 +144,24 @@ final class ReviewChecks {
         String detail = skills.size() == 1 ? ReviewLibrary.lookup(skills.iterator().next()).detail()
                 : "自己负责的具体操作和处理对象";
         String tip = tip(action, refs, anchor, input.summary, detail);
+        if (broadPlan)
+            tip = "学习计划中未找到这项工具或已登记的别名。请核对实际用过的工具，保留计划原本的时态。";
+        if (productOnly)
+            tip = "开发智能功能的经历没有交代如何使用编程工具。若确实用过，可写明工具、任务和检查方式。";
         if (local && status.equals("related"))
             tip = "词表找到了相关技能名，仍需核对原句是否支持岗位要求。若确实做过，可补充" + detail + "。";
         return new ReviewPrompt.Item(target.span(), point, status, spans, action, tip, local);
+    }
+
+    private static boolean onlyStudyPlan(String text) {
+        var plan = FUTURE_STUDY.matcher(text);
+        if (!plan.find() || COMPLETED.matcher(text).find()) return false;
+        // "学习数据库管理" contains the word "manage", but it describes a study goal.
+        if (ACTION.matcher(text.substring(0, plan.start())).find()) return false;
+        var clauses = text.substring(plan.end()).split("[，,]|(?=但是|但我|同时)");
+        for (int i = 1; i < clauses.length; i++)
+            if (ACTION.matcher(clauses[i]).find()) return false;
+        return true;
     }
 
     // No free-form model text becomes an instruction or a draft. Quote a short verbatim anchor

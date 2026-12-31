@@ -17,10 +17,12 @@ import static com.jobfit.review.ReviewInput.JSON;
 /** Compare a whole document pair. The model selects references, the server resolves them. */
 final class ReviewPrompt {
     enum Version {
-        analysis3, analysis3NoNotes, analysis4, analysis5, analysis6, analysis7;
+        analysis3, analysis3NoNotes, analysis4, analysis5, analysis6, analysis7, analysis8, analysis9, analysis10;
 
         boolean usesTagChoices() { return this != analysis3 && this != analysis3NoNotes; }
-        boolean separateCriteria() { return this == analysis6 || this == analysis7; }
+        boolean checkPlan() { return this == analysis9 || this == analysis10; }
+        boolean distinguishTools() { return this == analysis7 || this == analysis8 || checkPlan(); }
+        boolean separateCriteria() { return this == analysis6 || distinguishTools(); }
         int itemLimit() { return separateCriteria() ? 8 : 5; }
     }
     enum Reject { FORMAT, CITATION, UNSAFE, EMPTY }
