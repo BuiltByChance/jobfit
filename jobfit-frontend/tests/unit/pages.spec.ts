@@ -406,7 +406,7 @@ it('新批次不打断阅读，主动刷新后同步岗位和筛选项', async (
   }
 })
 
-it.each(['off-page', 'retired', 'save-404', 'late'])(
+it.each(['off-page', 'retired', 'save-404', 'late', 'city-removed', 'category-removed'])(
   '岗位跨批次换页时保持用户正在看的岗位 %s',
   async (mode) => {
     const original = {
@@ -419,6 +419,8 @@ it.each(['off-page', 'retired', 'save-404', 'late'])(
       latest: '2026-12-24',
     }
     const favorite = mode === 'save-404'
+    const moved = mode === 'off-page' || mode === 'category-removed'
+    const removed = mode === 'city-removed' ? '城市' : mode === 'category-removed' ? '岗位方向' : ''
     if (favorite) user.value = profile
     options.value = {
       ...optionsData,
@@ -444,14 +446,24 @@ it.each(['off-page', 'retired', 'save-404', 'late'])(
       if (url.endsWith('/statuses')) return response([])
       if (url.includes('/favorites/')) return response({ message: '岗位不存在或已下架' }, 404)
       if (url.endsWith('/jobs/options'))
-        return response({ ...options.value, board: { ...original, batch: 'two' } })
+        return response({
+          ...options.value,
+          board: { ...original, batch: 'two' },
+          bySource: {
+            ...optionsData.bySource,
+            board: {
+              cities: removed === '城市' ? ['南京'] : ['广州'],
+              categories: removed === '岗位方向' ? ['软件开发'] : ['后端开发'],
+            },
+          },
+        })
       if (url.includes('/match?')) {
         if (mode === 'late') {
           if (url.includes('/' + listing(7).job.id + '/')) return response(listing(7))
           return new Promise<Response>((resolve) => (finish = resolve))
         }
         expect(url).toContain('/jobs/' + selected.job.id + '/match?resumeId=0')
-        return mode === 'off-page'
+        return moved
           ? response({ ...selected, job: { ...selected.job, title: '演练岗位8（更新）' } })
           : response({ message: '岗位已移出' }, 404)
       }
@@ -472,6 +484,11 @@ it.each(['off-page', 'retired', 'save-404', 'late'])(
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const w = mount(Explore, { global })
     await flushPromises()
+    if (removed) {
+      await w.get('[aria-label=城市]').setValue('广州')
+      await w.get('[aria-label=岗位方向]').setValue('后端开发')
+      await flushPromises()
+    }
     await w.get('[aria-label="第 2 页"]').trigger('click')
     await flushPromises()
     await w.findAll('.job-card')[1].trigger('click')
@@ -494,7 +511,16 @@ it.each(['off-page', 'retired', 'save-404', 'late'])(
     if (favorite) expect(feedback.value).toContain('未能收藏')
     expect(w.get('.job-card .card-title').text()).toBe('演练岗位1')
     expect(w.find('.board-refresh').exists()).toBe(false)
-    if (mode === 'off-page') {
+    if (removed) {
+      expect(w.get<HTMLSelectElement>('[aria-label=城市]').element.value).toBe(
+        removed === '城市' ? '' : '广州',
+      )
+      expect(w.get<HTMLSelectElement>('[aria-label=岗位方向]').element.value).toBe(
+        removed === '岗位方向' ? '' : '后端开发',
+      )
+      expect(fetch.mock.calls.filter(([url]) => url.includes('/match?'))).toHaveLength(1)
+    }
+    if (moved) {
       expect(w.get('#job-detail h2').text()).toBe('演练岗位8（更新）')
       expect(w.get('.focus-note').text()).toContain('当前页之外')
       expect(w.get('.browse').classes()).toContain('showing')

@@ -99,10 +99,26 @@ const memory = inject(boardVisitKey, null)
 // An explicit job link from an application takes priority over browsing history.
 const visit = !saved && initial.source === 'board' && !route.query.job ? memory?.value : undefined
 const filters = reactive({ ...(visit?.filters ?? initial) })
+function dropMissing(target: Filters, available: Options['bySource']['board']) {
+  const removed = []
+  if (target.city && !available?.cities.includes(target.city)) {
+    removed.push(target.city)
+    target.city = ''
+  }
+  if (target.category && !available?.categories.includes(target.category)) {
+    removed.push(target.category)
+    target.category = ''
+  }
+  return removed
+}
+function syncBoardFilters(available: Options['bySource']['board']) {
+  const removed = dropMissing(filters, available)
+  if (!removed.length) return false
+  notify('新批次没有「' + removed.join('」「') + '」，已清除对应筛选条件')
+  return true
+}
 if (visit) {
-  const available = options.value?.bySource.board
-  if (!available?.cities.includes(filters.city)) filters.city = ''
-  if (!available?.categories.includes(filters.category)) filters.category = ''
+  syncBoardFilters(options.value?.bySource.board)
   if (!hasRanker) filters.retrieval = 'keyword'
 }
 const bm25f = computed(() => filters.retrieval === 'bm25f')
@@ -147,9 +163,10 @@ const active = computed(() => {
   )
 })
 const canSortPay = computed(() => /^(DAY|MONTH)(:|$)/.test(filters.pay))
-const wasFiltered = computed(() =>
-  Object.keys(initial).some((key) => filters[key as keyof Filters] !== initial[key as keyof Filters]),
-)
+function differsFrom(other: Filters) {
+  return (Object.keys(initial) as (keyof Filters)[]).some((key) => filters[key] !== other[key])
+}
+const wasFiltered = computed(() => differsFrom(initial))
 const mobileDetail = ref(
     !!visit?.showDetail && !!readingId && window.matchMedia('(max-width: 920px)').matches,
   ),
@@ -217,6 +234,8 @@ async function fetchItems() {
       // Keep the selected resume stable when replacing facets and counts.
       options.value = { ...fresh, sample: options.value?.sample ?? fresh.sample }
       newBatch.value = false
+      // A corrected query will fetch the first page. Don't request details twice.
+      if (isBoard.value && syncBoardFilters(fresh.bySource.board)) return
       notify('岗位库已更新，已同步岗位和筛选条件')
       if (page.value > 1) {
         page.value = 1
@@ -281,8 +300,7 @@ async function fetchItems() {
 }
 
 watch(facets, (values) => {
-  if (!values?.cities.includes(filters.city)) filters.city = ''
-  if (!values?.categories.includes(filters.category)) filters.category = ''
+  dropMissing(filters, values)
 })
 watch(
   () => filters.q,
@@ -295,9 +313,14 @@ watch(isBoard, (on) => {
   if (on) filters.pay = ''
   else filters.tagged = ''
 })
-watch([filters, authRevision], () => {
+watch([() => ({ ...filters }), authRevision], ([, revision], [previous, oldRevision]) => {
   if (!canSortPay.value && filters.sort === 'salary') filters.sort = 'match'
   page.value = 1
+  // Removing an obsolete city or category is not a user-initiated search.
+  // Compare the whole query so a concurrent manual change still releases the pin.
+  if (!saved && isBoard.value && revision === oldRevision && pinnedId()) {
+    if (dropMissing(previous, facets.value).length && !differsFrom(previous)) return
+  }
   current.value = undefined
   mobileDetail.value = false
   releaseFocus()
